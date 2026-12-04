@@ -377,78 +377,96 @@ class FreeTextIntakeRequest(BaseModel):
 
 
 def parse_guided_intake_text(text: str) -> dict[str, Any]:
-    """Deterministically extract structured Rivne building profile fields from Ukrainian or English free text."""
+    """Deterministically extract and validate structured Rivne building profile fields from Ukrainian or English free text."""
     low = text.lower()
-    extracted: dict[str, Any] = {}
+    raw_extracted: dict[str, Any] = {}
     notes: list[str] = []
 
-    # Track & legal form detection
-    if any(k in low for k in ("пекар", "bakery", "кав'ярн", "cafe", "sme", "мсп", "магазин", "shop", "офіс", "office", "бізнес", "підприємств")):
-        extracted["track"] = "sme_premises"
-        extracted["legal_form"] = "SME"
+    # Track & legal form detection (aligned to frontend <select> option values)
+    if any(k in low for k in ("пекар", "bakery")):
+        raw_extracted["track"] = "sme_premises"
+        raw_extracted["legal_form"] = "SME"
+        raw_extracted["building_type"] = "bakery_premises"
+    elif any(k in low for k in ("кав'ярн", "cafe", "sme", "мсп", "магазин", "shop", "офіс", "office", "бізнес", "підприємств", "retail")):
+        raw_extracted["track"] = "sme_premises"
+        raw_extracted["legal_form"] = "SME"
+        raw_extracted["building_type"] = "retail_premises"
     elif any(k in low for k in ("садок", "садочок", "kindergarten", "школ", "school", "лікарн", "hospital", "муніципальн", "municipal", "комунальн")):
-        extracted["track"] = "municipal_building"
-        extracted["legal_form"] = "municipal"
+        raw_extracted["track"] = "municipal_building"
+        raw_extracted["legal_form"] = "municipal"
         if any(k in low for k in ("садок", "садочок", "kindergarten")):
-            extracted["building_type"] = "municipal_kindergarten"
+            raw_extracted["building_type"] = "kindergarten"
         elif any(k in low for k in ("школ", "school")):
-            extracted["building_type"] = "municipal_school"
+            raw_extracted["building_type"] = "school"
     else:
-        extracted["track"] = "residential_hoa"
+        raw_extracted["track"] = "residential_hoa"
         if any(k in low for k in ("осбб", "osbb", "hoa")):
-            extracted["legal_form"] = "OSBB"
+            raw_extracted["legal_form"] = "OSBB"
         elif any(k in low for k in ("жбк", "zhbk", "кооператив", "cooperative")):
-            extracted["legal_form"] = "ZhBK"
+            raw_extracted["legal_form"] = "ZhBK"
 
-    if "building_type" not in extracted:
+    if "building_type" not in raw_extracted:
         if any(k in low for k in ("панель", "panel")):
-            extracted["building_type"] = "panel_multi_apartment"
+            raw_extracted["building_type"] = "panel_multi_apartment"
         elif any(k in low for k in ("цегл", "brick")):
-            extracted["building_type"] = "brick_multi_apartment"
-        elif extracted.get("track") == "sme_premises":
-            extracted["building_type"] = "commercial_premises"
+            raw_extracted["building_type"] = "brick_multi_apartment"
 
+    num_pat = r"(\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)"
     if m_yr := re.search(r"\b(19\d{2}|20[0-2]\d)\b", text):
-        extracted["construction_year"] = int(m_yr.group(1))
+        raw_extracted["construction_year"] = int(m_yr.group(1))
     if m_fl := re.search(r"(\d{1,2})\s*(?:-?\s*поверх|floors?|stor(?:ey|ies|y))", low):
-        extracted["floors"] = int(m_fl.group(1))
-    if m_area := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:м2|м²|m2|m²|кв\.?\s*м)", low):
-        extracted["floor_area_m2"] = float(m_area.group(1).replace(",", "."))
+        raw_extracted["floors"] = int(m_fl.group(1))
+    if m_area := re.search(rf"{num_pat}\s*(?:м2|м²|m2|m²|кв\.?\s*м)", low):
+        raw_extracted["floor_area_m2"] = _parse_locale_number(m_area.group(1))
     if m_apt := re.search(r"(\d{1,4})\s*(?:квартир|кв\.|apartments?|flats?)", low):
-        extracted["apartments_count"] = int(m_apt.group(1))
-    if m_gcal := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:гкал|gcal)", low):
-        extracted["annual_heating_gcal"] = float(m_gcal.group(1).replace(",", "."))
-    if m_gas := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:м3|м³|m3|куб\.?м)", low):
-        extracted["annual_gas_m3"] = float(m_gas.group(1).replace(",", "."))
-    if m_kw := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:квт\b|kw\b)", low):
-        extracted["critical_load_kw"] = float(m_kw.group(1).replace(",", "."))
-    if m_out := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:год(?:ин)?|hours?|hrs?)\s*(?:відключ|без\s+світла|outage)", low):
-        extracted["outage_hours_per_day"] = float(m_out.group(1).replace(",", "."))
-    if m_dsl := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:л(?:ітр\w*)?|l|litres?|liters?)\s*(?:дизел|diesel|пальн)", low):
-        extracted["diesel_generator_litres_per_month"] = float(m_dsl.group(1).replace(",", "."))
+        raw_extracted["apartments_count"] = int(m_apt.group(1))
+    if m_gcal := re.search(rf"{num_pat}\s*(?:гкал|gcal)", low):
+        raw_extracted["annual_heating_gcal"] = _parse_locale_number(m_gcal.group(1))
+    if m_gas := re.search(rf"{num_pat}\s*(?:м3|м³|m3|куб\.?м)", low):
+        raw_extracted["annual_gas_m3"] = _parse_locale_number(m_gas.group(1))
+    if m_kw := re.search(rf"{num_pat}\s*(?:квт\b|kw\b)", low):
+        raw_extracted["critical_load_kw"] = _parse_locale_number(m_kw.group(1))
+    if m_out := re.search(rf"{num_pat}\s*(?:год(?:ин)?|hours?|hrs?)\s*(?:відключ|без\s+світла|outage)", low):
+        raw_extracted["outage_hours_per_day"] = _parse_locale_number(m_out.group(1))
+    if m_dsl := re.search(rf"{num_pat}\s*(?:л(?:ітр\w*)?|l|litres?|liters?)\s*(?:дизел|diesel|пальн)", low):
+        raw_extracted["diesel_generator_litres_per_month"] = _parse_locale_number(m_dsl.group(1))
 
     # Heating system & ITP status
     if any(k in low for k in ("централіз", "центральн", "district heat", "тепломереж", "цтп", "ctp")):
-        extracted["heating_system"] = "district_heating"
+        raw_extracted["heating_system"] = "district_heating"
     elif re.search(r"індивідуальн\w*\s+газ|газов\w*\s+котел|individual\s+gas|gas\s+boiler", low):
-        extracted["heating_system"] = "individual_gas"
+        raw_extracted["heating_system"] = "individual_gas"
     elif any(k in low for k in ("електроопал", "electric heat", "електрич")):
-        extracted["heating_system"] = "electric"
+        raw_extracted["heating_system"] = "electric"
 
     if any(k in low for k in ("немає ітп", "без ітп", "no itp", "without itp", "не має ітп")):
-        extracted["has_building_itp"] = False
+        raw_extracted["has_building_itp"] = False
     elif any(k in low for k in ("є ітп", "встановлено ітп", "має ітп", "has itp", "already has itp", "with itp")):
-        extracted["has_building_itp"] = True
+        raw_extracted["has_building_itp"] = True
 
     if any(k in low for k in ("цтп", "ctp")):
-        extracted["connected_to_municipal_ctp"] = True
+        raw_extracted["connected_to_municipal_ctp"] = True
         notes.append(CTP_SCOPE_NOTICE)
-    if extracted.get("legal_form") == "ZhBK":
+    if raw_extracted.get("legal_form") == "ZhBK":
         notes.append(ZHBK_SCOPE_NOTICE)
+
+    # Validate each extracted numeric/domain field against ProfileUpdatesModel bounds so invalid values (e.g. floors=0) are rejected.
+    extracted: dict[str, Any] = {}
+    rejected_fields: dict[str, str] = {}
+    for key, val in raw_extracted.items():
+        if key == "track":
+            extracted[key] = val
+            continue
+        try:
+            validated = ProfileUpdatesModel.model_validate({key: val})
+            extracted[key] = getattr(validated, key)
+        except Exception as exc:
+            rejected_fields[key] = f"Invalid extracted value '{val}': {exc}"
 
     return {
         "parsed_fields": extracted,
         "field_count": len(extracted),
+        "rejected_fields": rejected_fields,
         "scope_notices": notes,
         "provenance": "user_reported",
     }
@@ -1246,10 +1264,15 @@ def run_deterministic_scenarios(
                 ),
                 "heat_balance_breakdown": {
                     "method": "DBN V.2.6-31:2021 Zone I transmission heat balance (HDD=3650 K*days)",
+                    "hdd_k_days": RIVNE_ZONE1_HDD_K_DAYS,
+                    "r_before": r_before,
+                    "r_target": DBN_ZONE1_R_TARGETS,
                     "wall_delta_kwh": wall_delta_kwh,
                     "windows_delta_kwh": win_delta_kwh,
+                    "capped_savings_kwh": s1_save_kwh.mid,
                     "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
-                    "specific_heat_after_kwh_m2": round(max(15.0, (baseline_heat_kwh - s1_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                    "specific_heat_after_kwh_m2": round(max(0.0, (baseline_heat_kwh - s1_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                    "geometry_basis": "BUILT_SYNTHETIC floor-area ratios (draft pending Energy Efficiency Office validation)",
                 },
                 "annual_energy_savings_kwh": s1_save_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(
@@ -1491,12 +1514,18 @@ def run_deterministic_scenarios(
             a_capex = _triple(itp_capex.low + win_capex.low, itp_capex.mid + win_capex.mid, itp_capex.high + win_capex.high)
             a_itp_delta = round(max(0.0, baseline_heat_kwh - win_delta_kwh) * 0.16, 2)
             a_mid_kwh = win_delta_kwh + a_itp_delta
+            a_save_kwh = _band(a_mid_kwh, max_cap=baseline_heat_kwh * 0.45)
             a_hb = {
                 "method": "DBN V.2.6-31:2021 Zone I window heat balance + 16% ITP weather-compensation share",
+                "hdd_k_days": RIVNE_ZONE1_HDD_K_DAYS,
+                "r_before": r_before,
+                "r_target": DBN_ZONE1_R_TARGETS,
                 "windows_delta_kwh": win_delta_kwh,
                 "itp_delta_kwh": a_itp_delta,
+                "capped_savings_kwh": a_save_kwh.mid,
                 "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
-                "specific_heat_after_kwh_m2": round(max(20.0, (baseline_heat_kwh - a_mid_kwh) / max(1.0, floor_area_m2)), 1),
+                "specific_heat_after_kwh_m2": round(max(0.0, (baseline_heat_kwh - a_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                "geometry_basis": "BUILT_SYNTHETIC floor-area ratios (draft pending Energy Efficiency Office validation)",
             }
         else:
             a_measures = ["roof_attic_insulation", "windows_low_e"]
@@ -1504,18 +1533,23 @@ def run_deterministic_scenarios(
             a_title_uk = "Пакет А: Швидкі заходи (утеплення даху + вікна; ІТП не потрібен)"
             a_capex = _triple(roof_capex.low + win_capex.low, roof_capex.mid + win_capex.mid, roof_capex.high + win_capex.high)
             a_mid_kwh = roof_delta_kwh + win_delta_kwh
+            a_save_kwh = _band(a_mid_kwh, max_cap=baseline_heat_kwh * 0.45)
             a_hb = {
                 "method": "DBN V.2.6-31:2021 Zone I roof + window heat balance (ITP omitted)",
+                "hdd_k_days": RIVNE_ZONE1_HDD_K_DAYS,
+                "r_before": r_before,
+                "r_target": DBN_ZONE1_R_TARGETS,
                 "roof_delta_kwh": roof_delta_kwh,
                 "windows_delta_kwh": win_delta_kwh,
                 "itp_delta_kwh": 0.0,
+                "capped_savings_kwh": a_save_kwh.mid,
                 "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
-                "specific_heat_after_kwh_m2": round(max(20.0, (baseline_heat_kwh - a_mid_kwh) / max(1.0, floor_area_m2)), 1),
+                "specific_heat_after_kwh_m2": round(max(0.0, (baseline_heat_kwh - a_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                "geometry_basis": "BUILT_SYNTHETIC floor-area ratios (draft pending Energy Efficiency Office validation)",
             }
 
         a_grant = _resolve_grant(pkg_a_grant_raw)
         a_net = _triple(a_capex.low * (1 - a_grant), a_capex.mid * (1 - a_grant), a_capex.high * (1 - a_grant))
-        a_save_kwh = _band(a_mid_kwh, max_cap=baseline_heat_kwh * 0.45)
         a_owner_uah = _triple(
             a_save_kwh.low * owner_heat_uah_per_kwh,
             a_save_kwh.mid * owner_heat_uah_per_kwh,
@@ -1662,12 +1696,17 @@ def run_deterministic_scenarios(
                 "legal_form_eligibility_note_uk": b_elig_note_uk,
                 "heat_balance_breakdown": {
                     "method": "DBN V.2.6-31:2021 Zone I full envelope heat balance (HDD=3650 K*days)",
+                    "hdd_k_days": RIVNE_ZONE1_HDD_K_DAYS,
+                    "r_before": r_before,
+                    "r_target": DBN_ZONE1_R_TARGETS,
                     "wall_delta_kwh": wall_delta_kwh,
                     "roof_delta_kwh": roof_delta_kwh,
                     "windows_delta_kwh": win_delta_kwh,
                     "itp_delta_kwh": b_itp_delta,
+                    "capped_savings_kwh": b_save_kwh.mid,
                     "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
-                    "specific_heat_after_kwh_m2": round(max(15.0, (baseline_heat_kwh - b_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                    "specific_heat_after_kwh_m2": round(max(0.0, (baseline_heat_kwh - b_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                    "geometry_basis": "BUILT_SYNTHETIC floor-area ratios (draft pending Energy Efficiency Office validation)",
                 },
                 "annual_energy_savings_kwh": b_save_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(
@@ -1764,10 +1803,15 @@ def run_deterministic_scenarios(
                 ),
                 "heat_balance_breakdown": {
                     "method": "DBN V.2.6-31:2021 Zone I roof heat balance + optional ITP control",
+                    "hdd_k_days": RIVNE_ZONE1_HDD_K_DAYS,
+                    "r_before": r_before,
+                    "r_target": DBN_ZONE1_R_TARGETS,
                     "roof_delta_kwh": roof_delta_kwh,
                     "itp_delta_kwh": c_itp_delta,
+                    "capped_savings_kwh": c_save_kwh.mid,
                     "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
-                    "specific_heat_after_kwh_m2": round(max(20.0, (baseline_heat_kwh - c_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                    "specific_heat_after_kwh_m2": round(max(0.0, (baseline_heat_kwh - c_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                    "geometry_basis": "BUILT_SYNTHETIC floor-area ratios (draft pending Energy Efficiency Office validation)",
                 },
                 "annual_energy_savings_kwh": c_save_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(
@@ -1813,6 +1857,13 @@ def run_deterministic_scenarios(
     if legal_form == "ZhBK":
         scope_notices.append(ZHBK_SCOPE_NOTICE)
 
+    data_quality_warnings: list[str] = []
+    if specific_heat_before_kwh_m2 < 25.0:
+        data_quality_warnings.append(
+            f"Implausibly low baseline heating intensity ({specific_heat_before_kwh_m2} kWh/m2*yr < 25 kWh/m2*yr "
+            "for Rivne Climate Zone I). Verify reported meter units or floor area with an Energy Efficiency Office advisor."
+        )
+
     return {
         "profile_id": profile["profile_id"],
         "profile_version": profile["version"],
@@ -1828,6 +1879,7 @@ def run_deterministic_scenarios(
         "disclaimer_en": PRELIMINARY_DISCLAIMER_EN,
         "disclaimer_uk": PRELIMINARY_DISCLAIMER_UK,
         "scope_notices": scope_notices,
+        "data_quality_warnings": data_quality_warnings,
         "baseline_summary": {
             "floor_area_m2": floor_area_m2,
             "floors": floors,
@@ -1887,10 +1939,37 @@ _PREFIX_CURRENCY_RE = re.compile(
     re.IGNORECASE,
 )
 
+_SCALE_MULTIPLIERS: dict[str, float] = {
+    "million": 1_000_000.0,
+    "mln": 1_000_000.0,
+    "m": 1_000_000.0,
+    "млн": 1_000_000.0,
+    "мільйон": 1_000_000.0,
+    "мільйони": 1_000_000.0,
+    "мільйонів": 1_000_000.0,
+    "thousand": 1_000.0,
+    "k": 1_000.0,
+    "тис": 1_000.0,
+    "тис.": 1_000.0,
+    "тисяч": 1_000.0,
+}
+
+_SCALED_QUANT_RE = re.compile(
+    rf"(?<![\w.,])({_NUM_TOKEN})\s*"
+    r"(million|mln|млн\.?|мільйон\w*|thousand|тис\.?|тисяч)\s*"
+    r"(UAH|hryvnias?|hryvnia|грн|гривень|гривні|kWh|кВт·год|MWh|МВт·год|Gcal|Гкал)\b",
+    re.IGNORECASE,
+)
+
+_FRACTION_DURATION_RE = re.compile(
+    r"\b(half\s+a\s+decade|a\s+decade|пів\s+десятиліття|десятиліття)\b",
+    re.IGNORECASE,
+)
+
 _SUFFIX_QUANT_RE = re.compile(
     rf"(?<![\w.,])({_NUM_TOKEN})\s*"
     r"((?:UAH|грн)\s*/\s*(?:m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л)|"
-    r"%|percent|pct|відсотк\w*|UAH|грн|"
+    r"%|percent|pct|відсотк\w*|UAH|hryvnias?|hryvnia|грн|гривень|гривні|"
     r"MWh|МВт·год|kWh|кВт·год|кВт\.год|кВт\s+год|Gcal|Гкал|kW|кВт|"
     r"m2|m²|м2|м²|m3|m³|м3|м³|куб\.м|"
     r"years|year|yrs|yr|років|роки|рік|"
@@ -1952,7 +2031,7 @@ def _normalize_unit_family(raw_unit: str) -> str:
     if "/" in u and (u.startswith("uah") or u.startswith("грн")):
         _, denom = u.split("/", 1)
         return _normalize_rate_denom(denom)
-    if u in {"uah", "грн"}:
+    if u in {"uah", "грн", "hryvnia", "hryvnias", "гривень", "гривні"}:
         return "uah"
     if u in {"%", "percent", "pct"} or u.startswith("відсотк"):
         return "percent"
@@ -2002,6 +2081,27 @@ def extract_quantitative_numbers(text: str) -> list[tuple[str, float, str]]:
         sign_lbl = "-" if (prefix_sign and not raw_num.lstrip().startswith(("-", "−"))) else ""
         label = f"{sign_lbl}UAH/{denom} {raw_num}" if denom else f"{sign_lbl}UAH {raw_num}"
         found.append((label, val, unit_family))
+        used_spans.append(m.span())
+
+    for m in _SCALED_QUANT_RE.finditer(cleaned):
+        if _overlaps(*m.span()):
+            continue
+        raw_num, raw_scale, raw_unit = m.group(1), m.group(2).lower().rstrip("."), m.group(3)
+        mult = _SCALE_MULTIPLIERS.get(raw_scale) or (1_000_000.0 if raw_scale.startswith("мільйон") else 1_000.0)
+        try:
+            val = _parse_locale_number(raw_num) * mult
+        except ValueError:
+            continue
+        unit_family = _normalize_unit_family(raw_unit)
+        found.append((f"{raw_num} {m.group(2)} {raw_unit}".strip(), val, unit_family))
+        used_spans.append(m.span())
+
+    for m in _FRACTION_DURATION_RE.finditer(cleaned):
+        if _overlaps(*m.span()):
+            continue
+        phrase = m.group(1).lower()
+        val = 5.0 if ("half" in phrase or "пів" in phrase) else 10.0
+        found.append((m.group(1), val, "years"))
         used_spans.append(m.span())
 
     for m in _SUFFIX_QUANT_RE.finditer(cleaned):

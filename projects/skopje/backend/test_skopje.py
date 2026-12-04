@@ -867,3 +867,126 @@ def test_reverted_trees_excluded_partial_unfulfilled_verified_chat_index_polygon
     assert len(prio_geo.json()["features"]) == 10
 
 
+def test_skopje_non_slavic_pii_albanian_removals_botany_partial_overdue_and_outbox_retraction_mask() -> None:
+    from projects.skopje.backend.domain import normalize_ko, redact_investor_pii, resolve_botanical_species
+
+    app = build_app(auth_mode="dev")
+    client = TestClient(app)
+    h_reviewer = _headers("cadastre_reviewer")
+    h_approver = _headers("cadastre_approver")
+
+    # 1. Non-Slavic, Albanian, and definite-form Macedonian applicant PII are redacted and never reach chat.
+    for sample, leaked_name in [
+        ("Kërkuesi Arben Hoxha, Leje për prerjen e 2 drurëve bli në KK Qendër 1, KP 1234/1.", "Arben Hoxha"),
+        ("Барателот Мехмет Демири, сеча на 1 дрво липа на КО Центар 1, КП 1234/1.", "Мехмет Демири"),
+        ("Странката Бурхан Јашари, сеча на 1 дрво липа на КО Центар 1, КП 1234/1.", "Бурхан Јашари"),
+    ]:
+        red, _ = redact_investor_pii(sample)
+        assert leaked_name not in red, f"PII leaked after redaction: {red}"
+
+    # Unlabeled non-Slavic capitalized name pair also fails closed with pii_manual_review_required (blocks 422).
+    unlabeled_ext = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-PII-NONSLAV-1",
+            "issuing_authority": "City of Skopje",
+            "language": "sq",
+            "text": "Leje për prerjen e 2 drurëve bli në KK Qendër 1, KP 1234/1. Arben Hoxha.",
+        },
+    ).json()
+    assert "pii_manual_review_required" in unlabeled_ext["extraction_flags"]
+    assert unlabeled_ext["approved_removals"] and unlabeled_ext["approved_removals"][0]["count"] == 2
+    assert unlabeled_ext["approved_removals"][0]["species_canonical"] == "Tilia spp."
+
+    # 2. Removal permit with zero extracted removals blocks approval with 422.
+    zero_rem = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-ZERO-REM-1",
+            "issuing_authority": "City of Skopje",
+            "language": "sq",
+            "text": "Leje për prerjen e pemëve në KK Qendër 1, KP 1234/1. Mbjellje kompensuese: 3 pemë bli deri më 2027-06-01.",
+        },
+    ).json()
+    assert "removal_permit_zero_removals_extracted" in zero_rem["extraction_flags"]
+
+    # 3. Botanical precision + Roman numeral KO normalization + DBH upper bound.
+    assert resolve_botanical_species("Tilia cordata") == ("Tilia cordata", "species", False)
+    assert resolve_botanical_species("топола") == ("Populus spp.", "genus", True)
+    assert "Ambiguous chestnut" in resolve_botanical_species("костен")[0]
+    assert normalize_ko("КО Карпош I") == "karpos 1"
+    bad_dbh = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-DBH-999",
+            "issuing_authority": "City of Skopje",
+            "language": "mk",
+            "text": "Сеча на 1 дрво липа DBH: 900 cm на КО Центар 1, КП 1234/1.",
+        },
+    ).json()
+    assert "implausible_dbh_requires_review" in bad_dbh["extraction_flags"]
+
+    # 4. Partially verified past-due obligation counts shortfall in overdue_obligation_trees.
+    overdue_obl = next(
+        o for o in client.get("/api/domain/skopje/obligations", headers=h_approver).json()["obligations"]
+        if o["due_date"] and o["due_date"] < "2026-12-04" and o["required_trees"] >= 4
+    )
+    if overdue_obl["status"] in {"planned", "overdue"}:
+        client.post(
+            f"/api/domain/skopje/obligations/{overdue_obl['obligation_id']}/status",
+            headers=h_reviewer,
+            json={"status": "executed", "note": "Partial batch planted"},
+        )
+    part_ver = client.post(
+        f"/api/domain/skopje/obligations/{overdue_obl['obligation_id']}/status",
+        headers=h_approver,
+        json={"status": "verified", "verified_trees": 2, "note": "2 planted, remainder overdue"},
+    ).json()
+    assert part_ver["effective_status"] == "overdue"
+    assert part_ver["is_past_due"] is True
+    assert part_ver["unfulfilled_trees"] == overdue_obl["required_trees"] - 2
+    analytics = client.get("/api/domain/skopje/analytics/cumulative-impact", headers=h_approver).json()
+    mun_row = next(m for m in analytics["municipalities"] if m["municipality_id"] == overdue_obl["municipality_id"])
+    assert mun_row["overdue_obligation_trees"] >= part_ver["unfulfilled_trees"]
+
+    # 5. Durable outbox masks stale retracted planting from chat even when store retraction temporarily raises!
+    orig_retract = app.state.store.retract_document
+
+    def failing_retract(_doc_id: str) -> None:
+        raise RuntimeError("Simulated Arango network outage")
+
+    app.state.store.retract_document = failing_retract
+    try:
+        rev_res = client.post(
+            f"/api/domain/skopje/obligations/{overdue_obl['obligation_id']}/status",
+            headers=h_approver,
+            json={"status": "executed", "note": "Revert during simulated index outage"},
+        ).json()
+        assert rev_res["chat_index_status"] == "pending_retry"
+        chat_during_outage = client.post(
+            "/v1/chatqna",
+            headers=h_approver,
+            json={"messages": f"Field-verified compensatory planting record for {overdue_obl['obligation_id']}", "language": "en"},
+        ).json()
+        assert not any(
+            d["document_id"] == f"SKP-VERIFIED-{overdue_obl['obligation_id']}"
+            for d in chat_during_outage["source_documents"]
+        )
+    finally:
+        app.state.store.retract_document = orig_retract
+
+    rec = client.post("/api/domain/skopje/admin/reconcile-outbox", headers=h_approver).json()
+    assert rec["processed"] >= 1
+    assert rec["pending_remaining"] == 0
+
+    # 6. spatial_near stamps exact distance_method ('inside_polygon' inside Gradski Park).
+    inside = client.get("/api/domain/skopje/spatial/near?lon=21.4210&lat=42.0068&r=200", headers=h_approver).json()
+    park_in = next(z for z in inside["green_zones"] if z["zone_id"] == "SKP-ZONE-01")
+    assert park_in["inside_zone"] is True
+    assert park_in["distance_method"] == "inside_polygon"
+
+
+

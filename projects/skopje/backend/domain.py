@@ -290,8 +290,20 @@ BOTANICAL_TAXA: tuple[BotanicalTaxon, ...] = (
         canonical_id="BOT-AESCULUS-SPP",
         canonical_name="Aesculus spp.",
         taxonomic_rank="genus",
-        aliases=("костен", "див костен", "kosten", "div kosten", "gështenjë e egër", "horse chestnut", "aesculus", "aesculus spp."),
-        scope_notice="Genus-level identification (Aesculus spp.).",
+        aliases=("див костен", "div kosten", "gështenjë e egër", "geshtenje e eger", "horse chestnut", "aesculus", "aesculus spp."),
+        scope_notice="Genus-level identification (Aesculus spp.); bare 'костен' without 'див'/'питом' is ambiguous between Aesculus and Castanea.",
+    ),
+    BotanicalTaxon(
+        canonical_id="BOT-CASTANEA-SPP",
+        canonical_name="Castanea spp.",
+        taxonomic_rank="genus",
+        aliases=("питом костен", "pitom kosten", "sweet chestnut", "castanea", "castanea spp."),
+    ),
+    BotanicalTaxon(
+        canonical_id="BOT-POPULUS-SPP",
+        canonical_name="Populus spp.",
+        taxonomic_rank="genus",
+        aliases=("топола", "тополи", "topola", "topoli", "plep", "plepi", "poplar", "populus", "populus spp."),
     ),
     BotanicalTaxon(
         canonical_id="BOT-ACER-SPP",
@@ -350,14 +362,44 @@ def resolve_municipality(raw: str | None) -> MunicipalityDef | None:
     return None
 
 
+_KNOWN_LATIN_GENERA = (
+    "Tilia",
+    "Platanus",
+    "Aesculus",
+    "Castanea",
+    "Acer",
+    "Betula",
+    "Quercus",
+    "Pinus",
+    "Fraxinus",
+    "Populus",
+    "Ulmus",
+    "Robinia",
+    "Salix",
+    "Prunus",
+    "Catalpa",
+)
+_LATIN_BINOMIAL_RE = re.compile(
+    r"\b(" + "|".join(_KNOWN_LATIN_GENERA) + r")\s+([a-z]{3,})\b"
+)
+_AMBIGUOUS_CHESTNUT_RE = re.compile(r"(?<!\w)(?:kosten|kostenj|geshtenje|chestnut)(?!\w)", re.IGNORECASE)
+
+
 def resolve_botanical_species(raw: str | None) -> tuple[str, Literal["genus", "species", "unknown"], bool]:
     """Resolve vernacular/scientific tree name while preserving strict genus vs species discipline."""
     if not raw or not raw.strip():
         return "Unclassified spp.", "unknown", True
+    # Preserve explicit Latin species binomials (e.g. 'Tilia cordata') instead of demoting to genus 'Tilia spp.'.
+    m_bin = _LATIN_BINOMIAL_RE.search(raw)
+    if m_bin and m_bin.group(2).lower() not in {"spp", "tree", "trees", "linden", "plane", "maple"}:
+        return f"{m_bin.group(1)} {m_bin.group(2).lower()}", "species", False
     folded = fold_for_matching(raw)
     for alias, taxon in _SORTED_BOTANICAL_ALIASES:
         if alias and re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", folded):
             return taxon.canonical_name, taxon.taxonomic_rank, taxon.taxonomic_rank != "species"
+    # Bare 'костен' / 'gështenjë' without 'див'/'питом' is ambiguous between Aesculus and Castanea.
+    if _AMBIGUOUS_CHESTNUT_RE.search(folded):
+        return "Ambiguous chestnut (Aesculus vs Castanea)", "unknown", True
     return raw.strip(), "unknown", True
 
 
@@ -365,11 +407,14 @@ def circumference_to_dbh_cm(circumference_cm: float) -> float:
     """Convert trunk circumference (obem na steblo) in cm to DBH (diameter at breast height) in cm."""
     if circumference_cm <= 0:
         raise DomainValidationError("INVALID_CIRCUMFERENCE", "Circumference must be positive.")
-    return round(circumference_cm / math.pi, 2)
+    dbh = round(circumference_cm / math.pi, 2)
+    if dbh > 350.0:
+        raise DomainValidationError("INVALID_DBH", f"Derived DBH ({dbh} cm) exceeds plausible maximum (350 cm).")
+    return dbh
 
 
 def normalize_ko(raw: str | None) -> str:
-    """Fold cadastral municipality (KO) variants across mk-Cyrl, mk-Latn, and sq."""
+    """Fold cadastral municipality (KO) variants across mk-Cyrl, mk-Latn, sq, and Roman numerals."""
     if not raw:
         return ""
     folded = fold_for_matching(raw)
@@ -386,6 +431,13 @@ def normalize_ko(raw: str | None) -> str:
     }
     for src, dst in replacements.items():
         folded = re.sub(rf"(?<!\w){re.escape(src)}(?!\w)", dst, folded)
+    # Normalize trailing Roman numeral cadastral suffixes (e.g. 'Карпош I' -> 'karpos 1').
+    roman_map = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
+    folded = re.sub(
+        r"\s+(iv|iii|ii|i|v)$",
+        lambda m: f" {roman_map[m.group(1)]}",
+        folded,
+    )
     return re.sub(r"\s+", " ", folded).strip()
 
 
@@ -544,14 +596,15 @@ _PUBLIC_INSTITUTION_HINTS = (
 )
 
 _INVESTOR_LINE_RE = re.compile(
-    r"(?P<label>(?:Инвеститор(?:от)?|Подносител(?:\s+на\s+барање)?|Барател|Сопственик|Корисник|"
-    r"Потпишал|Потписано\s+од|Поднел|Поднесено\s+од|Управител|Полномошник|"
-    r"Investitor(?:i)?|Aplikant(?:i)?|Pronar(?:i)?|Nënshkruar\s+nga|Nenshkruar\s+nga|Përfaqësues(?:i)?|Perfaqesues(?:i)?|"
+    r"(?P<label>(?:Инвеститор(?:от)?|Подносител(?:от)?(?:\s+на\s+барање)?|Барател(?:от)?|Странка(?:та)?|Сопственик(?:от)?|Корисник(?:от)?|"
+    r"Потпишал|Потписано\s+од|Поднел|Поднесено\s+од|Управител(?:от)?|Полномошник(?:от)?|"
+    r"Investitor(?:i)?|Aplikant(?:i)?|Kërkues(?:i)?|Kerkues(?:i)?|Pal(?:a|ë|e)|Pronar(?:i)?|"
+    r"Nënshkruar\s+nga|Nenshkruar\s+nga|Përfaqësues(?:i)?|Perfaqesues(?:i)?|"
     r"Investor|Applicant|Owner|Submitted\s+by|Signed\s+by|Prepared\s+by|Issued\s+to|Representative)\s*(?:[:\-]\s*|\s+))"
     r"(?P<value>[^\n;]+?)(?=(?:\s*(?:,|;|\n|$|"
     r"(?<!\bд-р)(?<!\bм-р)(?<!\bинж)(?<!\bул)(?<!\bбул)(?<!\bбр)(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\btel)(?<!\bтел)(?<!\b[A-ZА-ЯЃЌЅЉЊЏ])\.|"
     r"\b(?:ЕМБГ|EMBG|JMBG|КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|phone|адреса|adresa|ул\.|бул\.|rr\.|"
-    r"Заменско|Компензаторно|Одобрение|Сеча|Mbjellje|Leje|Permit|Parcel)\b)))",
+    r"Заменско|Компензаторно|Одобрение|Сеча|Mbjellje|Leje|Prerje|Permit|Parcel)\b)))",
     re.IGNORECASE,
 )
 _EMBG_RE = re.compile(r"(?P<label>(?:ЕМБГ|EMBG|JMBG|ID\s*No\.?)\s*[:\-]?\s*)(?P<value>\d{9,15})", re.IGNORECASE)
@@ -568,14 +621,277 @@ _ADDRESS_PERSONAL_RE = re.compile(
     re.IGNORECASE,
 )
 _RESIDUAL_PII_CUE_RE = re.compile(
-    r"(?:\b(?:д-р|м-р|г-дин|Dr|Mr|Ms)\.\s+[А-ЯЃЌЅЉЊЏA-Z][а-яѓќѕљњџa-z]+|"
-    r"\b(?:Инвеститор|Подносител|Барател|Сопственик|Потпишал|Поднел|Управител|Полномошник|"
-    r"Investitor|Investitori|Pronar|Pronari|Nënshkruar\s+nga|Nenshkruar\s+nga|"
+    r"(?:\b(?:д-р|м-р|г-дин|Dr|Mr|Ms)\.\s+[А-ЯЃЌЅЉЊЏA-ZÇË][а-яѓќѕљњџa-zçë]+|"
+    r"\b(?:Инвеститор(?:от)?|Подносител(?:от)?|Барател(?:от)?|Странка(?:та)?|Сопственик(?:от)?|Потпишал|Поднел|Управител(?:от)?|Полномошник(?:от)?|"
+    r"Investitor(?:i)?|Aplikant(?:i)?|Kërkues(?:i)?|Kerkues(?:i)?|Pronar(?:i)?|Nënshkruar\s+nga|Nenshkruar\s+nga|"
     r"Investor|Applicant|Owner|Signed\s+by|Submitted\s+by|Prepared\s+by|Issued\s+to)\b"
     r"(?!\s*[:\-]?\s*\[REDACTED_INVESTOR\])|"
-    r"\b(?:by|од|nga)\s+[A-ZА-ЯЃЌЅЉЊЏ][a-zа-яѓќѕљњџ]{2,}\s+[A-ZА-ЯЃЌЅЉЊЏ][a-zа-яѓќѕљњџ]{2,}\b|"
-    r"\b[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}\s+[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}(?:ски|ска|ов|ова|ев|ева|иќ)\b|"
-    r"\b[A-Z][a-z]{2,}\s+(?:[A-Z]\.\s+)?[A-Z][a-z]{2,}(?:ski|ska|ov|ova|ev|eva|iq|iqi|aj|sha|shi)\b)",
+    r"\b(?:by|од|nga)\s+[A-ZА-ЯЃЌЅЉЊЏÇË][a-zа-яѓќѕљњџçë]{2,}\s+[A-ZА-ЯЃЌЅЉЊЏÇË][a-zа-яѓќѕљњџçë]{2,}\b|"
+    r"\b[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}\s+[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}\b|"
+    r"\b[A-ZÇË][a-zçë]{2,}\s+(?:[A-Z]\.\s+)?[A-ZÇË][a-zçë]{2,}\b)",
+)
+
+_SAFE_CAPITALIZED_TERMS = frozenset(
+    {
+        "grad skopje",
+        "city skopje",
+        "city of",
+        "qyteti shkupit",
+        "jane sandanski",
+        "gjorce petrov",
+        "gjorche petrov",
+        "kisela voda",
+        "kisella vode",
+        "gazi baba",
+        "gazi babe",
+        "suto orizari",
+        "shuto orizare",
+        "shuto orizari",
+        "gradski park",
+        "parku qytetit",
+        "green cadastre",
+        "zelen katastar",
+        "kadastra gjelber",
+        "parks greenery",
+        "parkovi zelenilo",
+        "parqe gjelberim",
+        "detailed urban",
+        "general urban",
+        "urban plan",
+        "obligations register",
+        "compensatory planting",
+        "replacement planting",
+        "removal permit",
+        "removal approval",
+        "permit no",
+        "field verified",
+        "redacted investor",
+        "redacted address",
+        "north macedonia",
+        "vodno park",
+        "karpos centar",
+        "stara carsija",
+        "tilia tomentosa",
+        "tilia cordata",
+        "tilia spp",
+        "platanus orientalis",
+        "platanus acerifolia",
+        "platanus spp",
+        "aesculus hippocastanum",
+        "castanea sativa",
+        "acer platanoides",
+        "quercus robur",
+        "pinus nigra",
+        "populus nigra",
+        "betula pendula",
+        "fraxinus excelsior",
+        "partizanski odredi",
+        "ilindenska bulevar",
+        "aleksandar makedonski",
+        "koce metalec",
+        "mitropolit teodosij",
+        "teodosij gologanov",
+        "juzhen bulevar",
+        "juzen bulevar",
+        "makedonska falanga",
+        "kuzman josifovski",
+        "sveti kliment",
+        "kliment ohridski",
+        "bojan iliev",
+        "bulevar ilinden",
+        "bulevar partizanski",
+        "bulevar jane",
+        "bulevar srbija",
+        "bulevar goce",
+        "goce delcev",
+        "dame gruev",
+        "nikola karev",
+        "petar acev",
+        "vasil glavinov",
+        "filip vtori",
+        "krste misirkov",
+        "vidoe smilevski",
+        "metodija andonov",
+        "koco racin",
+        "kocho racin",
+        "kosta novakovic",
+        "stiv naumov",
+        "orcel nikolov",
+        "orce nikolov",
+        "mihail cakov",
+        "kiril metodij",
+        "kral marko",
+        "sveti kiril",
+        "dimitrija cupovski",
+        "vostanicka ulica",
+        "prashka ulica",
+        "pariska ulica",
+        "londonska ulica",
+        "belgradska ulica",
+        "bitolska ulica",
+        "ohridska ulica",
+        "tetovska ulica",
+        "kumanovska ulica",
+        "prilepska ulica",
+        "strumicka ulica",
+        "kavadarecka ulica",
+        "veleska ulica",
+        "gostivarska ulica",
+        "debarska ulica",
+        "kicevska ulica",
+        "resenska ulica",
+        "stipska ulica",
+        "kocanska ulica",
+        "radoviska ulica",
+        "gevgeliska ulica",
+        "berovska ulica",
+        "delcevska ulica",
+        "vinicka ulica",
+        "probistipska ulica",
+        "kratovska ulica",
+        "krivopalanecka ulica",
+        "krusevska ulica",
+        "demirkapiska ulica",
+        "negotinska ulica",
+        "valandovska ulica",
+        "dojranska ulica",
+        "bogdanska ulica",
+        "svetinikolska ulica",
+        "makedonskobrodska ulica",
+        "struska ulica",
+        "pehcavska ulica",
+        "skopje north",
+        "skopje city",
+        "skopje green",
+        "municipality centar",
+        "municipality karpos",
+        "municipality aerodrom",
+        "municipality cair",
+        "municipality butel",
+        "municipality saraj",
+        "opstina centar",
+        "opstina karpos",
+        "opstina aerodrom",
+        "opstina cair",
+        "opstina butel",
+        "opstina saraj",
+        "komuna qender",
+        "komuna karpos",
+        "komuna aerodrom",
+        "komuna cair",
+        "komuna butel",
+        "komuna saraj",
+        "ko centar",
+        "ko karpos",
+        "ko aerodrom",
+        "ko cair",
+        "ko butel",
+        "ko saraj",
+        "ko kisela",
+        "ko gazi",
+        "ko gjorce",
+        "ko suto",
+        "kk qender",
+        "kk karpos",
+        "kk cair",
+        "kk saraj",
+        "jp parkovi",
+        "pe parks",
+        "np parqe",
+        "tree removal",
+        "tree inventory",
+        "existing trees",
+        "approved removals",
+        "verified executed",
+        "due date",
+        "source crs",
+        "trunk circumference",
+        "species canonical",
+        "cadastral parcel",
+        "cadastral municipality",
+        "municipal permit",
+        "public enterprise",
+        "urban forestry",
+        "synthetic fixture",
+        "bill quantities",
+    }
+)
+_SAFE_FIRST_WORD_HINTS = frozenset(
+    {
+        "odobrenie",
+        "resenie",
+        "baranje",
+        "zapisnik",
+        "predmer",
+        "elaborat",
+        "proekt",
+        "izvestaj",
+        "odluka",
+        "sektor",
+        "oddelenie",
+        "grad",
+        "opstina",
+        "komuna",
+        "qyteti",
+        "leje",
+        "vendim",
+        "kerkesa",
+        "raport",
+        "projekt",
+        "mbjellje",
+        "prerje",
+        "heqje",
+        "kadastra",
+        "katastar",
+        "parcela",
+        "parcel",
+        "permit",
+        "decision",
+        "approval",
+        "sector",
+        "department",
+        "municipality",
+        "city",
+        "park",
+        "parku",
+        "parkot",
+        "bulevar",
+        "ulica",
+        "rruga",
+        "street",
+        "boulevard",
+        "zone",
+        "zona",
+        "block",
+        "blok",
+        "tree",
+        "trees",
+        "tilia",
+        "platanus",
+        "aesculus",
+        "castanea",
+        "acer",
+        "betula",
+        "quercus",
+        "pinus",
+        "fraxinus",
+        "populus",
+        "zamensko",
+        "kompenzatorno",
+        "izvrseno",
+        "postojni",
+        "postojecki",
+        "secha",
+        "seca",
+        "otstranuvanje",
+        "obem",
+        "dijametar",
+        "diametri",
+        "perimetri",
+        "datum",
+        "rok",
+        "deri",
+    }
 )
 
 
@@ -584,8 +900,10 @@ def _has_residual_pii_risk(text: str) -> bool:
         snippet = fold_for_matching(m.group(0))
         if any(hint in snippet for hint in _PUBLIC_INSTITUTION_HINTS):
             continue
-        # Ignore known public park/municipality/botanical names (e.g. Jane Sandanski, Gjorce Petrov).
-        if any(safe in snippet for safe in ("jane sandanski", "gjorce petrov", "kisela voda", "gazi baba", "suto orizari")):
+        if snippet in _SAFE_CAPITALIZED_TERMS or any(safe in snippet for safe in _SAFE_CAPITALIZED_TERMS):
+            continue
+        tokens = snippet.split()
+        if len(tokens) == 2 and (tokens[0] in _SAFE_FIRST_WORD_HINTS or tokens[1] in _SAFE_FIRST_WORD_HINTS):
             continue
         return True
     return False
@@ -1064,9 +1382,13 @@ _PERMIT_NO_RE = re.compile(
     re.IGNORECASE,
 )
 _REMOVAL_RE = re.compile(
-    r"(?:сеча\s+на|отстранување\s+на|prerje\s+të|prerje\s+te|removal\s+(?:of|approval\s+for)|remove)\s+"
-    r"(?P<count>\d+)\s*(?:дрвја|дрво|стебла|pemëve|pemë|peme|trees?|stems?)?\s*"
+    r"(?:сеча\s+на|отстранување\s+на|prerje(?:n)?\s+(?:të|te|e)|heqje(?:n)?\s+(?:të|te|e)|removal\s+(?:of|approval\s+for)|remove)\s+"
+    r"(?P<count>\d+)\s*(?:дрвја|дрво|стебла|drurëve|drureve|drurë|drure|pemëve|pemeve|pemë|peme|trees?|stems?)?\s*"
     r"(?P<species>[А-Яа-яЃѓЌќЅѕЉљЊњЏџA-Za-zÀ-ž]+(?:\s+[А-Яа-яЃѓЌќЅѕЉљЊњЏџA-Za-zÀ-ž]+)?)?",
+    re.IGNORECASE,
+)
+_REMOVAL_INTENT_CUE_RE = re.compile(
+    r"\b(?:сеча|отстранување|prerje(?:n)?|heqje(?:n)?|removal|felling)\b",
     re.IGNORECASE,
 )
 _EXISTING_RE = re.compile(
@@ -1265,7 +1587,12 @@ def parse_permit_units(
         else:
             dbh_m = _DBH_RE.search(txt)
             if dbh_m:
-                dbh_cm = round(float(dbh_m.group(1).replace(",", ".")), 2)
+                dbh_val = round(float(dbh_m.group(1).replace(",", ".")), 2)
+                if dbh_val <= 0.0 or dbh_val > 350.0:
+                    if "implausible_dbh_requires_review" not in flags:
+                        flags.append("implausible_dbh_requires_review")
+                else:
+                    dbh_cm = dbh_val
 
         for rem in _REMOVAL_RE.finditer(txt):
             count = int(rem.group("count"))
@@ -1384,6 +1711,19 @@ def parse_permit_units(
 
     if _has_residual_pii_risk(full_text) and "pii_manual_review_required" not in flags:
         flags.append("pii_manual_review_required")
+
+    if (
+        any("Ambiguous chestnut" in t.species_canonical for t in (*approved_removals, *existing_trees, *executed_plantings))
+        and "ambiguous_botanical_taxon_requires_review" not in flags
+    ):
+        flags.append("ambiguous_botanical_taxon_requires_review")
+
+    if (
+        _REMOVAL_INTENT_CUE_RE.search(full_text)
+        and not approved_removals
+        and "removal_permit_zero_removals_extracted" not in flags
+    ):
+        flags.append("removal_permit_zero_removals_extracted")
 
     effective_confidence = base_confidence
     if not existing_trees and not approved_removals and not obligations and not executed_plantings:
@@ -1540,6 +1880,21 @@ class SkopjeDomainStore:
                 target_id TEXT NOT NULL,
                 detail_json TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS skopje_index_outbox (
+                op_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_skopje_outbox_status ON skopje_index_outbox(status, op_id);
             """
         )
         # Lightweight additive columns for existing SQLite databases.
@@ -1565,6 +1920,119 @@ class SkopjeDomainStore:
         else:
             self._conn.execute("UPDATE obligations SET chat_index_status = ? WHERE obligation_id = ?", (status, target_id))
         self._conn.commit()
+
+    def _enqueue_index_op_tx(
+        self,
+        *,
+        target_type: Literal["proposal", "obligation"],
+        target_id: str,
+        document_id: str,
+        action: Literal["ingest", "retract"],
+        payload: dict[str, Any],
+        now: str,
+    ) -> None:
+        # Write durable outbox entry inside the caller's active SQLite transaction (never commits separately).
+        self._conn.execute(
+            """
+            INSERT INTO skopje_index_outbox
+                (target_type, target_id, document_id, action, payload_json, status, attempts, last_error, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'pending', 0, NULL, ?, ?)
+            """,
+            (target_type, target_id, document_id, action, json.dumps(payload, ensure_ascii=False), now, now),
+        )
+        if target_type == "proposal":
+            self._conn.execute("UPDATE proposals SET chat_index_status = 'pending_retry' WHERE proposal_id = ?", (target_id,))
+        else:
+            self._conn.execute("UPDATE obligations SET chat_index_status = 'pending_retry' WHERE obligation_id = ?", (target_id,))
+
+    def get_masked_retract_document_ids(self) -> set[str]:
+        """Return document_ids with an unreconciled retract outbox op so stale records NEVER appear in chat."""
+        rows = self._conn.execute(
+            "SELECT DISTINCT document_id FROM skopje_index_outbox WHERE action = 'retract' AND status != 'done'"
+        ).fetchall()
+        return {str(r["document_id"]) for r in rows}
+
+    def list_pending_outbox(self) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT op_id, target_type, target_id, document_id, action, status, attempts, last_error, created_at, updated_at "
+            "FROM skopje_index_outbox WHERE status != 'done' ORDER BY op_id ASC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def reconcile_index_outbox(self, genie_store: Any) -> dict[str, Any]:
+        """Idempotently replay pending durable outbox operations against the GENIE.AI knowledge store."""
+        rows = self._conn.execute(
+            "SELECT * FROM skopje_index_outbox WHERE status != 'done' ORDER BY op_id ASC"
+        ).fetchall()
+        processed = 0
+        failed = 0
+        last_status_by_target: dict[tuple[str, str], str] = {}
+        for r in rows:
+            op_id = int(r["op_id"])
+            target_type = str(r["target_type"])
+            target_id = str(r["target_id"])
+            doc_id = str(r["document_id"])
+            action = str(r["action"])
+            payload = json.loads(r["payload_json"])
+            now = datetime.now(UTC).isoformat()
+            try:
+                if action == "ingest":
+                    locator = "permit:approved" if target_type == "proposal" else "obligation:verified"
+                    genie_store.ingest_chunks(
+                        document_id=payload["document_id"],
+                        document_name=payload["document_name"],
+                        url=f"/v1/documents/{payload['document_id']}/source",
+                        graph_name=payload["graph_name"],
+                        language=payload["language"],
+                        category_labels=payload["category_labels"],
+                        service_labels=payload["service_labels"],
+                        units=[(locator, payload["english_text"], payload["original_text"], payload["metadata"])],
+                        entities=payload["entities"],
+                    )
+                    final_target_status = "indexed"
+                else:
+                    genie_store.retract_document(doc_id)
+                    final_target_status = "retracted"
+                self._conn.execute(
+                    "UPDATE skopje_index_outbox SET status = 'done', attempts = attempts + 1, last_error = NULL, updated_at = ? WHERE op_id = ?",
+                    (now, op_id),
+                )
+                if target_type == "proposal":
+                    self._conn.execute(
+                        "UPDATE proposals SET chat_index_status = ? WHERE proposal_id = ?",
+                        (final_target_status, target_id),
+                    )
+                else:
+                    self._conn.execute(
+                        "UPDATE obligations SET chat_index_status = ? WHERE obligation_id = ?",
+                        (final_target_status, target_id),
+                    )
+                last_status_by_target[(target_type, target_id)] = final_target_status
+                processed += 1
+            except Exception as exc:
+                failed += 1
+                self._conn.execute(
+                    "UPDATE skopje_index_outbox SET status = 'pending_retry', attempts = attempts + 1, last_error = ?, updated_at = ? WHERE op_id = ?",
+                    (str(exc)[:500], now, op_id),
+                )
+                if target_type == "proposal":
+                    self._conn.execute(
+                        "UPDATE proposals SET chat_index_status = 'pending_retry' WHERE proposal_id = ?",
+                        (target_id,),
+                    )
+                else:
+                    self._conn.execute(
+                        "UPDATE obligations SET chat_index_status = 'pending_retry' WHERE obligation_id = ?",
+                        (target_id,),
+                    )
+                last_status_by_target[(target_type, target_id)] = "pending_retry"
+        self._conn.commit()
+        return {
+            "processed": processed,
+            "failed": failed,
+            "pending_remaining": len(self.list_pending_outbox()),
+            "statuses": {f"{k[0]}:{k[1]}": v for k, v in last_status_by_target.items()},
+        }
 
     def get_cadastre_meta(self) -> tuple[int, str]:
         row = self._conn.execute("SELECT cadastre_version, last_modified_at FROM cadastre_meta WHERE id = 1").fetchone()
@@ -2232,6 +2700,9 @@ class SkopjeDomainStore:
                 "pii_manual_review_required",
                 "no_structured_items_extracted_manual_review_required",
                 "species_mismatch_requires_review",
+                "removal_permit_zero_removals_extracted",
+                "ambiguous_botanical_taxon_requires_review",
+                "implausible_dbh_requires_review",
             }
         ]
         if blocking:
@@ -2408,8 +2879,6 @@ class SkopjeDomainStore:
                 "governance_note": "Cadastre & obligation registry update only; no permitting or enforcement determination issued.",
             },
         )
-        self._conn.commit()
-
         mun = MUNICIPALITY_BY_ID.get(payload["municipality_id"], SKOPJE_MUNICIPALITIES[0])
         rem_summary = ", ".join(
             f"{a['requested_count']} {a['species_canonical']} (DBH {a.get('dbh_cm') or 'n/a'} cm)"
@@ -2455,6 +2924,16 @@ class SkopjeDomainStore:
                 "pii_redacted": True,
             },
         }
+        # Persist outbox op atomically inside the SAME SQLite transaction as approval!
+        self._enqueue_index_op_tx(
+            target_type="proposal",
+            target_id=proposal_id,
+            document_id=approved_doc_id,
+            action="ingest",
+            payload=genie_doc,
+            now=now,
+        )
+        self._conn.commit()
         return self.get_proposal(proposal_id), genie_doc
 
     @staticmethod
@@ -2465,9 +2944,10 @@ class SkopjeDomainStore:
         ver_n = int(row["verified_trees"])
         unfulfilled = max(0, req_n - ver_n)
         is_past_due = bool(due and str(due) < today_iso and unfulfilled > 0)
-        if is_past_due and raw_status in {"planned", "executed"}:
+        # Even partially verified obligations (e.g. 3 of 5 planted past due date) are overdue for the shortfall.
+        if is_past_due:
             return "overdue", True
-        return raw_status, is_past_due
+        return raw_status, False
 
     def list_obligations(self, municipality_id: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
         today_iso = date.today().isoformat()
@@ -2661,18 +3141,7 @@ class SkopjeDomainStore:
                 "note": req.note,
             },
         )
-        self._conn.commit()
         updated = self._conn.execute("SELECT * FROM obligations WHERE obligation_id = ?", (obligation_id,)).fetchone()
-        today_iso = date.today().isoformat()
-        eff_status, is_past_due = self._effective_obligation_status(updated, today_iso)
-        result = {
-            **dict(updated),
-            "effective_status": eff_status,
-            "is_past_due": is_past_due,
-            "unfulfilled_trees": max(0, int(updated["required_trees"]) - int(updated["verified_trees"])),
-            "counted_in_official_cadastre": updated["status"] == "verified",
-        }
-
         mun = MUNICIPALITY_BY_ID.get(str(updated["municipality_id"]), SKOPJE_MUNICIPALITIES[0])
         ver_doc_id = f"SKP-VERIFIED-{obligation_id}"
         genie_instruction: dict[str, Any] | None = None
@@ -2713,32 +3182,60 @@ class SkopjeDomainStore:
                     "review_status": "approved",
                 },
             }
+            self._enqueue_index_op_tx(
+                target_type="obligation",
+                target_id=obligation_id,
+                document_id=ver_doc_id,
+                action="ingest",
+                payload=genie_instruction,
+                now=now,
+            )
         elif prev_status == "verified" and req.status != "verified":
             genie_instruction = {"action": "retract", "document_id": ver_doc_id}
+            self._enqueue_index_op_tx(
+                target_type="obligation",
+                target_id=obligation_id,
+                document_id=ver_doc_id,
+                action="retract",
+                payload=genie_instruction,
+                now=now,
+            )
 
+        self._conn.commit()
+        updated = self._conn.execute("SELECT * FROM obligations WHERE obligation_id = ?", (obligation_id,)).fetchone()
+        today_iso = date.today().isoformat()
+        eff_status, is_past_due = self._effective_obligation_status(updated, today_iso)
+        result = {
+            **dict(updated),
+            "effective_status": eff_status,
+            "is_past_due": is_past_due,
+            "unfulfilled_trees": max(0, int(updated["required_trees"]) - int(updated["verified_trees"])),
+            "counted_in_official_cadastre": updated["status"] == "verified",
+        }
         return result, genie_instruction
 
     @staticmethod
     def _point_to_polygon_edge_distance_m(lon: float, lat: float, polygon_rings: list[list[list[float]]]) -> float:
-        """Exact projected metric (EPSG:32634) distance in meters from point to polygon exterior boundary."""
+        """Exact projected metric (EPSG:32634) distance in meters from point to polygon exterior & interior rings."""
         if not polygon_rings or not polygon_rings[0]:
             return float("inf")
         px, py = transform_point(lon, lat, "EPSG:4326", "EPSG:32634")
-        ring_m = [transform_point(float(pt[0]), float(pt[1]), "EPSG:4326", "EPSG:32634") for pt in polygon_rings[0]]
-        if len(ring_m) < 2:
-            return float("inf")
         min_d = float("inf")
-        for i in range(len(ring_m)):
-            ax, ay = ring_m[i]
-            bx, by = ring_m[(i + 1) % len(ring_m)]
-            dx, dy = bx - ax, by - ay
-            if dx == 0.0 and dy == 0.0:
-                d = math.hypot(px - ax, py - ay)
-            else:
-                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-                d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
-            if d < min_d:
-                min_d = d
+        for ring in polygon_rings:
+            if not ring or len(ring) < 2:
+                continue
+            ring_m = [transform_point(float(pt[0]), float(pt[1]), "EPSG:4326", "EPSG:32634") for pt in ring]
+            for i in range(len(ring_m)):
+                ax, ay = ring_m[i]
+                bx, by = ring_m[(i + 1) % len(ring_m)]
+                dx, dy = bx - ax, by - ay
+                if dx == 0.0 and dy == 0.0:
+                    d = math.hypot(px - ax, py - ay)
+                else:
+                    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+                    d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+                if d < min_d:
+                    min_d = d
         return min_d
 
     def spatial_near(self, *, lon: float, lat: float, radius_m: float) -> dict[str, Any]:
@@ -2762,11 +3259,14 @@ class SkopjeDomainStore:
             inside = geom.get("type") == "Polygon" and point_in_polygon(lon, lat, geom["coordinates"])
             if inside:
                 dist = 0.0
+                dist_method = "inside_polygon"
             elif geom.get("type") == "Polygon":
                 dist = self._point_to_polygon_edge_distance_m(lon, lat, geom["coordinates"])
+                dist_method = "EPSG:32634_polygon_edge"
             else:
                 cx, cy = geometry_centroid(geom)
                 dist = haversine_m(lon, lat, cx, cy)
+                dist_method = "centroid_fallback"
             if dist <= radius_m:
                 zones_out.append(
                     {
@@ -2777,7 +3277,7 @@ class SkopjeDomainStore:
                         "area_m2": r["area_m2"],
                         "inside_zone": inside,
                         "distance_m": round(dist, 1),
-                        "distance_method": "EPSG:32634_polygon_edge",
+                        "distance_method": dist_method,
                         "related_document_id": r["related_document_id"],
                     }
                 )
@@ -3021,8 +3521,8 @@ class SkopjeDomainStore:
                 shortfall = max(0, int(o["required_trees"]) - int(o["verified_trees"]))
                 unfulfilled_trees += shortfall
                 verified_repl += int(o["verified_trees"])
-                eff_status, _ = self._effective_obligation_status(o, today_iso)
-                if eff_status == "overdue":
+                eff_status, is_past_due = self._effective_obligation_status(o, today_iso)
+                if eff_status == "overdue" or is_past_due:
                     overdue_trees += shortfall
 
             priority_score = round(

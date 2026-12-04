@@ -78,7 +78,11 @@ def build_app(
     approver_roles: set[str] | None = None,
 ) -> FastAPI:
     manifest = _load_manifest()
-    resolved_db = db_path if db_path is not None else os.getenv("SKOPJE_DB_PATH", ":memory:")
+    resolved_db = (
+        db_path
+        if db_path is not None
+        else (os.getenv("GENIE_DOMAIN_DB_PATH") or os.getenv("SKOPJE_DB_PATH", ":memory:"))
+    )
     resolved_approvers = set(approver_roles or manifest.get("approver_roles") or ["cadastre_approver"])
     allowed_roles = {r["id"] for r in manifest.get("roles", [])} | {"dataprep_admin"}
     allowed_languages = set(manifest.get("supported_languages", ["mk", "sq", "en"]))
@@ -90,6 +94,7 @@ def build_app(
     domain_store = SkopjeDomainStore(db_path=resolved_db, approver_roles=resolved_approvers)
     if isinstance(genie_store, SQLiteHybridStore):
         seed_skopje_data(domain_store, genie_store)
+    domain_store.reconcile_index_outbox(genie_store)
 
     glossary = build_skopje_glossary()
     validator = KeycloakTokenValidator(auth_mode=auth_mode, city_id="skopje")
@@ -247,30 +252,10 @@ def build_app(
                     actor_roles=actor.roles,
                 )
                 if genie_doc is not None:
-                    try:
-                        genie_store.ingest_chunks(
-                            document_id=genie_doc["document_id"],
-                            document_name=genie_doc["document_name"],
-                            url=f"/v1/documents/{genie_doc['document_id']}/source",
-                            graph_name=genie_doc["graph_name"],
-                            language=genie_doc["language"],
-                            category_labels=genie_doc["category_labels"],
-                            service_labels=genie_doc["service_labels"],
-                            units=[
-                                (
-                                    "permit:approved",
-                                    genie_doc["english_text"],
-                                    genie_doc["original_text"],
-                                    genie_doc["metadata"],
-                                )
-                            ],
-                            entities=genie_doc["entities"],
-                        )
-                        domain_store.set_chat_index_status("proposal", proposal_id, "indexed")
-                        updated["chat_index_status"] = "indexed"
-                    except Exception as idx_exc:
-                        domain_store.set_chat_index_status("proposal", proposal_id, "pending_retry")
-                        updated["chat_index_status"] = "pending_retry"
+                    rec = domain_store.reconcile_index_outbox(genie_store)
+                    new_idx_status = rec["statuses"].get(f"proposal:{proposal_id}", "pending_retry")
+                    updated["chat_index_status"] = new_idx_status
+                    if new_idx_status == "pending_retry":
                         domain_store.record_external_audit(
                             actor_sub=actor.sub,
                             actor_name=actor.name,
@@ -278,7 +263,7 @@ def build_app(
                             action="chat_index_failed_pending_retry",
                             target_type="proposal",
                             target_id=proposal_id,
-                            detail={"error": str(idx_exc)},
+                            detail={"pending_remaining": rec["pending_remaining"]},
                         )
                 return updated
         except DomainError as exc:
@@ -320,35 +305,10 @@ def build_app(
                     actor_roles=actor.roles,
                 )
                 if genie_instr is not None:
-                    try:
-                        if genie_instr["action"] == "ingest":
-                            genie_store.ingest_chunks(
-                                document_id=genie_instr["document_id"],
-                                document_name=genie_instr["document_name"],
-                                url=f"/v1/documents/{genie_instr['document_id']}/source",
-                                graph_name=genie_instr["graph_name"],
-                                language=genie_instr["language"],
-                                category_labels=genie_instr["category_labels"],
-                                service_labels=genie_instr["service_labels"],
-                                units=[
-                                    (
-                                        "obligation:verified",
-                                        genie_instr["english_text"],
-                                        genie_instr["original_text"],
-                                        genie_instr["metadata"],
-                                    )
-                                ],
-                                entities=genie_instr["entities"],
-                            )
-                            domain_store.set_chat_index_status("obligation", obligation_id, "indexed")
-                            updated["chat_index_status"] = "indexed"
-                        elif genie_instr["action"] == "retract":
-                            genie_store.retract_document(genie_instr["document_id"])
-                            domain_store.set_chat_index_status("obligation", obligation_id, "retracted")
-                            updated["chat_index_status"] = "retracted"
-                    except Exception as idx_exc:
-                        domain_store.set_chat_index_status("obligation", obligation_id, "pending_retry")
-                        updated["chat_index_status"] = "pending_retry"
+                    rec = domain_store.reconcile_index_outbox(genie_store)
+                    new_idx_status = rec["statuses"].get(f"obligation:{obligation_id}", "pending_retry")
+                    updated["chat_index_status"] = new_idx_status
+                    if new_idx_status == "pending_retry":
                         domain_store.record_external_audit(
                             actor_sub=actor.sub,
                             actor_name=actor.name,
@@ -356,7 +316,7 @@ def build_app(
                             action="chat_index_failed_pending_retry",
                             target_type="obligation",
                             target_id=obligation_id,
-                            detail={"error": str(idx_exc)},
+                            detail={"pending_remaining": rec["pending_remaining"]},
                         )
                 return updated
         except DomainError as exc:
@@ -425,6 +385,19 @@ def build_app(
         with lock:
             return {"entries": domain_store.list_audit_log(limit=limit)}
 
+    @router.post("/admin/reconcile-outbox")
+    def reconcile_outbox(request: Request) -> dict[str, Any]:
+        _staff_actor(request)
+        with lock:
+            return domain_store.reconcile_index_outbox(genie_store)
+
+    def _masked_retract_ids() -> set[str]:
+        with lock:
+            # Opportunistically reconcile pending outbox ops before chat retrieval; mask any still-pending retractions.
+            if domain_store.list_pending_outbox():
+                domain_store.reconcile_index_outbox(genie_store)
+            return domain_store.get_masked_retract_document_ids()
+
     def _audit_dataprep(actor: AuthenticatedActor, action: str, detail: dict[str, Any]) -> None:
         with lock:
             domain_store.record_external_audit(
@@ -445,6 +418,7 @@ def build_app(
         domain_router=router,
         system_prompt=SKOPJE_SYSTEM_PROMPT,
         abstention_message=SKOPJE_ABSTENTION_MESSAGE,
+        masked_document_ids_provider=_masked_retract_ids,
         allow_anonymous_chat=False,
         allowed_chat_roles=allowed_roles,
         dataprep_write_roles={"dataprep_admin"},

@@ -506,3 +506,73 @@ def test_itp_omission_xml_safe_uk_pdf_json_address_redaction_cas_409_and_intake_
     assert "Принесіть цей попередній звіт" in extracted
     assert "Соборна 99" not in extracted
 
+
+def test_rivne_consistent_heat_balance_advisor_address_redaction_intake_validation_and_profile_chat_evidence() -> None:
+    app = build_app(auth_mode="dev")
+    client = TestClient(app)
+
+    # 1. Free-text intake parser handles thousands commas, rejects invalid 0 floors, and aligns <select> building_type.
+    parsed = client.post(
+        "/api/domain/rivne/profiles/parse-intake",
+        json={"text": "Дитячий садок, 3,600 m2, 0 поверхів, 1982, центральне опалення, 320 Гкал"},
+    ).json()
+    assert parsed["parsed_fields"]["building_type"] == "kindergarten"
+    assert parsed["parsed_fields"]["floor_area_m2"] == 3600.0
+    assert "floors" not in parsed["parsed_fields"]
+    assert "floors" in parsed["rejected_fields"]
+
+    # 2. Low-consumption building NEVER produces post_kwh_m2 > pre_kwh_m2 and emits data_quality_warnings.
+    low_prof = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "residential_hoa",
+            "legal_form": "OSBB",
+            "optional_address": "вул. Секретна 12",
+            "building_type": "panel_multi_apartment",
+            "construction_year": 1978,
+            "floors": 5,
+            "floor_area_m2": 3600,
+            "heating_system": "district_heating",
+            "has_building_itp": False,
+            "annual_heating_gcal": 27.2,  # ~8.8 kWh/m2*yr
+        },
+    ).json()
+    pid = low_prof["profile"]["profile_id"]
+    h_cap = {"x-capability-token": low_prof["capability_token"]}
+    run = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+    assert run["data_quality_warnings"]
+    for sc in run["scenarios"]:
+        hb = sc.get("heat_balance_breakdown")
+        if hb:
+            assert hb["specific_heat_after_kwh_m2"] <= hb["specific_heat_before_kwh_m2"]
+
+    # 3. Advisor GET /profiles/{id} strips optional_address (matching list redaction and Risk R6).
+    adv_tok = mint_dev_token(sub="adv-olena", name="Olena", roles=["energy_advisor"], city_scope="rivne")
+    adv_get = client.get(f"/api/domain/rivne/profiles/{pid}", headers={"Authorization": f"Bearer {adv_tok}"})
+    assert adv_get.status_code == 200
+    assert "optional_address" not in adv_get.json()["fields"]
+    assert "Секретна" not in adv_get.text
+
+    # 4. Authorized profile-scoped chat injects redacted scenario evidence chunk for THAT profile only.
+    chat_res = client.post(
+        "/v1/chatqna",
+        headers=h_cap,
+        json={
+            "messages": "What is my Package A CapEx and payback?",
+            "language": "en",
+            "context": {"profile_id": pid},
+        },
+    )
+    assert chat_res.status_code == 200
+    body = chat_res.json()
+    assert any(d["document_id"] == f"profile-run:{run['run_id']}" for d in body["source_documents"])
+    assert "Секретна" not in body["text"]
+
+    # 5. Scaled Ukrainian/English currency & fraction duration expressions are caught by numeric traceability.
+    from projects.rivne.backend.domain import validate_numeric_traceability
+
+    ok_mln, unv_mln = validate_numeric_traceability("Вартість 1,25 млн грн та 1.25 million hryvnias за half a decade.", {})
+    assert ok_mln is False
+    assert len(unv_mln) == 3
+
+

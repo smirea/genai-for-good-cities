@@ -435,7 +435,11 @@ def test_fable_r3_regressions_directives_analyst_isolation_dispositions_and_smal
         neighborhoods=[low_cluster],
         thresholds=FlagThresholdProfile(min_edge_complaints_30d=1),
     )
-    dm = next(f for f in dm_flags if f.flag_type == "demand_mismatch" and f.location_id == "test_low_cluster")
+    # Unified k>=5 disclosure floor: sub-k counts NEVER branch into demand_mismatch regardless of caller threshold.
+    assert not any(f.flag_type == "demand_mismatch" and f.location_id == "test_low_cluster" for f in dm_flags)
+    dm = next(
+        f for f in dm_flags if f.flag_type == "coverage_concern_demand_unknown" and f.location_id == "test_low_cluster"
+    )
     assert dm.metrics["complaints_30d"] == "<5 (suppressed)"
     assert dm.metrics["suppressed_under_k"] is True
     assert " 3 " not in dm.triggered_rule
@@ -503,4 +507,64 @@ def test_immutable_flag_revisions_readonly_get_trilingual_packet_and_directive_b
     diff = client.get("/api/domain/pristina/snapshots/diff?from_snapshot=2026-10-w4&to_snapshot=2026-11-w4", headers=analyst_h)
     assert diff.status_code == 200
     assert any(d["route_id"] == "3" and (d["delta_peak_delay_min"] or 0) > 0 for d in diff.json()["route_deltas"])
+
+    # Round 2 invariants: hardened directives blocked without blanking neutral GPS observation,
+    # stale expected_revision_id -> 409, revision-scoped audit history, packet PDF stops, and persisted empty evaluation.
+    for adv, lang in [
+        ("Add two buses to Line 3.", "en"),
+        ("Line 4 has to be cancelled.", "en"),
+        ('"Reroute Line 4 to Kolovica."', "en"),
+        ("Требало би укинути линију 4.", "sr"),
+    ]:
+        out = enforce_preparatory_only_localized(adv, lang, [])
+        assert out != adv, f"Adversarial directive passed ({lang}): {adv}"
+    neutral_obs = "GPS data suggests elevated peak delay on Line 3."
+    assert enforce_preparatory_only_en(neutral_obs, []) == neutral_obs
+
+    # Stale expected_revision_id is rejected with 409 Conflict; valid new revision records separate audit entry.
+    stale_disp = client.post(
+        f"/api/domain/pristina/flags/{f1['flag_id']}/disposition",
+        headers=planner_h,
+        json={"status": "dismissed", "note": "Stale tab attempt", "expected_revision_id": rev1},
+    )
+    assert stale_disp.status_code == 409
+    fresh_disp = client.post(
+        f"/api/domain/pristina/flags/{f1['flag_id']}/disposition",
+        headers=planner_h,
+        json={"status": "scheduled_for_review", "note": "Signed against v2.0", "expected_revision_id": f2["revision_id"]},
+    )
+    assert fresh_disp.status_code == 200
+    # Historical brief for rev1 stays scoped to rev1's audit entries only (never leaks v2.0 disposition).
+    old_brief_after = client.get(
+        f"/api/domain/pristina/flags/{f1['flag_id']}/brief?format=md&lang=en&revision_id={rev1}",
+        headers=planner_h,
+    )
+    assert "Signed against v1.0" in old_brief_after.text
+    assert "Signed against v2.0" not in old_brief_after.text
+
+    # Packet PDF includes ordered route stops.
+    assert "PR-STP-MATI-RRETHI" in extracted
+
+    # Persisted empty evaluation (high thresholds) is remembered on GET /flags without falling back to default flags.
+    empty_eval = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={
+            "snapshot_id": "2026-10-w4",
+            "thresholds": {
+                "max_headway_variance_pct": 200.0,
+                "max_peak_delay_min": 120.0,
+                "min_route_complaints_30d": 500,
+                "max_gps_age_hours": 720.0,
+                "min_gps_coverage_pct": 0.0,
+                "catchment_walk_radius_m": 3000.0,
+                "min_edge_complaints_30d": 500,
+            },
+        },
+    )
+    assert empty_eval.status_code == 200
+    assert empty_eval.json()["flag_count"] == 0
+    after_empty = client.get("/api/domain/pristina/flags?snapshot_id=2026-10-w4", headers=analyst_h).json()
+    assert after_empty["persisted"] is True
+    assert after_empty["flag_count"] == 0
 

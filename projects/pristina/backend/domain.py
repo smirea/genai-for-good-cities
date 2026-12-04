@@ -152,6 +152,7 @@ class DispositionRequest(BaseModel):
     status: DispositionStatus
     note: str | None = Field(default=None, max_length=2000)
     rationale: str | None = Field(default=None, max_length=2000)
+    expected_revision_id: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def _ensure_non_empty_note(self) -> DispositionRequest:
@@ -436,34 +437,41 @@ _EVIDENCE_ATTRIBUTION_RE = re.compile(
 _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"\b(?:re-?route|redirect|divert|cancel|scrap|abolish|remove|close|eliminate|extend|shorten|discontinue|split|merge)\s+"
-        r"(?:the\s+|a\s+)?(?:bus\s+)?(?:line|route|stop|service|corridor)\b",
+        r"(?:the\s+|a\s+|an\s+)?(?:bus\s+)?(?:line|route|stop|service|corridor)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:add|introduce|launch|create|open|establish|deploy|dispatch)\s+"
-        r"(?:a\s+|new\s+|extra\s+|additional\s+)?(?:bus\s+)?(?:line|route|stop|buses|service)\b",
+        r"\b(?:add|introduce|launch|create|open|establish|deploy|dispatch|assign|allocate|put)\s+"
+        r"(?:a\s+|an\s+|new\s+|extra\s+|additional\s+|more\s+|fewer\s+|\d+\s+|(?:one|two|three|four|five|six|several)\s+)?"
+        r"(?:extra\s+|additional\s+|more\s+|new\s+)?(?:bus\s+)?(?:line|route|stop|bus|buses|vehicle|vehicles|service|departures?)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:increase|decrease|reduce|cut|double|halve|adjust|change|modify)\s+"
-        r"(?:the\s+)?(?:bus\s+)?(?:frequency|headway|schedule|route|line|timetable)\b",
+        r"\b(?:increase|decrease|reduce|cut|double|halve|adjust|change|modify|boost|expand|trim)\s+"
+        r"(?:the\s+)?(?:bus\s+)?(?:frequency|headway|schedule|route|line|timetable|service|fleet|capacity)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:should|must|ought\s+to|need(?:s)?\s+to|will\s+have\s+to)\s+"
+        r"\b(?:should|must|ought\s+to|need(?:s)?\s+to|ha(?:s|ve)\s+to|will\s+have\s+to|is\s+to|are\s+to)\s+"
         r"(?:be\s+)?(?:re-?rout\w*|redirect\w*|divert\w*|add\w*|cancel\w*|scrap\w*|abolish\w*|remov\w*|clos\w*|"
         r"increas\w*|decreas\w*|reduc\w*|cut\w*|chang\w*|modif\w*|extend\w*|shorten\w*|deploy\w*|dispatch\w*|"
         r"introduc\w*|launch\w*|open\w*|establish\w*|discontinu\w*|split\w*|merg\w*|replac\w*|adjust\w*|"
-        r"run|operat\w*|depart\w*|serv\w*|stop\w*|bypass\w*|shift\w*|mov\w*|maintain\w*)\b",
+        r"run|operat\w*|depart\w*|serv\w*|stop\w*|bypass\w*|shift\w*|mov\w*|maintain\w*|eliminat\w*)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:should|must|ought\s+to|need(?:s)?\s+to)\b[^.!?]{0,60}"
+        r"\b(?:should|must|ought\s+to|need(?:s)?\s+to|ha(?:s|ve)\s+to)\b[^.!?]{0,60}"
         r"\b(?:every\s+\d+\s*(?:min|minute|minutes|hr|hour|hours)|headway\s+of\s+\d+|frequency\s+of\s+\d+)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:we\s+)?(?:recommend(?:s|ed|ing)?|propos(?:e|es|ed|ing)|suggest(?:s|ed|ing)?|advis(?:e|es|ed|ing))\b",
+        r"\b(?:we\s+|i\s+|the\s+assistant\s+|planners?\s+should\s+)?(?:recommend(?:s|ed|ing)?|propos(?:e|es|ed|ing)|advis(?:e|es|ed|ing))\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?<!\bdata\s)(?<!\bgps\s)(?<!\bevidence\s)(?<!\btelemetry\s)(?<!\bmetrics\s)(?<!\brecords\s)(?<!\bobservations\s)"
+        r"\bsuggest(?:s|ed|ing)?\s+(?:re-?rout\w*|add\w*|cancel\w*|increas\w*|decreas\w*|chang\w*|extend\w*|shorten\w*|"
+        r"clos\w*|mov\w*|shift\w*|run\w*|operat\w*|deploy\w*|dispatch\w*|that\s+(?:the\s+)?(?:city|municipality|line|route|operator|trafiku))\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -477,11 +485,11 @@ _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
 _SQ_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"\b(?:ndryshoni|devijoni|ridrejtoni|zgjatni|zgjeroni|shkurtoni|anuloni|hiqni|mbyllni|shtoni|hapni|vendosni|nderprisni)\s+"
-        r"(?:nje\s+)?(?:linj\w*|rrug\w*|stacion\w*|autobus\w*|orarin)\b"
+        r"(?:nje\s+|\d+\s+|dy\s+|tre\s+|me\s+shume\s+)?(?:linj\w*|rrug\w*|stacion\w*|autobus\w*|orarin)\b"
     ),
     re.compile(r"\b(?:rritni|zvogeloni|ulni|ndryshoni)\s+(?:frekuenc\w*|orarin|interval\w*)\b"),
     re.compile(
-        r"\b(?:duhet|lypset|nevojitet)\s+(?:te\s+)?(?:ndrysh\w*|sht\w*|anul\w*|devij\w*|rrit\w*|zvogel\w*|hiq\w*|heq\w*|"
+        r"\b(?:duhet|lypset|nevojitet|do\s+te\s+duhej)\s+(?:te\s+)?(?:ndrysh\w*|sht\w*|anul\w*|devij\w*|rrit\w*|zvogel\w*|hiq\w*|heq\w*|"
         r"mbyll\w*|zgjat\w*|zgjer\w*|shkurt\w*|hap\w*|vendos\w*|ul\w*|pezull\w*|nderpr\w*|"
         r"qarkullo\w*|oper\w*|nise\w*|ndal\w*|sherb\w*)\b"
     ),
@@ -492,11 +500,11 @@ _SQ_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
 _SR_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"\b(?:promenite|ukinite|uvedite|dodajte|zatvorite|preusmerite|produzite|skratite|izmenite|obustavite)\s+"
-        r"(?:novu\s+)?(?:linij\w*|stanic\w*|rut\w*|autobus\w*|red\s+voznje)\b"
+        r"(?:novu\s+|\d+\s+|dva\s+|tri\s+|vise\s+)?(?:linij\w*|stanic\w*|rut\w*|autobus\w*|red\s+voznje)\b"
     ),
     re.compile(r"\b(?:povecajte|smanjite|izmenite|promenite)\s+(?:frekvencij\w*|ucestalost\w*|interval\w*|red\s+voznje)\b"),
     re.compile(
-        r"\b(?:treba|morate|mora|neophodno\s+je|potrebno\s+je)\s+(?:da\s+se\s+|da\s+|se\s+)?(?:promen\w*|izmen\w*|ukin\w*|uved\w*|"
+        r"\b(?:treba(?:lo\s+bi)?|morate|mora(?:lo\s+bi)?|neophodno\s+je|potrebno\s+je|bilo\s+bi\s+dobro)\s+(?:da\s+se\s+|da\s+|se\s+)?(?:promen\w*|izmen\w*|ukin\w*|uved\w*|"
         r"dod\w*|preusmer\w*|povec\w*|smanj\w*|produz\w*|skrat\w*|zatvor\w*|otvor\w*|uspostav\w*|obustav\w*|"
         r"saobrac\w*|vozi\w*|polaz\w*|staj\w*|opsluz\w*|ide|idu)\b"
     ),
@@ -514,7 +522,9 @@ def _is_quoted_or_attributed_evidence(sentence: str) -> bool:
     stripped = sentence.strip()
     if not stripped:
         return True
-    if stripped.startswith((">", '"', "«", "„")):
+    # Only blockquotes and verified offline citation bullets bypass directive filtering;
+    # arbitrary quoted strings are still inspected so directives cannot hide behind quotation marks.
+    if stripped.startswith(">"):
         return True
     if _OFFLINE_CITATION_BULLET_RE.match(stripped):
         return True
@@ -740,7 +750,8 @@ def evaluate_route_review_flags(
                     )
                 )
 
-        if route.complaints_30d_total >= thresholds.min_route_complaints_30d:
+        effective_route_min = max(MIN_FEEDBACK_K, thresholds.min_route_complaints_30d)
+        if route.complaints_30d_total >= effective_route_min:
             fid = _deterministic_flag_id(snapshot_id, thresholds, "complaint_surge", "route", route.route_id)
             suppressed_map, suppressed_cells = suppress_complaint_breakdown(route.complaints_by_neighborhood)
             flags.append(
@@ -754,11 +765,11 @@ def evaluate_route_review_flags(
                     threshold_profile_version=thresholds.threshold_profile_version,
                     triggered_rule=(
                         f"30-day resident complaints ({route.complaints_30d_total}) meet or exceed placeholder "
-                        f"threshold ({thresholds.min_route_complaints_30d})."
+                        f"threshold ({effective_route_min})."
                     ),
                     metrics={
                         "complaints_30d_total": route.complaints_30d_total,
-                        "threshold_min_route_complaints_30d": thresholds.min_route_complaints_30d,
+                        "threshold_min_route_complaints_30d": effective_route_min,
                         "suppression_k": MIN_FEEDBACK_K,
                         "suppressed_neighborhood_cells": suppressed_cells,
                         "complaints_by_neighborhood": suppressed_map,
@@ -768,7 +779,8 @@ def evaluate_route_review_flags(
                 )
             )
 
-    # Coverage-gap flag family (demand_mismatch): underserved edge neighborhoods with high complaints and no stop within walking catchment.
+    # Coverage-gap flag family: enforce k >= 5 disclosure floor across evaluation AND preview.
+    effective_edge_min = max(MIN_FEEDBACK_K, thresholds.min_edge_complaints_30d)
     for nbh in sorted(neighborhoods, key=lambda n: n.neighborhood_id):
         if not nbh.inside_pristina_jurisdiction:
             continue
@@ -789,7 +801,8 @@ def evaluate_route_review_flags(
             suppressed = nbh.complaints_30d < MIN_FEEDBACK_K
             complaint_display: int | str = f"<{MIN_FEEDBACK_K} (suppressed)" if suppressed else nbh.complaints_30d
             loc_label = f"{nbh.name_sq} / {nbh.name_sr_latn} ({nbh.name_sr_cyrl})"
-            if nbh.complaints_30d >= thresholds.min_edge_complaints_30d:
+            # Never branch into demand_mismatch when count is below k=5 disclosure floor.
+            if not suppressed and nbh.complaints_30d >= effective_edge_min:
                 fid = _deterministic_flag_id(snapshot_id, thresholds, "demand_mismatch", "neighborhood", nbh.neighborhood_id)
                 flags.append(
                     RouteReviewFlag(
@@ -802,14 +815,14 @@ def evaluate_route_review_flags(
                         threshold_profile_version=thresholds.threshold_profile_version,
                         triggered_rule=(
                             f"Edge neighborhood cluster recorded {complaint_display} access complaints in 30 days "
-                            f"(>= placeholder {thresholds.min_edge_complaints_30d}) and nearest Pristina bus stop is "
-                            f"{rounded_dist:.1f} m away (> placeholder {thresholds.catchment_walk_radius_m:.1f} m walking catchment)."
+                            f"(>= placeholder {effective_edge_min}) and nearest Pristina bus stop is "
+                            f"{rounded_dist:.1f} m away (> placeholder {thresholds.catchment_walk_radius_m:.1f} m straight-line catchment)."
                         ),
                         metrics={
                             "complaints_30d": complaint_display,
                             "suppressed_under_k": suppressed,
                             "suppression_k": MIN_FEEDBACK_K,
-                            "threshold_min_edge_complaints_30d": thresholds.min_edge_complaints_30d,
+                            "threshold_min_edge_complaints_30d": effective_edge_min,
                             "nearest_stop_distance_m": rounded_dist,
                             "catchment_walk_radius_m": thresholds.catchment_walk_radius_m,
                             "nearest_stop_id": nearest_stop.stop_id if nearest_stop else None,
@@ -837,15 +850,15 @@ def evaluate_route_review_flags(
                         threshold_profile_version=thresholds.threshold_profile_version,
                         triggered_rule=(
                             f"Nearest Pristina bus stop is {rounded_dist:.1f} m away (> placeholder "
-                            f"{thresholds.catchment_walk_radius_m:.1f} m walking catchment). Digital complaints "
-                            f"({complaint_display}) are below placeholder volume threshold ({thresholds.min_edge_complaints_30d}); "
+                            f"{thresholds.catchment_walk_radius_m:.1f} m straight-line catchment). Digital complaints "
+                            f"({complaint_display}) are below placeholder volume threshold ({effective_edge_min}); "
                             "low digital complaint volume never confirms adequate transit coverage."
                         ),
                         metrics={
                             "complaints_30d": complaint_display,
                             "suppressed_under_k": suppressed,
                             "suppression_k": MIN_FEEDBACK_K,
-                            "threshold_min_edge_complaints_30d": thresholds.min_edge_complaints_30d,
+                            "threshold_min_edge_complaints_30d": effective_edge_min,
                             "nearest_stop_distance_m": rounded_dist,
                             "catchment_walk_radius_m": thresholds.catchment_walk_radius_m,
                             "nearest_stop_id": nearest_stop.stop_id if nearest_stop else None,
@@ -902,6 +915,11 @@ def diff_snapshots(
         d1 = r1.mean_peak_delay_min if r1 else None
         c0 = r0.complaints_30d_total if r0 else 0
         c1 = r1.complaints_30d_total if r1 else 0
+        c0_sup = c0 < MIN_FEEDBACK_K
+        c1_sup = c1 < MIN_FEEDBACK_K
+        c0_disp: int | str = f"<{MIN_FEEDBACK_K} (suppressed)" if c0_sup else c0
+        c1_disp: int | str = f"<{MIN_FEEDBACK_K} (suppressed)" if c1_sup else c1
+        delta_c: int | None = None if (c0_sup or c1_sup) else (c1 - c0)
         route_deltas.append(
             {
                 "route_id": rid,
@@ -913,9 +931,11 @@ def diff_snapshots(
                 "from_peak_delay_min": d0,
                 "to_peak_delay_min": d1,
                 "delta_peak_delay_min": round(d1 - d0, 1) if (d0 is not None and d1 is not None) else None,
-                "from_complaints_30d": c0,
-                "to_complaints_30d": c1,
-                "delta_complaints_30d": c1 - c0,
+                "from_complaints_30d": c0_disp,
+                "to_complaints_30d": c1_disp,
+                "delta_complaints_30d": delta_c,
+                "complaints_suppressed": c0_sup or c1_sup,
+                "suppression_k": MIN_FEEDBACK_K,
             }
         )
 
@@ -1508,12 +1528,27 @@ def render_route_packet_pdf(
                 [Paragraph("Data Status", body), Paragraph(xml_escape(f"{route.data_status()} (GPS age={route.gps_age_hours} h, coverage={route.gps_coverage_pct}%)"), body)],
                 [Paragraph("Headway", body), Paragraph(xml_escape(f"sched {route.scheduled_headway_min} min | obs {route.observed_headway_min} min | var {route.headway_variance_pct}%"), body)],
                 [Paragraph("Mean Peak Delay", body), Paragraph(xml_escape(f"{route.mean_peak_delay_min} min"), body)],
-                [Paragraph("30d Complaints (k>=5)", body), Paragraph(xml_escape(f"total={route.complaints_30d_total} {json.dumps(suppressed_map, ensure_ascii=False)}"), body)],
+                [Paragraph("30d Complaints (k>=5)", body), Paragraph(xml_escape(f"total={'<5 (suppressed)' if route.complaints_30d_total < MIN_FEEDBACK_K else route.complaints_30d_total} {json.dumps(suppressed_map, ensure_ascii=False)}"), body)],
             ],
             [45 * mm, 130 * mm],
         ),
-        Paragraph(xml_escape(f"{lbl['flags_h']} ({len(route_flags)})"), st["h2"]),
+        Paragraph(xml_escape(lbl["stops_h"]), st["h2"]),
     ]
+
+    stop_rows = [
+        [Paragraph("<b>Stop ID</b>", body), Paragraph("<b>Stop (SQ / SR)</b>", body), Paragraph("<b>Scope</b>", body)]
+    ]
+    for stp in route.stops:
+        scope_tag = "Pristina" if stp.inside_pristina_jurisdiction else "Neighboring (out of scope)"
+        stop_rows.append(
+            [
+                Paragraph(xml_escape(stp.stop_id), body),
+                Paragraph(xml_escape(f"{stp.name_sq} / {stp.name_sr_latn} ({stp.name_sr_cyrl})"), body),
+                Paragraph(xml_escape(scope_tag), body),
+            ]
+        )
+    story.append(_styled_table(stop_rows, [44 * mm, 88 * mm, 43 * mm]))
+    story.append(Paragraph(xml_escape(f"{lbl['flags_h']} ({len(route_flags)})"), st["h2"]))
 
     if not route_flags:
         story.append(Paragraph("No active flags for this route in the selected snapshot.", body))

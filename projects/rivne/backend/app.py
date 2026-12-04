@@ -16,7 +16,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from genie_overlay.app import create_genie_app
 from genie_overlay.auth import AuthenticatedActor, KeycloakTokenValidator
-from genie_overlay.protocol import RequestContext, SourceDocument
+from genie_overlay.protocol import RequestContext, RetrievedChunk, SourceDocument
 from genie_overlay.store import SQLiteHybridStore, build_knowledge_store
 
 from projects.rivne.backend.domain import (
@@ -435,10 +435,13 @@ def build_app(
 
     @router.get("/profiles/{profile_id}")
     def get_profile(profile_id: str, request: Request) -> dict[str, Any]:
-        _authorize_profile_access(profile_id, request)
+        is_advisor, _ = _authorize_profile_access(profile_id, request)
         profile = domain_store.get_profile(profile_id)
         if not profile:
             raise HTTPException(status_code=404, detail="PROFILE_NOT_FOUND")
+        if is_advisor and "optional_address" in (profile.get("fields") or {}):
+            redacted_fields = {k: v for k, v in profile["fields"].items() if k != "optional_address"}
+            return {**profile, "fields": redacted_fields}
         return profile
 
     @router.patch("/profiles/{profile_id}")
@@ -493,9 +496,11 @@ def build_app(
                 expected_version=req.expected_version,
             )
         except RuntimeError as exc:
+            fresh = domain_store.get_profile(profile_id)
+            live_ver = fresh["version"] if fresh else profile["version"]
             raise HTTPException(
                 status_code=409,
-                detail=f"VERSION_CONFLICT: Profile '{profile_id}' is at v{profile['version']}, not v{req.expected_version}.",
+                detail=f"VERSION_CONFLICT: Profile '{profile_id}' is at v{live_ver}, not v{req.expected_version}.",
             ) from exc
 
     @router.post("/profiles/{profile_id}/scenarios")
@@ -579,6 +584,71 @@ def build_app(
         validator.require_roles(actor, ADVISOR_ROLES)
         return {"profiles": domain_store.list_advisor_profiles()}
 
+    def _authorized_scoped_runs(
+        ctx: RequestContext | None,
+        request_headers: dict[str, str],
+    ) -> list[dict[str, Any]]:
+        target_pid = ctx.profile_id if ctx and ctx.profile_id else None
+        if not target_pid:
+            return []
+        cap_tok = request_headers.get("x-capability-token")
+        auth_hdr = request_headers.get("authorization")
+        authorized = domain_store.verify_capability_token(target_pid, cap_tok)
+        if not authorized and auth_hdr:
+            try:
+                actor = validator.validate_bearer(auth_hdr)
+                authorized = bool(actor.roles & ADVISOR_ROLES) and actor.city_scope == "rivne"
+            except HTTPException:
+                authorized = False
+        if not authorized:
+            return []
+        return domain_store.list_runs_for_profile(target_pid)[:5]
+
+    def profile_scenario_chunks_provider(
+        _query: str,
+        ctx: RequestContext | None,
+        request_headers: dict[str, str],
+    ) -> list[RetrievedChunk]:
+        """Supply authorized, redacted, version-bound scenario facts as cited evidence for profile-scoped chat."""
+        scoped_runs = _authorized_scoped_runs(ctx, request_headers)
+        if not scoped_runs:
+            return []
+        latest = scoped_runs[0]
+        base = latest.get("baseline_summary") or {}
+        lines = [
+            f"Authorized building profile {latest['profile_id']} (v{latest['profile_version']}, run {latest['run_id']}, "
+            f"catalogue {latest['catalogue_version']}, preliminary not an energy audit): "
+            f"floor area {base.get('floor_area_m2')} m2, baseline heating {base.get('annual_heating_kwh')} kWh/yr "
+            f"({base.get('annual_heating_gcal')} Gcal/yr, {base.get('specific_heat_intensity_kwh_m2_yr')} kWh/m2*yr)."
+        ]
+        for sc in latest.get("scenarios") or []:
+            lines.append(
+                f"{sc['title_en']}: CapEx {sc['capex_uah']['mid']} UAH (net after {int(round(sc['indicative_grant_share'] * 100))}% grant "
+                f"{sc['net_capex_after_grant_uah']['mid']} UAH), savings {sc['annual_energy_savings_kwh']['mid']} kWh/yr, "
+                f"owner payback {sc['owner_payback_after_grant_years']['display_mid']}, "
+                f"municipal fiscal payback {sc['municipal_fiscal_payback_years']['display_mid']}."
+            )
+        summary_text = " ".join(lines)
+        return [
+            RetrievedChunk(
+                chunk_id=f"profile-run-{latest['run_id']}",
+                document_id=f"profile-run:{latest['run_id']}",
+                document_name=f"Authorized Scenario Run {latest['run_id']} (Profile {latest['profile_id']} v{latest['profile_version']})",
+                url=f"/api/domain/rivne/scenario-runs/{latest['run_id']}/report?format=json",
+                text=summary_text,
+                original_text=summary_text,
+                original_language="en",
+                locator=f"profile:{latest['profile_id']}:v{latest['profile_version']}",
+                graph_name="OKF_rivne_v1",
+                categoryLabels=["authorized_profile_scenario"],
+                serviceLabels=[],
+                dense_score=0.85,
+                lexical_score=0.85,
+                score=0.88,
+                metadata={"profile_id": latest["profile_id"], "profile_version": latest["profile_version"]},
+            )
+        ]
+
     def numeric_traceability_context_processor(
         answer_text: str,
         source_docs: list[SourceDocument],
@@ -591,28 +661,24 @@ def build_app(
                 source_texts.append(chunk["text"])
                 source_texts.append(chunk["original_text"])
 
-        # Strictly scope scenario runs to the caller's authorized profile_id (never leak other profiles' runs).
-        scoped_runs: list[dict[str, Any]] = []
-        target_pid = ctx.profile_id if ctx and ctx.profile_id else None
-        if target_pid:
-            cap_tok = request_headers.get("x-capability-token")
-            auth_hdr = request_headers.get("authorization")
-            authorized = domain_store.verify_capability_token(target_pid, cap_tok)
-            if not authorized and auth_hdr:
-                try:
-                    actor = validator.validate_bearer(auth_hdr)
-                    authorized = bool(actor.roles & ADVISOR_ROLES) and actor.city_scope == "rivne"
-                except HTTPException:
-                    authorized = False
-            if authorized:
-                scoped_runs = domain_store.list_runs_for_profile(target_pid)[:5]
-
+        scoped_runs = _authorized_scoped_runs(ctx, request_headers)
         return enforce_numeric_traceability(
             answer_text,
             source_texts=source_texts,
             catalogue=build_catalogue(),
             scenario_runs=scoped_runs,
         )
+
+    def post_translate_numeric_processor(
+        answer_text: str,
+        _lang: str,
+        source_docs: list[SourceDocument],
+        ctx: RequestContext | None,
+        request_headers: dict[str, str],
+    ) -> str:
+        if "[Numeric traceability check:" in answer_text:
+            return answer_text
+        return numeric_traceability_context_processor(answer_text, source_docs, ctx, request_headers)
 
     app = create_genie_app(
         city_id="rivne",
@@ -623,6 +689,8 @@ def build_app(
         system_prompt=RIVNE_SYSTEM_PROMPT,
         abstention_message=RIVNE_ABSTENTION_MESSAGE,
         context_post_processor=numeric_traceability_context_processor,
+        post_translate_context_processor=post_translate_numeric_processor,
+        extra_chunks_provider=profile_scenario_chunks_provider,
         allow_anonymous_chat=True,
         allowed_languages={"uk", "en"},
         auth_mode=auth_mode,
@@ -631,4 +699,4 @@ def build_app(
     return app
 
 
-app = build_app(db_path=os.getenv("RIVNE_DB_PATH", ":memory:"))
+app = build_app(db_path=os.getenv("GENIE_DOMAIN_DB_PATH") or os.getenv("RIVNE_DB_PATH", ":memory:"))
