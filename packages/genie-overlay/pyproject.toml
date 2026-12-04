@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "genie-overlay"
+version = "0.1.0"
+description = "Apache-2.0 GENIE.AI OPEA overlay extensions, multilingual registry (sq/sr/uk/mk), entity-safe SSOT, and dual-mode RAG runtime"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "pydantic>=2.10.0",
+    "httpx>=0.28.0",
+    "python-multipart>=0.0.20",
+    "pypdf>=5.4.0",
+    "pdfplumber>=0.11.5",
+    "python-docx>=1.1.2",
+    "openpyxl>=3.1.5",
+    "reportlab>=4.3.1",
+    "pyproj>=3.7.1",
+    "ezdxf>=1.4.0",
+    "cryptography>=44.0.0",
+    "pyjwt>=2.10.1",
+    "pyyaml>=6.0.2",
+    "opentelemetry-api>=1.28.0,<1.39.0",
+    "opentelemetry-sdk>=1.28.0,<1.39.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["genie_overlay"]

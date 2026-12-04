@@ -1,0 +1,31 @@
+# Raw downloaded reference PDFs and HTML dumps (keep out of Apache 2.0 repo)
+.audit/sources/
+
+# Dependencies & build caches
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+.vite/
+*.egg-info/
+.mypy_cache/
+
+# Local runtime state & databases
+*.db
+*.db-wal
+*.db-shm
+.env.local
+.env.*.local
+
+# OS & editor
+.DS_Store
+*.swp
+*.swo
+
+# Zindi data downloads (user drops their downloaded Zindi files here locally)
+packages/zindi-assessment/data/raw/
+packages/zindi-assessment/outputs/

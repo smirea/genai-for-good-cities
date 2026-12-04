@@ -1,0 +1,44 @@
+# Responsible AI, Ethics, and Governance Plan: Skopje
+
+**Use case:** Skopje, North Macedonia (Green Infrastructure AI Assistant)
+**Access posture:** Internal municipal staff only (`staff_only`, zero public portal in v1)
+
+## 1. Alignment with the 7 official IEEE and UNDP ethics resources
+
+This table maps concrete architectural safeguards in `projects/skopje/` to the seven official ethical AI frameworks referenced by the IEEE HT x UNDP GenAI for Good Challenge.
+
+| Official resource | Concrete Skopje safeguard | Implementation evidence | Status |
+| --- | --- | --- | --- |
+| 1. UNESCO Recommendation on the Ethics of AI | Human oversight and non-substitution: authorized staff approval is mandatory before any Green Cadastre commit; the assistant never issues permitting or enforcement orders. | `decide_proposal()` in `projects/skopje/backend/domain.py`; 403/409/422 tests in `test_skopje.py` | `PROVEN` |
+| 2. OECD AI Principles (Transparency, Accountability, Robustness) | Every extracted field carries an exact source locator (`page`, `table`, `sheet!row`, `dxf:layer`), extraction method, confidence score, and immutable audit log entry. | `FieldProvenance` and `audit_log` table in `projects/skopje/backend/domain.py`; `/api/domain/skopje/audit` | `PROVEN` |
+| 3. NIST AI Risk Management Framework (Govern, Map, Measure, Manage) | Explicit separation of executed Cadastre facts from planned obligations prevents metric inflation; optimistic concurrency (`cadastre_version`) blocks race conditions; low-confidence OCR (<0.75) forces manual sign-off. | `obligations` vs `cadastre_trees` tables, 409 and 422 gates in `domain.py` | `PROVEN` |
+| 4. UNDP Digital Public Goods (DPG) & Open Source Standard | 100% OSI-approved permissive stack (Apache 2.0, MIT, BSD, PSF-2.0); zero copyleft (GPL/AGPL/LGPL) or proprietary dependencies; DWG explicitly rejected with license notice. | `scripts/audit-licenses.ts`, `THIRD_PARTY.md`, HTTP 415 DWG guard in `domain.py` | `PROVEN` |
+| 5. EU AI Act Human Oversight & Public-Sector Risk Posture | System operates strictly as an internal decision-support and GIS data-preparation assistant for municipal staff; excluded from autonomous legal permitting or sanctioning. | `city.manifest.json` (`access_mode: "staff_only"`), governance banner in `App.vue` | `PROVEN` |
+| 6. IEEE 7000 / Ethically Aligned Design (Value-Sensitive Engineering) | Anti-greenwashing invariant and botanical genus discipline encoded structurally in database tables and parser rules rather than soft prompt instructions. | `BOTANICAL_TAXA` (`Tilia spp.`, `Platanus spp.`), `obligations` separation in `domain.py` | `PROVEN` |
+| 7. Data Minimization & Privacy by Design (GDPR / North Macedonia LPDP) | Private investor personal names, 13-digit EMBG national IDs, private emails, phones, and private investor addresses are stripped before persistence and before GENIE.AI indexing. | `redact_investor_pii()` in `projects/skopje/backend/domain.py` + pytest assertions | `PROVEN` |
+
+---
+
+## 2. Skopje-specific ethical and operational risk register
+
+| Risk ID | Risk description | Severity | Technical & procedural mitigation | Verification |
+| --- | --- | --- | --- | --- |
+| `SKP-R1` | **Greenwashing via paper trees:** Counting planned compensatory plantings as active Green Cadastre trees inflates municipal canopy metrics while neighborhoods stay hot. | High | Hard schema separation between `cadastre_trees` and `obligations`. `REGISTER_PLANTING_OBLIGATION` never writes to `cadastre_trees`. Trees enter the Cadastre only on approver `status="verified"`. | `PROVEN` (`test_approve_puts_planned_trees_in_obligations_only_and_enables_reviewed_chat`) |
+| `SKP-R2` | **Parcel collision across municipalities:** `КП 1234/1` exists in both `КО Карпош 1` and `КО Центар 1`; silent auto-matching corrupts GIS records. | High | Missing `КО` flags `ambiguous_parcel`, exposes candidate parcels, and causes `approve` to fail with HTTP 422 while leaving `/cadastre/export.geojson` byte-identical. | `PROVEN` (`test_ambiguous_kp_1234_1_without_ko_and_403_422_409_leave_cadastre_byte_identical`) |
+| `SKP-R3` | **Unreviewed permit leakage into chat:** Staff querying GENIE.AI could receive unverified or hallucinated permit numbers before review. | High | `city.manifest.json` requires `review_status_approved`; `SQLiteHybridStore` uses `filter_strategy="AND"`; direct `/v1/chatqna` enforces the label; extracted permits stay out of `OKF_skopje_v1` until approved. | `PROVEN` (`test_unreviewed_pending_document_is_excluded_from_chat_even_if_ingested`) |
+| `SKP-R4` | **Private investor PII exposure:** Construction permits list private citizens and 13-digit EMBG IDs. | High | Deterministic regex redaction strips private names, EMBG, emails, phones, and private addresses before database insert and GENIE.AI indexing, while preserving public authority names (`Град Скопје`, `ЈП Паркови и зеленило`). | `PROVEN` (`redact_investor_pii` + pytest checks) |
+| `SKP-R5` | **Unauthorized Cadastre modification or race condition:** Non-approving staff (`gis_planner`, `cadastre_reviewer`) or stale browser tabs overwrite Cadastre state. | High | Manifest-driven `approver_roles` returns HTTP 403 for non-approvers; `expected_cadastre_version` returns HTTP 409 on stale writes; Cadastre remains byte-identical. | `PROVEN` (403 & 409 tests + live smoke) |
+| `SKP-R6` | **Language inequity between Macedonian and Albanian staff:** Bilingual municipalities (`Чаир`/`Çair`, `Сарај`, `Бутел`, `Шуто Оризари`) face degraded retrieval if Albanian is second-class. | Medium | Full trilingual UI (`mk`, `sq`, `en`), upstream `language_registry.json` extension for `mk` and `sq`, and diacritic/script folding so `Çair`, `Čair`, and `Чаир` resolve to `SKP-MUN-CAIR`. | `PROVEN` (`test_municipality_folding_botanical_genus_dbh_and_dynamic_crs` + `locales.ts`) |
+| `SKP-R7` | **Double-counting tree removals from duplicate filings:** Receiving both a scanned PDF and a digital DOCX of one permit doubles removal counts. | Medium | Idempotent upsert keyed on normalized `(permit_no, issuing_authority)` merges source artifacts and flags `duplicate_permit_merged`. | `PROVEN` (`test_duplicate_permit_pdf_and_docx_deduplicates_without_double_counting`) |
+| `SKP-R8` | **Botanical misclassification & heritage tree error:** Treating generic `платан` as protected `Platanus orientalis` (`чинар`) or generic `липа` as `Tilia tomentosa` distorts ecological inventories. | Medium | `BOTANICAL_TAXA` locks generic vernacular names to genus level (`Tilia spp.`, `Platanus spp.`, `Aesculus spp.`) and promotes species rank only when explicitly documented. | `PROVEN` (`resolve_botanical_species` tests) |
+| `SKP-R9` | **Silent CRS offset error:** Assuming WGS84 when municipal files arrive in Macedonia State CRS (`EPSG:6316`) or UTM 34N (`EPSG:32634`) shifts tree points. | Medium | Dynamic CRS reader transforms via MIT `pyproj` and logs datum uncertainty meters; undeclared projected coordinates trigger `undeclared_crs_requires_verification` (HTTP 422 on approve). | `PROVEN` (`resolve_coordinates_to_wgs84`) + `PHASE2_DATA` calibration |
+| `SKP-R10` | **Experimental CAD parser over-reliance:** Unvalidated DXF layer conventions could drop tree blocks. | Medium | Every DXF extraction sets `experimental_cad_requires_representative_validation`; real municipal DXF validation is gated to Phase 2 before production enablement. | `PROVEN` (flag) + `PHASE2_DATA` |
+
+---
+
+## 3. Data governance and authority confirmation (`PHASE2_DATA`)
+
+1. **Approving role governance:** The Skopje use case brief notes that the exact legal authority signing off Green Cadastre commits between PE Parks and Greenery and City of Skopje departments is not yet finalized. Storing `approver_roles` in `projects/skopje/city.manifest.json` ensures Phase 2 governance confirmation requires editing one configuration array and updating Keycloak realm role bindings (`infra/keycloak/realm-cities-template.json`), with zero code rewrite.
+2. **Retention and auditability:** Every extraction, duplicate merge, parcel edit, approval, rejection, and obligation status transition writes an append-only row in `audit_log` capturing `actor_sub`, `actor_name`, `actor_roles`, timestamp, target ID, and governance notice.
+3. **No public exposure in v1:** Public endpoints are disabled (`allow_anonymous_chat=False`, `access_mode="staff_only"`). Any future public green-canopy map would require a separate Phase 4 municipal data-release review and would export aggregated or anonymized Cadastre layers only.
+4. **Data sovereignty:** All runtime containers (`arangodb:3.11.14`, `vllm`, `text-embeddings-inference`, `keycloak`, `victoriametrics`, `victoriatraces`) self-host on City of Skopje or sovereign European GPU infrastructure with zero outbound API calls to proprietary LLM vendors.

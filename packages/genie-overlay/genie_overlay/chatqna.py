@@ -1,0 +1,341 @@
+# SPDX-License-Identifier: Apache-2.0
+"""GENIE.AI ChatQnA DAG orchestrator with entity-safe English SSOT and SSE streaming."""
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+from genie_overlay.entity_glossary import EntityGlossary
+from genie_overlay.label_contract import build_filter_labels, encode_search_start
+from genie_overlay.llm import LLMClient
+from genie_overlay.protocol import (
+    ChatCompletionRequest,
+    ChatQnAResponse,
+    ChatResponseMetadata,
+    EntityResolutionInfo,
+    SourceDocument,
+)
+from genie_overlay.reranker import rerank_chunks
+from genie_overlay.store import SQLiteHybridStore
+from genie_overlay.tracing import TraceCollector
+
+_DATA_DIR = Path(__file__).parent / "data"
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are a sovereign municipal AI assistant built on the GENIE.AI framework. "
+    "Answer ONLY from the provided retrieved municipal evidence. Never invent facts, "
+    "statistics, or policy rules. Cite source names and locators. If the evidence does "
+    "not answer the question, explicitly abstain."
+)
+
+
+def load_language_registry() -> dict[str, Any]:
+    return json.loads((_DATA_DIR / "language_registry.json").read_text(encoding="utf-8"))
+
+
+def detect_simple_language(text: str) -> str:
+    lower = text.lower()
+    if any(ch in lower for ch in "їєґі"):
+        return "uk"
+    if any(ch in lower for ch in "ѓќѕ"):
+        return "mk"
+    if any(ch in lower for ch in "ђћ"):
+        return "sr"
+    if any(ch in lower for ch in "ёыэъ"):
+        return "ru"
+    if any(ch in lower for ch in "ëç"):
+        return "sq"
+    if any("\u0400" <= ch <= "\u04ff" for ch in text):
+        return "mk"
+    return "en"
+
+
+class ChatQnAOrchestrator:
+    def __init__(
+        self,
+        store: SQLiteHybridStore,
+        *,
+        glossary: EntityGlossary | None = None,
+        llm_client: LLMClient | None = None,
+        traces: TraceCollector | None = None,
+        system_prompt: str | None = None,
+        enforce_abstention: bool = True,
+        abstention_message: str | None = None,
+        post_processor: Callable[[str, list[SourceDocument]], str] | None = None,
+        post_translate_processor: Callable[[str, str, list[SourceDocument]], str] | None = None,
+        allowed_languages: set[str] | None = None,
+    ) -> None:
+        self.store = store
+        self.glossary = glossary or EntityGlossary()
+        self.llm = llm_client or LLMClient()
+        self.traces = traces or TraceCollector()
+        self.system_prompt = os.getenv("CHATQNA_SYSTEM_PROMPT") or system_prompt or DEFAULT_SYSTEM_PROMPT
+        self.enforce_abstention = enforce_abstention
+        self.abstention_message = (
+            os.getenv("CHATQNA_ABSTENTION_INSTRUCTIONS")
+            or abstention_message
+            or "Insufficient verified evidence in the approved municipal knowledge base to answer this request."
+        )
+        self.post_processor = post_processor
+        self.post_translate_processor = post_translate_processor
+        self.registry = load_language_registry()
+        self.allowed_languages = allowed_languages or set(self.registry["languages"].keys())
+
+    def _extract_query_and_history(self, req: ChatCompletionRequest) -> tuple[str, list[dict[str, str]]]:
+        if isinstance(req.messages, str):
+            return req.messages.strip(), []
+        history = [{"role": m.role, "content": m.content} for m in req.messages]
+        for msg in reversed(history):
+            if msg["role"] == "user":
+                return msg["content"].strip(), history[:-1]
+        return "", history
+
+    def _resolve_language(self, req: ChatCompletionRequest, query_text: str) -> tuple[str, bool]:
+        requested = (req.context.language if req.context and req.context.language else None) or req.language
+        if requested and requested != "auto":
+            code = requested.lower().strip()
+            if code in self.allowed_languages:
+                return code, False
+            return "en", True
+        detected = detect_simple_language(query_text)
+        if detected in self.allowed_languages:
+            return detected, False
+        return "en", False
+
+    def run(
+        self,
+        req: ChatCompletionRequest,
+        *,
+        trace_id: str,
+        parent_span_id: str | None = None,
+    ) -> ChatQnAResponse:
+        query_text, history = self._extract_query_and_history(req)
+        with self.traces.span(
+            "genieai-chatqna",
+            "chatqna.orchestrate",
+            trace_id,
+            parent_span_id,
+            {"rag.query_chars": len(query_text)},
+        ) as root_span:
+            resolved_lang, lang_refused = self._resolve_language(req, query_text)
+            protected = self.glossary.protect(query_text)
+
+            # Ambiguous municipal alias -> ask for clarification rather than silently returning wrong entity.
+            if protected.ambiguous_aliases and not protected.matched_entities:
+                clarify_lines = [
+                    "Clarification needed before retrieving municipal evidence — ambiguous reference detected:"
+                ]
+                for amb in protected.ambiguous_aliases:
+                    if "prompt" in amb:
+                        clarify_lines.append(f"- {amb['prompt']}")
+                    else:
+                        cands = ", ".join(
+                            f"{c['canonical_name']} ({c.get('municipality') or c['canonical_id']})"
+                            for c in amb.get("candidates", [])
+                        )
+                        clarify_lines.append(f"- '{amb['alias']}' matches multiple entities: {cands}.")
+                return ChatQnAResponse(
+                    text="\n".join(clarify_lines),
+                    source_documents=[],
+                    metadata=ChatResponseMetadata(
+                        retrieval_confidence_score=0.0,
+                        confidence_score=0.0,
+                        is_grounded=False,
+                        query_translation_status="passthrough_english" if resolved_lang == "en" else "translated",
+                        translation_status="refused" if lang_refused else None,
+                        runtime_mode="vllm-openai" if self.llm.vllm_endpoint else "local-grounded",
+                        trace_id=trace_id,
+                        source_documents=[],
+                        entity_resolution=EntityResolutionInfo(
+                            matched_entities=protected.matched_entities,
+                            ambiguous_aliases=protected.ambiguous_aliases,
+                        ),
+                    ),
+                )
+
+            if resolved_lang == "en":
+                en_query = protected.restore(protected.protected_text)
+                q_trans_status = "passthrough_english"
+            else:
+                translated_protected, status = self.llm.translate(
+                    protected.protected_text, source_lang=resolved_lang, target_lang="en"
+                )
+                en_query = protected.restore(translated_protected)
+                q_trans_status = status if status in {
+                    "translated",
+                    "passthrough_english",
+                    "passthrough_unknown_language",
+                    "fallback_timeout",
+                    "fallback_error",
+                } else "translated"
+            root_span.attributes["rag.translation.query_status"] = q_trans_status
+
+            ctx = req.context
+            labels = build_filter_labels(
+                ctx.categoryLabel if ctx else None,
+                ctx.categoryLabels if ctx else None,
+                ctx.serviceLabels if ctx else None,
+            )
+            search_start = encode_search_start(
+                base_mode="chunk",
+                labels=labels or None,
+                graphs=ctx.authorized_graph_names if ctx else None,
+                no_legacy=bool(ctx.exclude_legacy) if ctx and ctx.exclude_legacy is not None else False,
+                sticky=ctx.sticky_graph_names if ctx else None,
+            )
+
+            with self.traces.span(
+                "genieai-retriever",
+                "retriever.hybrid_search",
+                trace_id,
+                root_span.span_id,
+                {"retriever.search_start": search_start},
+            ):
+                candidates = self.store.hybrid_search(
+                    en_query,
+                    search_start=search_start,
+                    k=max(10, (req.top_n or 3) * 3),
+                    score_threshold=req.score_threshold or 0.0,
+                    enable_traversal=bool(req.traversal_max_depth and req.traversal_max_depth > 0),
+                    traversal_max_returned=req.traversal_max_returned or 3,
+                )
+
+            with self.traces.span(
+                "genieai-reranker",
+                "reranker.rerank",
+                trace_id,
+                root_span.span_id,
+                {"reranker.candidate_count": len(candidates)},
+            ):
+                reranked = rerank_chunks(
+                    en_query,
+                    candidates,
+                    strategy=req.reranking_strategy or os.getenv("RERANKING_STRATEGY", "slice"),
+                    top_n=req.top_n or int(os.getenv("RERANKER_TOP_N", "3")),
+                    threshold=req.reranking_threshold
+                    if req.reranking_threshold is not None
+                    else float(os.getenv("RERANKING_THRESHOLD", "0.35")),
+                )
+
+            source_docs = [
+                SourceDocument(
+                    document_id=c.document_id,
+                    document_name=c.document_name,
+                    url=c.url,
+                    categoryLabels=c.categoryLabels,
+                    serviceLabels=c.serviceLabels,
+                    score=c.score,
+                    locator=c.locator,
+                    context_text=c.text if req.include_contexts else None,
+                )
+                for c in reranked.selected
+            ]
+
+            if not reranked.is_grounded and self.enforce_abstention:
+                answer_text = self.abstention_message
+                runtime_mode = "vllm-openai" if self.llm.vllm_endpoint else "local-grounded"
+                self_conf = None
+            else:
+                gen = self.llm.generate(
+                    system_prompt=self.system_prompt,
+                    user_query=en_query,
+                    chunks=reranked.selected,
+                    history=history,
+                    temperature=req.temperature if req.temperature is not None else 0.01,
+                    max_tokens=req.max_tokens,
+                )
+                answer_text = gen.text
+                runtime_mode = gen.runtime_mode
+                self_conf = gen.self_confidence
+
+            if protected.ambiguous_aliases:
+                notes = [
+                    amb.get("prompt")
+                    or f"Note: '{amb['alias']}' can refer to multiple municipal entities; confirm exact scope."
+                    for amb in protected.ambiguous_aliases
+                ]
+                answer_text = answer_text + "\n\nDisambiguation note:\n" + "\n".join(f"- {n}" for n in notes)
+
+            if protected.scope_notices:
+                answer_text = answer_text + "\n\nScope notice:\n" + "\n".join(f"- {n}" for n in protected.scope_notices)
+
+            superseded = [m for m in protected.matched_entities if m.get("superseded_by")]
+            if superseded:
+                notes = [
+                    f"- {m['canonical_name']} ({m['canonical_id']}) is superseded; current edition is {m['superseded_by']}."
+                    for m in superseded
+                ]
+                answer_text = answer_text + "\n\nEdition notice:\n" + "\n".join(notes)
+
+            if self.post_processor:
+                answer_text = self.post_processor(answer_text, source_docs)
+
+            translation_status: str | None = None
+            if lang_refused:
+                translation_status = "refused"
+            elif resolved_lang != "en":
+                out_protected = self.glossary.protect(answer_text)
+                translated, status = self.llm.translate(
+                    out_protected.protected_text, source_lang="en", target_lang=resolved_lang
+                )
+                if status in {"fallback_timeout", "fallback_error"}:
+                    translation_status = "failed"
+                    answer_text = (
+                        f"[Translation to '{resolved_lang}' unavailable ({status}); "
+                        f"showing sourced English result]\n\n{answer_text}"
+                    )
+                else:
+                    translation_status = "ok"
+                    answer_text = out_protected.restore(translated)
+
+            if self.post_translate_processor:
+                answer_text = self.post_translate_processor(answer_text, resolved_lang, source_docs)
+
+            confidence = self_conf if self_conf is not None else reranked.retrieval_confidence_score
+            metadata = ChatResponseMetadata(
+                retrieval_confidence_score=reranked.retrieval_confidence_score,
+                confidence_score=confidence,
+                is_grounded=reranked.is_grounded,
+                query_translation_status=q_trans_status,  # type: ignore[arg-type]
+                translation_status=translation_status,  # type: ignore[arg-type]
+                self_confidence=self_conf,
+                runtime_mode=runtime_mode,  # type: ignore[arg-type]
+                trace_id=trace_id,
+                source_documents=source_docs,
+                entity_resolution=EntityResolutionInfo(
+                    matched_entities=protected.matched_entities,
+                    ambiguous_aliases=protected.ambiguous_aliases,
+                ),
+            )
+            return ChatQnAResponse(text=answer_text, source_documents=source_docs, metadata=metadata)
+
+    def stream_sse(
+        self,
+        req: ChatCompletionRequest,
+        *,
+        trace_id: str,
+        parent_span_id: str | None = None,
+    ) -> Iterator[str]:
+        result = self.run(req, trace_id=trace_id, parent_span_id=parent_span_id)
+        streaming_translation = os.getenv("STREAMING_TRANSLATION_ENABLED", "0") == "1"
+        words = result.text.split(" ")
+        chunk_size = 8
+        for i in range(0, len(words), chunk_size):
+            piece = " ".join(words[i : i + chunk_size])
+            if i + chunk_size < len(words):
+                piece += " "
+            if streaming_translation:
+                yield f"data: {json.dumps({'type': 'chunk', 'content': piece}, ensure_ascii=False)}\n\n"
+            else:
+                yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
+
+        meta_payload = {
+            "type": "metadata",
+            "metadata": result.metadata.model_dump(exclude_none=True),
+            "source_documents": [d.model_dump(exclude_none=True) for d in result.source_documents],
+        }
+        yield f"data: {json.dumps(meta_payload, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"

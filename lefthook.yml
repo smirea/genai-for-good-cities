@@ -1,0 +1,21 @@
+pre-commit:
+  jobs:
+    - group:
+        parallel: true
+        jobs:
+          - name: lint-ts
+            glob: "*.{js,mjs,mts,ts,tsx,jsx,vue}"
+            run: bunx oxlint --fix --no-error-on-unmatched-pattern {staged_files}
+            stage_fixed: true
+          - name: typecheck
+            glob: "*.{js,mjs,mts,ts,tsx,json,jsonc}"
+            run: bun run typecheck
+          - name: test-ts
+            glob: "*.{js,mjs,mts,ts,tsx,json}"
+            run: unset $(git rev-parse --local-env-vars); bun run test
+          - name: lint-py
+            glob: "*.py"
+            run: uv run ruff check {staged_files}
+          - name: test-py
+            glob: "*.py"
+            run: unset $(git rev-parse --local-env-vars); uv run pytest -q

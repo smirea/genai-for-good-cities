@@ -1,0 +1,44 @@
+# Responsible AI, Wartime OPSEC, and Ethics Plan: Rivne
+
+This document maps the Rivne Energy Advisory AI Assistant to the seven official IEEE and UNDP responsible-AI reference frameworks and records the risk register enforced in code (`PROVEN`) and planned for municipal governance (`PHASE2_DATA`, `PHASE4_PILOT`).
+
+## 1. Alignment with the seven official IEEE and UNDP ethics frameworks
+
+| Framework | Core principle applied to Rivne | Concrete mechanism in this build | Status |
+| --- | --- | --- | --- |
+| 1. IEEE Ethically Aligned Design (EAD) | Human well-being, accountability, and competence boundaries | Strict human-in-the-loop advisory role: outputs are marked `preliminary_not_an_energy_audit: true` and never substitute for a certified auditor under `DSTU 9190:2022`. | `PROVEN` |
+| 2. IEEE 7000-2021 (Value-Based Engineering) | Embed stakeholder values (impartiality, wartime safety, cost honesty) into system requirements | Dual payback calculation (owner vs municipal), `not recovered within lifetime` cap, zero commercial bank/supplier naming, and optional street address enforced in `domain.py`. | `PROVEN` |
+| 3. IEEE CertifAIEd / Transparency and Accountability | Verifiable provenance, auditability, and algorithmic transparency | Four-tier field provenance (`verified_municipal_record`, `user_reported`, `advisor_verified`, `dated_reference_assumption`), immutable `scenario_run` with SHA-256 `inputs_hash`, HTTP 409 stale-report guard, and W3C `traceparent` spans. | `PROVEN` |
+| 4. UNESCO Recommendation on the Ethics of AI | Proportionality, do-no-harm, non-discrimination, and environmental sustainability | Zero-GPU deterministic math minimizes inference compute; WCAG 2.1 AA accessible Vue 3 UI serves older citizens (Andriy 52, Olena 57) without forced accounts; CO2 savings reported in low/mid/high ranges. | `PROVEN` |
+| 5. UNDP Digital Public Goods (DPG) Standard | Open-source license, open data/standards, privacy by design, do-no-harm | 100% Apache-2.0 and permissive OSI dependency closure (`THIRD_PARTY.md`, zero copyleft), ArangoDB 3.11 Apache-2.0 pin, open Apache-2.0 `ibm-granite/granite-4.1-8b` inference and translation, capability-token privacy. | `PROVEN` |
+| 6. EU AI Act Risk-Proportionate Safeguards | Clear disclosure of AI interaction, technical documentation, human oversight, accuracy controls | Explicit AI grounding badges (`is_grounded`, `confidence_score`, `runtime_mode`), abstention on low evidence, numeric traceability `post_processor`, and advisor verification trail. | `PROVEN` |
+| 7. Wartime Critical-Infrastructure OPSEC and Ukrainian Data Protection | Data minimization and protection of municipal energy infrastructure during armed conflict | Street address optional and stripped from exports; zero public or citywide outage/generator location aggregates; municipal `ЦТП` changes strictly excluded in code and glossary; Russian (`ru`) locale disabled (`400`). | `PROVEN` |
+
+## 2. Wartime OPSEC and data minimization protocol
+
+Operating an energy advisory tool in Ukraine during wartime creates specific security obligations that ordinary civic apps do not face:
+
+1. **No location-linked resilience aggregation (`PROVEN`).** Generator fuel consumption, critical electrical load (`kW`), and outage hours per day are stored only inside private building profiles accessed via a per-profile cryptographic capability token (`X-Capability-Token`, stored as SHA-256 hash) or authenticated municipal advisor JWT. No public list endpoint or map view aggregates outage or backup-power locations.
+2. **Optional street address (`PROVEN`).** Residents enter only a district name and building archetype. Even if an optional address field is supplied, `render_report_markdown`, `render_report_pdf`, and `list_advisor_profiles` exclude `optional_address`.
+3. **Municipal `ЦТП` boundary (`PROVEN`).** Central Heating Substations (`ЦТП`) are critical municipal district-heating infrastructure. The deterministic engine models only building-owned Individual Heating Substations (`ІТП`), and `EntityGlossary` attaches `CTP_SCOPE_NOTICE` whenever `ЦТП` or `CTP` appears in chat.
+4. **Deferred citywide overview (`PHASE4_PILOT`).** Any optional anonymised municipal energy overview (aggregating retrofit potential at district level with minimum cell suppression `k >= 10` and zero generator or outage fields) is disabled (`citywide_aggregates_phase4: false`) until Rivne municipal security officers approve the aggregation schema in Phase 4.
+
+## 3. Impartiality, copyright, and legal compliance
+
+- **Commercial impartiality (`PROVEN`).** Municipal advice cannot steer residents toward specific commercial lenders, insulation brands, inverter makers, or installation contractors. All financing entries describe public programmes (`Energodim`, municipal co-financing, state decarbonization framework) without naming commercial banks. Automated submission checks (`scripts/audit-submissions.ts`) enforce brand exclusion across dossiers.
+- **No copyrighted standard redistribution (`PROVEN`).** Paid Ukrainian DSTU standards are protected works. Our seed corpus (`projects/rivne/backend/seed.py`) stores clause references and our own derived draft engineering parameter tables explicitly tagged `draft_pending_energy_efficiency_office_validation`.
+- **No fabricated legal advice (`PROVEN`).** Legal-form eligibility differences between registered `ОСББ` (HOA) and `ЖБК` (housing cooperatives) are surfaced explicitly in both `EntityGlossary` and deterministic scenario notes, instructing applicants to verify active programme resolutions with the Rivne Energy Efficiency Office.
+
+## 4. Risk register and mitigation matrix
+
+| Risk ID | Risk description | Likelihood / Impact | Implemented technical control | Residual governance step |
+| --- | --- | --- | --- | --- |
+| R1 | LLM hallucinates retrofit costs, grant caps, or payback years | High / High | Zero LLM arithmetic: all numbers come from `run_deterministic_scenarios` (`domain.py`). Chat runs `enforce_numeric_traceability` (`app.py`) to flag figures absent from retrieved chunks, catalogue, or active runs (`PROVEN`). | Quarterly transcript sampling of flagged numeric warnings (`PHASE4_PILOT`). |
+| R2 | Residents mistake preliminary output for a legally binding energy audit | Medium / High | Mandatory `preliminary_not_an_energy_audit: true` flag, persistent UI banner, and bilingual disclaimer box on every PDF and Markdown report (`PROVEN`). | Rivne Energy Efficiency Office legal wording sign-off (`PHASE2_DATA`). |
+| R3 | Wartime inflation makes unit costs or tariffs dangerously stale | High / Medium | Dated catalogue (`effective_date`) triggers `stale_warning: true` automatically whenever `as_of` exceeds 180 days (`PROVEN`). | Office quarterly catalogue review SOP (`PHASE2_DATA`). |
+| R4 | Advisor edits profile, causing resident to present outdated PDF at HOA vote | Medium / High | Immutable `scenario_run` records bind `profile_version`; `GET /scenario-runs/{id}/report` returns HTTP 409 after any profile edit unless `?allow_stale=true` stamps `STALE` (`PROVEN`). | Advisor onboarding checklist in Assisted-Use Mode (`PHASE4_PILOT`). |
+| R5 | Advisor accidentally erases resident's original input during consultation | Medium / Medium | `apply_profile_updates` preserves `user_reported_value` verbatim and writes advisor changes into `advisor_verified_value` with timestamp and actor note (`PROVEN`). | Audit log retention policy defined with municipality (`PHASE2_DATA`). |
+| R6 | Wartime OPSEC leak of generator or outage locations | Low / Critical | Capability-token access control, no public profile index, `optional_address` stripped from outputs, `citywide_aggregates_phase4: false`, `ЦТП` modifications barred (`PROVEN`). | Municipal cybersecurity review prior to public launch (`PHASE4_PILOT`). |
+| R7 | SME requests industrial oven or factory process audit outside office mandate | Medium / Medium | `validate_sme_scope` rejects industrial/production process audit flags and notes with HTTP 422 while allowing premises envelope and critical-load `kW` backup sizing (`PROVEN`). | Expand Ukrainian/English industrial-scope phrase list with Rivne SME advisors (`PHASE2_DATA`). |
+| R8 | Homoglyph or outdated standard edition causes wrong insulation requirement | Medium / High | `EntityGlossary` maps Cyrillic `ДБН В.2.6-31` and Latin `DBN B.2.6-31` identically to `:2021` and emits superseded edition notices for `2016` and `DSTU B A.2.2-12:2015` (`PROVEN`). | Add any local Rivne municipal bylaws to glossary during co-design (`PHASE2_DATA`). |
+| R9 | Unwanted `ru` locale response in a Ukrainian municipal service | Medium / High | `city.manifest.json` restricts locales to `["uk", "en"]`; BFF rejects `ru` with HTTP 400; OPEA refuses `ru` translation; PDF report endpoint rejects `lang=ru` with HTTP 400 (`PROVEN`). | Retain CI assertion covering `ru` rejection on every release (`PROVEN`). |

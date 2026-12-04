@@ -1,0 +1,1332 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import { GenieBffClient, GenieChatPanel } from "@genai-cities/genie-ui";
+import { computed, onMounted, reactive, ref } from "vue";
+import { LOCALES, type RivneLocale } from "./locales.ts";
+
+interface FieldRecord {
+  value: unknown;
+  provenance: string;
+  user_reported_value: unknown;
+  advisor_verified_value: unknown;
+  advisor_note: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+}
+
+interface AdvisorNote {
+  actor_sub: string;
+  actor_name: string;
+  fields_updated: string[];
+  note: string;
+  timestamp: string;
+  resulting_version: number;
+}
+
+interface BuildingProfile {
+  profile_id: string;
+  version: number;
+  track: "residential_hoa" | "sme_premises" | "municipal_building";
+  label?: string | null;
+  completeness_score: number;
+  missing_fields: string[];
+  comfort_concerns: string[];
+  fields: Record<string, FieldRecord>;
+  provenance_summary: Record<string, string[]>;
+  advisor_notes: AdvisorNote[];
+  scope_notices: string[];
+  privacy_notice: string;
+}
+
+interface RangeTriple {
+  low: number;
+  mid: number;
+  high: number;
+}
+
+interface PaybackRange {
+  low_years: number | null;
+  mid_years: number | null;
+  high_years: number | null;
+  display_low: string;
+  display_mid: string;
+  display_high: string;
+  exceeds_lifetime: boolean;
+  basis: string;
+}
+
+interface ScenarioItem {
+  scenario_id: string;
+  title_en: string;
+  title_uk: string;
+  measures: string[];
+  measure_lifetime_years: number;
+  capex_uah: RangeTriple;
+  net_capex_after_grant_uah: RangeTriple;
+  indicative_grant_share: number;
+  eligible_financing: string[];
+  legal_form_eligibility_note: string;
+  annual_energy_savings_kwh: RangeTriple;
+  annual_heating_savings_gcal: RangeTriple;
+  annual_co2_reduction_tonnes: RangeTriple;
+  outage_autonomy_hours: RangeTriple | null;
+  owner_payback_years: PaybackRange;
+  owner_payback_after_grant_years: PaybackRange;
+  municipal_fiscal_payback_years: PaybackRange;
+}
+
+interface ScenarioRun {
+  run_id: string;
+  profile_id: string;
+  profile_version: number;
+  inputs_hash: string;
+  catalogue_version: string;
+  catalogue_effective_date: string;
+  as_of_date: string;
+  catalogue_stale_warning: boolean;
+  catalogue_staleness_notice: string | null;
+  preliminary_not_an_energy_audit: boolean;
+  disclaimer_en: string;
+  disclaimer_uk: string;
+  scope_notices: string[];
+  baseline_summary: {
+    floor_area_m2: number;
+    annual_heating_kwh: number;
+    annual_heating_gcal: number;
+    annual_heating_mwh: number;
+    heating_season_normalization_factor: number;
+    baseline_basis: string;
+    diesel_generator_litres_per_year: number;
+    diesel_generator_kwh_per_year: number;
+  };
+  scenarios: ScenarioItem[];
+}
+
+interface CatalogueMeasure {
+  measure_id: string;
+  name_en: string;
+  name_uk: string;
+  standard_ref: string;
+  effective_date: string;
+  validation_status: string;
+  units: string;
+  unit_cost_uah: RangeTriple;
+  lifetime_years: number;
+  limitations: string;
+}
+
+interface CatalogueFinancing {
+  programme_id: string;
+  name_en: string;
+  name_uk: string;
+  administrator: string;
+  eligible_legal_forms: string[];
+  indicative_grant_share: number;
+  effective_date: string;
+  validation_status: string;
+  limitations: string;
+}
+
+interface CataloguePayload {
+  catalogue_version: string;
+  effective_date: string;
+  as_of: string;
+  age_days: number;
+  stale_warning: boolean;
+  staleness_notice: string | null;
+  validation_status: string;
+  conversions_and_tariffs: {
+    gcal_to_mwh: number;
+    natural_gas_kwh_per_m3: number;
+    diesel_generator_kwh_per_litre: number;
+    heating_season_standard_days: number;
+    tariffs_uah: {
+      district_heating_regulated_per_gcal: number;
+      district_heating_actual_municipal_cost_per_gcal: number;
+      electricity_residential_per_kwh: number;
+      electricity_sme_per_kwh: number;
+      diesel_per_litre: RangeTriple;
+    };
+  };
+  measures: CatalogueMeasure[];
+  financing_programmes: CatalogueFinancing[];
+}
+
+interface AdvisorProfileSummary {
+  profile_id: string;
+  label: string | null;
+  track: string;
+  version: number;
+  completeness_score: number;
+  legal_form: string | null;
+  building_type: string | null;
+  district: string | null;
+}
+
+const client = new GenieBffClient("");
+const locale = ref<RivneLocale>("uk");
+const activeTab = ref<"profile" | "scenarios" | "chat" | "advisor">("profile");
+const t = computed(() => LOCALES[locale.value]);
+
+const busy = ref(false);
+const statusBanner = ref("");
+const errorBanner = ref("");
+
+const currentProfile = ref<BuildingProfile | null>(null);
+const capabilityToken = ref<string | null>(null);
+const currentRun = ref<ScenarioRun | null>(null);
+const catalogue = ref<CataloguePayload | null>(null);
+
+const advisorSession = ref<{ name: string; roles: string[] } | null>(null);
+const advisorProfiles = ref<AdvisorProfileSummary[]>([]);
+
+const form = reactive({
+  track: "residential_hoa" as "residential_hoa" | "sme_premises" | "municipal_building",
+  legal_form: "OSBB" as "OSBB" | "ZhBK" | "SME" | "municipal" | "unregistered_hoa",
+  district: "Pivnichnyi",
+  building_type: "panel_multi_apartment",
+  construction_year: 1978 as number | null,
+  floors: 9 as number | null,
+  floor_area_m2: 4200 as number | null,
+  heating_system: "district_heating" as "district_heating" | "individual_gas" | "electric" | "solid_fuel" | "heat_pump",
+  has_building_itp: false,
+  connected_to_municipal_ctp: true,
+  annual_heating_gcal: 540 as number | null,
+  annual_gas_m3: null as number | null,
+  annual_electricity_kwh: null as number | null,
+  heating_season_days_observed: 180 as number | null,
+  critical_load_kw: null as number | null,
+  outage_hours_per_day: null as number | null,
+  diesel_generator_litres_per_month: null as number | null,
+  include_industrial_process_audit: false,
+  comfort_concerns: ["low_indoor_temperature", "wall_dampness", "window_drafts"] as string[],
+});
+
+const scenarioAsOf = ref("2026-12-04");
+const includeGrants = ref(true);
+const catalogueAsOf = ref("2026-12-04");
+
+const advisorPatchField = ref("annual_heating_gcal");
+const advisorPatchValue = ref("560");
+const advisorPatchNote = ref("Verified from annual district heating utility bill");
+
+const isRunStale = computed(() => {
+  if (!currentProfile.value || !currentRun.value) return false;
+  if (currentProfile.value.profile_id !== currentRun.value.profile_id) return false;
+  return currentProfile.value.version !== currentRun.value.profile_version;
+});
+
+function authOrCapHeaders(): Record<string, string> {
+  const extra: Record<string, string> = {};
+  if (capabilityToken.value) {
+    extra["x-capability-token"] = capabilityToken.value;
+  }
+  return extra;
+}
+
+function fmtNum(val: number): string {
+  return Math.round(val).toLocaleString(locale.value === "uk" ? "uk-UA" : "en-US");
+}
+
+function fmtRange(r: RangeTriple): string {
+  return `${fmtNum(r.low)} / ${fmtNum(r.mid)} / ${fmtNum(r.high)}`;
+}
+
+function fmtPayback(pb: PaybackRange): string {
+  return `${pb.display_low} | ${pb.display_mid} | ${pb.display_high}`;
+}
+
+function toggleComfort(key: string) {
+  const idx = form.comfort_concerns.indexOf(key);
+  if (idx >= 0) form.comfort_concerns.splice(idx, 1);
+  else form.comfort_concerns.push(key);
+}
+
+async function fetchCatalogue() {
+  errorBanner.value = "";
+  try {
+    const q = catalogueAsOf.value ? `?as_of=${encodeURIComponent(catalogueAsOf.value)}` : "";
+    catalogue.value = await client.getJson<CataloguePayload>(`/api/domain/rivne/catalogue${q}`);
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function submitProfile(andRunScenarios: boolean) {
+  busy.value = true;
+  errorBanner.value = "";
+  statusBanner.value = "";
+  try {
+    const payload: Record<string, unknown> = {
+      track: form.track,
+      legal_form: form.legal_form,
+      district: form.district || null,
+      building_type: form.building_type || null,
+      construction_year: form.construction_year || null,
+      floors: form.floors || null,
+      floor_area_m2: form.floor_area_m2 || null,
+      heating_system: form.heating_system,
+      has_building_itp: form.has_building_itp,
+      connected_to_municipal_ctp: form.connected_to_municipal_ctp,
+      annual_heating_gcal: form.annual_heating_gcal,
+      annual_gas_m3: form.annual_gas_m3,
+      annual_electricity_kwh: form.annual_electricity_kwh,
+      heating_season_days_observed: form.heating_season_days_observed,
+      critical_load_kw: form.critical_load_kw,
+      outage_hours_per_day: form.outage_hours_per_day,
+      diesel_generator_litres_per_month: form.diesel_generator_litres_per_month,
+      include_industrial_process_audit: form.include_industrial_process_audit,
+      comfort_concerns: [...form.comfort_concerns],
+    };
+    const created = await client.postJson<{ profile: BuildingProfile; capability_token: string }>(
+      "/api/domain/rivne/profiles",
+      payload,
+    );
+    currentProfile.value = created.profile;
+    capabilityToken.value = created.capability_token;
+    currentRun.value = null;
+    statusBanner.value = `${t.value.profile.capabilityIssued} (${created.profile.profile_id}, v${created.profile.version}).`;
+    if (andRunScenarios) {
+      await runScenarios();
+      activeTab.value = "scenarios";
+    }
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function runScenarios() {
+  if (!currentProfile.value) return;
+  busy.value = true;
+  errorBanner.value = "";
+  try {
+    currentRun.value = await client.postJson<ScenarioRun>(
+      `/api/domain/rivne/profiles/${encodeURIComponent(currentProfile.value.profile_id)}/scenarios`,
+      {
+        as_of: scenarioAsOf.value || null,
+        include_grant_cofinancing: includeGrants.value,
+      },
+      authOrCapHeaders(),
+    );
+    statusBanner.value = `Scenario run ${currentRun.value.run_id} (profile v${currentRun.value.profile_version}, catalogue ${currentRun.value.catalogue_version}).`;
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function downloadReport(format: "pdf" | "md" | "json", allowStale = false) {
+  if (!currentRun.value) return;
+  errorBanner.value = "";
+  try {
+    const params = new URLSearchParams({
+      format,
+      lang: locale.value,
+    });
+    if (allowStale) params.set("allow_stale", "true");
+    const resp = await fetch(
+      `/api/domain/rivne/scenario-runs/${encodeURIComponent(currentRun.value.run_id)}/report?${params.toString()}`,
+      { headers: client.headers(authOrCapHeaders()) },
+    );
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+    }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rivne-report-${currentRun.value.run_id}.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function loadPersonaAndriy() {
+  form.track = "residential_hoa";
+  form.legal_form = "OSBB";
+  form.district = "Pivnichnyi (synthetic fixture)";
+  form.building_type = "panel_multi_apartment";
+  form.construction_year = 1978;
+  form.floors = 9;
+  form.floor_area_m2 = 4200;
+  form.heating_system = "district_heating";
+  form.has_building_itp = false;
+  form.connected_to_municipal_ctp = true;
+  form.annual_heating_gcal = 540;
+  form.annual_gas_m3 = null;
+  form.annual_electricity_kwh = null;
+  form.heating_season_days_observed = 180;
+  form.critical_load_kw = null;
+  form.outage_hours_per_day = null;
+  form.diesel_generator_litres_per_month = null;
+  form.include_industrial_process_audit = false;
+  form.comfort_concerns = ["low_indoor_temperature", "wall_dampness", "window_drafts"];
+  await submitProfile(true);
+}
+
+async function loadPersonaIryna() {
+  form.track = "sme_premises";
+  form.legal_form = "SME";
+  form.district = "Yuvileinyi (synthetic fixture)";
+  form.building_type = "bakery_premises";
+  form.construction_year = 1988;
+  form.floors = 1;
+  form.floor_area_m2 = 180;
+  form.heating_system = "electric";
+  form.has_building_itp = false;
+  form.connected_to_municipal_ctp = false;
+  form.annual_heating_gcal = null;
+  form.annual_gas_m3 = null;
+  form.annual_electricity_kwh = 38000;
+  form.heating_season_days_observed = 180;
+  form.critical_load_kw = 12;
+  form.outage_hours_per_day = 6;
+  form.diesel_generator_litres_per_month = 420;
+  form.include_industrial_process_audit = false;
+  form.comfort_concerns = ["power_outages", "window_drafts"];
+  await submitProfile(true);
+}
+
+async function signInAdvisor(role: "energy_advisor" | "municipal_energy_manager", name: string) {
+  busy.value = true;
+  errorBanner.value = "";
+  try {
+    const res = await client.mintDevToken(role, name);
+    advisorSession.value = { name: res.name, roles: res.roles };
+    await loadAdvisorProfiles();
+    activeTab.value = "advisor";
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function signOutAdvisor() {
+  client.setToken(null);
+  advisorSession.value = null;
+  advisorProfiles.value = [];
+}
+
+async function loadAdvisorProfiles() {
+  if (!advisorSession.value) return;
+  try {
+    const data = await client.getJson<{ profiles: AdvisorProfileSummary[] }>("/api/domain/rivne/advisor/profiles");
+    advisorProfiles.value = data.profiles;
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function inspectAdvisorProfile(profileId: string) {
+  errorBanner.value = "";
+  try {
+    currentProfile.value = await client.getJson<BuildingProfile>(
+      `/api/domain/rivne/profiles/${encodeURIComponent(profileId)}`,
+    );
+    const runsRes = await client.getJson<{ runs: ScenarioRun[] }>(
+      `/api/domain/rivne/profiles/${encodeURIComponent(profileId)}/scenario-runs`,
+    );
+    currentRun.value = runsRes.runs[0] ?? null;
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function submitAdvisorPatch() {
+  if (!currentProfile.value || !advisorSession.value) return;
+  busy.value = true;
+  errorBanner.value = "";
+  try {
+    let parsedVal: unknown = advisorPatchValue.value;
+    if (["annual_heating_gcal", "floor_area_m2", "critical_load_kw", "floors"].includes(advisorPatchField.value)) {
+      const n = Number(advisorPatchValue.value);
+      if (!Number.isNaN(n)) parsedVal = n;
+    } else if (advisorPatchField.value === "has_building_itp") {
+      parsedVal = advisorPatchValue.value.toLowerCase() === "true";
+    }
+    currentProfile.value = await client.patchJson<BuildingProfile>(
+      `/api/domain/rivne/profiles/${encodeURIComponent(currentProfile.value.profile_id)}`,
+      {
+        updates: { [advisorPatchField.value]: parsedVal },
+        note: advisorPatchNote.value,
+      },
+    );
+    await loadAdvisorProfiles();
+    statusBanner.value = `Advisor verified '${advisorPatchField.value}' -> profile v${currentProfile.value.version} (original user_reported preserved).`;
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+onMounted(() => {
+  void fetchCatalogue();
+});
+</script>
+
+<template>
+  <div class="genie-shell">
+    <header class="genie-header">
+      <div>
+        <h1>{{ t.title }}</h1>
+        <p class="genie-subtitle">{{ t.subtitle }}</p>
+      </div>
+      <div class="header-controls">
+        <span class="genie-badge" :class="advisorSession ? 'genie-badge-grounded' : 'genie-badge-abstained'">
+          {{ advisorSession ? `${t.modeAdvisor}: ${advisorSession.name}` : t.modeAnonymous }}
+        </span>
+        <div class="lang-switch" role="group" aria-label="Language switcher (Ukrainian or English)">
+          <button
+            type="button"
+            class="genie-btn-secondary"
+            :class="{ active: locale === 'uk' }"
+            :aria-pressed="locale === 'uk'"
+            @click="locale = 'uk'"
+          >
+            Українська (uk)
+          </button>
+          <button
+            type="button"
+            class="genie-btn-secondary"
+            :class="{ active: locale === 'en' }"
+            :aria-pressed="locale === 'en'"
+            @click="locale = 'en'"
+          >
+            English (en)
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="genie-banner" role="note">
+      <strong>{{ t.disclaimerBanner }}</strong>
+    </div>
+
+    <section class="persona-bar genie-card" aria-label="Persona quick loaders">
+      <span class="persona-label">{{ t.personaBarLabel }}</span>
+      <div class="persona-buttons">
+        <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaAndriy">
+          {{ t.personaAndriy }}
+        </button>
+        <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaIryna">
+          {{ t.personaIryna }}
+        </button>
+        <button
+          type="button"
+          class="genie-chip"
+          :disabled="busy"
+          @click="signInAdvisor('energy_advisor', 'Olena (Energy Efficiency Office)')"
+        >
+          {{ t.personaOlena }}
+        </button>
+      </div>
+    </section>
+
+    <nav class="tab-bar" role="tablist" aria-label="Rivne Energy Advisory sections">
+      <button
+        v-for="tabKey in (['profile', 'scenarios', 'chat', 'advisor'] as const)"
+        :key="tabKey"
+        type="button"
+        role="tab"
+        class="tab-btn"
+        :class="{ active: activeTab === tabKey }"
+        :aria-selected="activeTab === tabKey"
+        @click="activeTab = tabKey"
+      >
+        {{ t.tabs[tabKey] }}
+      </button>
+    </nav>
+
+    <p v-if="statusBanner" class="status-msg genie-badge genie-badge-grounded" role="status" aria-live="polite">
+      {{ statusBanner }}
+    </p>
+    <p v-if="errorBanner" class="status-msg genie-badge genie-badge-danger" role="alert">
+      {{ errorBanner }}
+    </p>
+
+    <!-- TAB 1: GUIDED BUILDING PROFILE -->
+    <main v-if="activeTab === 'profile'" class="panel-stack">
+      <section class="genie-card">
+        <h2>{{ t.profile.heading }}</h2>
+        <p class="info-note">{{ t.privacyNote }}</p>
+        <p class="info-note">{{ t.opsecCtpNotice }}</p>
+
+        <form class="form-grid" @submit.prevent="submitProfile(true)">
+          <label class="field">
+            <span>{{ t.profile.trackLabel }}</span>
+            <select v-model="form.track">
+              <option value="residential_hoa">Residential HOA / ОСББ (MVP)</option>
+              <option value="sme_premises">SME Premises + Outage Resilience</option>
+              <option value="municipal_building">Municipal Building</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.legalFormLabel }}</span>
+            <select v-model="form.legal_form">
+              <option value="OSBB">ОСББ / OSBB (HOA)</option>
+              <option value="ZhBK">ЖБК / ZhBK (Housing Cooperative)</option>
+              <option value="SME">SME / МСБ</option>
+              <option value="municipal">Municipal / Комунальна будівля</option>
+              <option value="unregistered_hoa">Unregistered HOA / Без ОСББ</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.districtLabel }}</span>
+            <input v-model="form.district" type="text" :placeholder="t.profile.districtPlaceholder" />
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.buildingTypeLabel }}</span>
+            <select v-model="form.building_type">
+              <option value="panel_multi_apartment">Panel Multi-Apartment / Панельний</option>
+              <option value="brick_multi_apartment">Brick Multi-Apartment / Цегляний</option>
+              <option value="bakery_premises">SME Bakery Premises / Пекарня</option>
+              <option value="retail_premises">SME Retail / Крамниця чи офіс</option>
+              <option value="kindergarten">Municipal Kindergarten / ДНЗ</option>
+              <option value="school">Municipal School / Школа</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.yearLabel }}</span>
+            <input v-model.number="form.construction_year" type="number" min="1850" max="2030" />
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.floorsLabel }}</span>
+            <input v-model.number="form.floors" type="number" min="1" max="60" />
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.areaLabel }}</span>
+            <input v-model.number="form.floor_area_m2" type="number" min="10" step="10" />
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.heatingLabel }}</span>
+            <select v-model="form.heating_system">
+              <option value="district_heating">District Heating / Централізоване опалення</option>
+              <option value="individual_gas">Individual Gas / Індивідуальне газове</option>
+              <option value="electric">Electric / Електричне</option>
+              <option value="solid_fuel">Solid Fuel / Твердопаливне</option>
+              <option value="heat_pump">Heat Pump / Тепловий насос</option>
+            </select>
+          </label>
+
+          <label v-if="form.track !== 'sme_premises'" class="field">
+            <span>{{ t.profile.gcalLabel }}</span>
+            <input v-model.number="form.annual_heating_gcal" type="number" min="0" step="1" />
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.gasLabel }}</span>
+            <input v-model.number="form.annual_gas_m3" type="number" min="0" step="10" />
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.elecLabel }}</span>
+            <input v-model.number="form.annual_electricity_kwh" type="number" min="0" step="100" />
+          </label>
+
+          <label class="field">
+            <span>{{ t.profile.seasonDaysLabel }}</span>
+            <input v-model.number="form.heating_season_days_observed" type="number" min="30" max="240" />
+          </label>
+
+          <template v-if="form.track === 'sme_premises'">
+            <label class="field">
+              <span>{{ t.profile.criticalKwLabel }}</span>
+              <input v-model.number="form.critical_load_kw" type="number" min="0" step="0.5" />
+            </label>
+            <label class="field">
+              <span>{{ t.profile.outageHoursLabel }}</span>
+              <input v-model.number="form.outage_hours_per_day" type="number" min="0" max="24" step="0.5" />
+            </label>
+            <label class="field">
+              <span>{{ t.profile.dieselLitresLabel }}</span>
+              <input v-model.number="form.diesel_generator_litres_per_month" type="number" min="0" step="10" />
+            </label>
+          </template>
+
+          <div class="field-full checkbox-col">
+            <label v-if="form.track !== 'sme_premises'" class="check-row">
+              <input v-model="form.has_building_itp" type="checkbox" />
+              <span>{{ t.profile.hasItpLabel }}</span>
+            </label>
+            <label v-if="form.track !== 'sme_premises'" class="check-row">
+              <input v-model="form.connected_to_municipal_ctp" type="checkbox" />
+              <span>{{ t.profile.connectedCtpLabel }}</span>
+            </label>
+            <label v-if="form.track === 'sme_premises'" class="check-row warn-check">
+              <input v-model="form.include_industrial_process_audit" type="checkbox" />
+              <span>{{ t.profile.smeProcessGuardLabel }}</span>
+            </label>
+          </div>
+
+          <fieldset class="field-full comfort-box">
+            <legend>{{ t.profile.comfortLabel }}</legend>
+            <div class="comfort-grid">
+              <label v-for="(label, key) in t.comfortOptions" :key="key" class="check-row">
+                <input
+                  type="checkbox"
+                  :checked="form.comfort_concerns.includes(key)"
+                  @change="toggleComfort(key)"
+                />
+                <span>{{ label }}</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="field-full action-row">
+            <button type="submit" class="genie-btn" :disabled="busy">
+              {{ t.profile.createAndRunBtn }}
+            </button>
+            <button type="button" class="genie-btn-secondary" :disabled="busy" @click="submitProfile(false)">
+              {{ t.profile.createBtn }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section v-if="currentProfile" class="genie-card">
+        <div class="section-head">
+          <h3>{{ t.profile.provenanceHeading }}</h3>
+          <span class="genie-badge genie-badge-grounded">
+            {{ t.profile.completenessLabel }}: {{ currentProfile.completeness_score }}% · v{{ currentProfile.version }}
+          </span>
+        </div>
+
+        <div class="progress-track" role="progressbar" :aria-valuenow="currentProfile.completeness_score" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-fill" :style="{ width: `${currentProfile.completeness_score}%` }" />
+        </div>
+
+        <p v-if="currentProfile.missing_fields.length" class="warn-line">
+          <strong>{{ t.profile.missingFieldsLabel }}:</strong> {{ currentProfile.missing_fields.join(", ") }}
+        </p>
+
+        <ul v-if="currentProfile.scope_notices.length" class="notice-list">
+          <li v-for="notice in currentProfile.scope_notices" :key="notice">{{ notice }}</li>
+        </ul>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Effective Value</th>
+                <th>Provenance Tier</th>
+                <th>Original User Value</th>
+                <th>Advisor Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(rec, key) in currentProfile.fields" :key="key">
+                <td><code>{{ key }}</code></td>
+                <td><strong>{{ rec.value }}</strong></td>
+                <td>
+                  <span class="genie-badge" :class="rec.provenance === 'advisor_verified' || rec.provenance === 'verified_municipal_record' ? 'genie-badge-grounded' : 'genie-badge-abstained'">
+                    {{ t.provenanceLabels[rec.provenance] ?? rec.provenance }}
+                  </span>
+                </td>
+                <td>{{ rec.user_reported_value ?? "—" }}</td>
+                <td>{{ rec.advisor_note ?? "—" }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 2: SCENARIO COMPARISON & PDF/MD/JSON REPORT -->
+    <main v-else-if="activeTab === 'scenarios'" class="panel-stack">
+      <section class="genie-card">
+        <h2>{{ t.scenarios.heading }}</h2>
+        <p v-if="!currentProfile" class="info-note">{{ t.scenarios.noProfileHint }}</p>
+
+        <div v-else class="scenario-controls">
+          <label class="field">
+            <span>{{ t.scenarios.asOfLabel }}</span>
+            <input v-model="scenarioAsOf" type="date" />
+          </label>
+          <label class="check-row">
+            <input v-model="includeGrants" type="checkbox" />
+            <span>{{ t.scenarios.includeGrantsLabel }}</span>
+          </label>
+          <button type="button" class="genie-btn" :disabled="busy" @click="runScenarios">
+            {{ t.scenarios.runBtn }}
+          </button>
+        </div>
+
+        <div v-if="isRunStale" class="stale-box" role="alert">
+          <p><strong>{{ t.scenarios.staleWarning }}</strong></p>
+          <div class="action-row">
+            <button type="button" class="genie-btn" :disabled="busy" @click="runScenarios">
+              {{ t.scenarios.runBtn }}
+            </button>
+            <button type="button" class="genie-btn-secondary" @click="downloadReport('pdf', true)">
+              {{ t.scenarios.allowStaleExport }} (PDF)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <template v-if="currentRun">
+        <section class="genie-card">
+          <div class="section-head">
+            <h3>{{ t.scenarios.baselineHeading }}</h3>
+            <span class="mono-meta">
+              {{ currentRun.run_id }} · v{{ currentRun.profile_version }} · {{ currentRun.catalogue_version }}
+            </span>
+          </div>
+          <p>{{ currentRun.baseline_summary.baseline_basis }}</p>
+          <p v-if="currentRun.catalogue_staleness_notice" class="warn-line">
+            {{ currentRun.catalogue_staleness_notice }}
+          </p>
+          <div class="action-row">
+            <button type="button" class="genie-btn" @click="downloadReport('pdf', false)">
+              {{ t.scenarios.downloadPdf }}
+            </button>
+            <button type="button" class="genie-btn-secondary" @click="downloadReport('md', false)">
+              {{ t.scenarios.downloadMd }}
+            </button>
+            <button type="button" class="genie-btn-secondary" @click="downloadReport('json', false)">
+              {{ t.scenarios.downloadJson }}
+            </button>
+          </div>
+        </section>
+
+        <section class="scenario-grid" aria-label="Deterministic scenario comparison cards">
+          <article v-for="sc in currentRun.scenarios" :key="sc.scenario_id" class="genie-card scenario-card">
+            <h3>{{ locale === "uk" ? sc.title_uk : sc.title_en }}</h3>
+            <p class="mono-meta">Lifetime: {{ sc.measure_lifetime_years }} yr · Grant: {{ Math.round(sc.indicative_grant_share * 100) }}%</p>
+
+            <dl class="metric-list">
+              <div>
+                <dt>{{ t.scenarios.grossCapex }}</dt>
+                <dd>{{ fmtRange(sc.capex_uah) }} UAH</dd>
+              </div>
+              <div>
+                <dt>{{ t.scenarios.netCapex }}</dt>
+                <dd>{{ fmtRange(sc.net_capex_after_grant_uah) }} UAH</dd>
+              </div>
+              <div>
+                <dt>{{ t.scenarios.annualSavings }}</dt>
+                <dd>
+                  {{ fmtRange(sc.annual_energy_savings_kwh) }} kWh
+                  <span v-if="sc.annual_heating_savings_gcal.mid > 0">
+                    ({{ sc.annual_heating_savings_gcal.mid.toFixed(1) }} Gcal)
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t.scenarios.co2Cut }}</dt>
+                <dd>{{ sc.annual_co2_reduction_tonnes.low.toFixed(1) }} / {{ sc.annual_co2_reduction_tonnes.mid.toFixed(1) }} / {{ sc.annual_co2_reduction_tonnes.high.toFixed(1) }} t/yr</dd>
+              </div>
+              <div v-if="sc.outage_autonomy_hours">
+                <dt>{{ t.scenarios.autonomy }}</dt>
+                <dd>{{ sc.outage_autonomy_hours.low.toFixed(1) }} / {{ sc.outage_autonomy_hours.mid.toFixed(1) }} / {{ sc.outage_autonomy_hours.high.toFixed(1) }} h</dd>
+              </div>
+            </dl>
+
+            <div class="payback-panel">
+              <div class="payback-row">
+                <strong>{{ t.scenarios.ownerPaybackGross }}:</strong>
+                <span :class="{ 'warn-text': sc.owner_payback_years.exceeds_lifetime }">
+                  {{ fmtPayback(sc.owner_payback_years) }}
+                </span>
+              </div>
+              <div class="payback-row">
+                <strong>{{ t.scenarios.ownerPaybackGrant }}:</strong>
+                <span :class="{ 'warn-text': sc.owner_payback_after_grant_years.exceeds_lifetime }">
+                  {{ fmtPayback(sc.owner_payback_after_grant_years) }}
+                </span>
+              </div>
+              <div class="payback-row municipal-row">
+                <strong>{{ t.scenarios.municipalPayback }}:</strong>
+                <span>{{ fmtPayback(sc.municipal_fiscal_payback_years) }}</span>
+              </div>
+            </div>
+
+            <p class="elig-note">{{ sc.legal_form_eligibility_note }}</p>
+          </article>
+        </section>
+      </template>
+    </main>
+
+    <!-- TAB 3: GENIE.AI ADVISORY CHAT & DATED FINANCING CATALOGUE -->
+    <main v-else-if="activeTab === 'chat'" class="panel-stack">
+      <section>
+        <h2>{{ t.chat.heading }}</h2>
+        <GenieChatPanel
+          :client="client"
+          :language="locale"
+          :placeholder="t.chat.placeholder"
+          :suggested-prompts="t.chat.suggestedPrompts"
+          :footer-note="t.chat.footerNote"
+        />
+      </section>
+
+      <section v-if="catalogue" class="genie-card">
+        <div class="section-head">
+          <h2>{{ t.chat.catalogueHeading }}</h2>
+          <span class="genie-badge" :class="catalogue.stale_warning ? 'genie-badge-danger' : 'genie-badge-grounded'">
+            {{ catalogue.catalogue_version }} · {{ catalogue.validation_status }}
+          </span>
+        </div>
+
+        <div class="scenario-controls">
+          <label class="field">
+            <span>{{ t.chat.catalogueDateLabel }}</span>
+            <input v-model="catalogueAsOf" type="date" />
+          </label>
+          <button type="button" class="genie-btn-secondary" @click="fetchCatalogue">
+            {{ t.chat.refreshCatalogueBtn }}
+          </button>
+        </div>
+
+        <p v-if="catalogue.staleness_notice" class="warn-line">{{ catalogue.staleness_notice }}</p>
+
+        <h3>{{ t.chat.conversionsHeading }}</h3>
+        <p class="mono-meta">
+          1 Gcal = {{ catalogue.conversions_and_tariffs.gcal_to_mwh }} MWh ·
+          Gas = {{ catalogue.conversions_and_tariffs.natural_gas_kwh_per_m3 }} kWh/m³ ·
+          Diesel = {{ catalogue.conversions_and_tariffs.diesel_generator_kwh_per_litre }} kWh/L ·
+          Regulated heat = {{ catalogue.conversions_and_tariffs.tariffs_uah.district_heating_regulated_per_gcal }} UAH/Gcal ·
+          Actual municipal heat cost = {{ catalogue.conversions_and_tariffs.tariffs_uah.district_heating_actual_municipal_cost_per_gcal }} UAH/Gcal
+        </p>
+
+        <h3>{{ t.chat.measuresHeading }}</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Measure</th>
+                <th>Low / Mid / High</th>
+                <th>Unit</th>
+                <th>Life</th>
+                <th>Standard / Limitations</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="m in catalogue.measures" :key="m.measure_id">
+                <td><strong>{{ locale === "uk" ? m.name_uk : m.name_en }}</strong></td>
+                <td>{{ fmtRange(m.unit_cost_uah) }}</td>
+                <td><code>{{ m.units }}</code></td>
+                <td>{{ m.lifetime_years }} yr</td>
+                <td>{{ m.standard_ref }} — {{ m.limitations }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>{{ t.chat.financingHeading }}</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Programme</th>
+                <th>Eligible Legal Forms</th>
+                <th>Indicative Share</th>
+                <th>Dated Notes & Limitations</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="f in catalogue.financing_programmes" :key="f.programme_id">
+                <td><strong>{{ locale === "uk" ? f.name_uk : f.name_en }}</strong></td>
+                <td><code>{{ f.eligible_legal_forms.join(", ") }}</code></td>
+                <td>{{ Math.round(f.indicative_grant_share * 100) }}%</td>
+                <td>{{ f.limitations }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 4: ASSISTED-USE ADVISOR PANEL -->
+    <main v-else class="panel-stack">
+      <section class="genie-card">
+        <h2>{{ t.advisor.heading }}</h2>
+        <p>{{ t.advisor.intro }}</p>
+
+        <div class="action-row">
+          <button
+            type="button"
+            class="genie-btn"
+            :disabled="busy"
+            @click="signInAdvisor('energy_advisor', 'Olena (Energy Efficiency Office)')"
+          >
+            {{ t.advisor.signInOlena }}
+          </button>
+          <button
+            type="button"
+            class="genie-btn-secondary"
+            :disabled="busy"
+            @click="signInAdvisor('municipal_energy_manager', 'Municipal Energy Manager')"
+          >
+            {{ t.advisor.signInManager }}
+          </button>
+          <button v-if="advisorSession" type="button" class="genie-btn-secondary" @click="signOutAdvisor">
+            {{ t.advisor.signOut }}
+          </button>
+        </div>
+
+        <p v-if="!advisorSession" class="warn-line">{{ t.advisor.noAuthWarning }}</p>
+        <p v-else class="info-note">
+          <strong>{{ t.advisor.signedInAs }}</strong> {{ advisorSession.name }} ({{ advisorSession.roles.join(", ") }})
+        </p>
+      </section>
+
+      <template v-if="advisorSession">
+        <section class="genie-card">
+          <div class="section-head">
+            <h3>{{ t.advisor.profilesHeading }}</h3>
+            <button type="button" class="genie-btn-secondary" @click="loadAdvisorProfiles">
+              {{ t.advisor.refreshList }}
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Profile ID</th>
+                  <th>Track / Legal</th>
+                  <th>District (No Street PII)</th>
+                  <th>Completeness</th>
+                  <th>Version</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="p in advisorProfiles" :key="p.profile_id">
+                  <td><code>{{ p.profile_id }}</code></td>
+                  <td>{{ p.track }} / {{ p.legal_form ?? "—" }}</td>
+                  <td>{{ p.district ?? "—" }}</td>
+                  <td>{{ p.completeness_score }}%</td>
+                  <td>v{{ p.version }}</td>
+                  <td>
+                    <button type="button" class="genie-chip" @click="inspectAdvisorProfile(p.profile_id)">
+                      Inspect
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section v-if="currentProfile" class="genie-card">
+          <h3>{{ t.advisor.verifyHeading }} — <code>{{ currentProfile.profile_id }}</code> (v{{ currentProfile.version }})</h3>
+          <form class="form-grid" @submit.prevent="submitAdvisorPatch">
+            <label class="field">
+              <span>{{ t.advisor.selectField }}</span>
+              <select v-model="advisorPatchField">
+                <option value="annual_heating_gcal">annual_heating_gcal</option>
+                <option value="floor_area_m2">floor_area_m2</option>
+                <option value="heating_system">heating_system</option>
+                <option value="legal_form">legal_form</option>
+                <option value="has_building_itp">has_building_itp</option>
+                <option value="critical_load_kw">critical_load_kw</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>{{ t.advisor.verifiedValueLabel }}</span>
+              <input v-model="advisorPatchValue" type="text" required />
+            </label>
+            <label class="field field-full">
+              <span>{{ t.advisor.noteLabel }}</span>
+              <input v-model="advisorPatchNote" type="text" :placeholder="t.advisor.notePlaceholder" required />
+            </label>
+            <div class="field-full action-row">
+              <button type="submit" class="genie-btn" :disabled="busy">{{ t.advisor.submitPatch }}</button>
+              <button type="button" class="genie-btn-secondary" @click="activeTab = 'scenarios'">
+                {{ t.tabs.scenarios }}
+              </button>
+            </div>
+          </form>
+
+          <div v-if="currentProfile.advisor_notes.length" class="audit-box">
+            <h4>{{ t.advisor.auditTrailHeading }}</h4>
+            <ul>
+              <li v-for="(item, idx) in currentProfile.advisor_notes" :key="idx">
+                <strong>v{{ item.resulting_version }}</strong> ({{ item.actor_name }}):
+                <code>{{ item.fields_updated.join(", ") }}</code> — {{ item.note }}
+              </li>
+            </ul>
+          </div>
+        </section>
+      </template>
+    </main>
+
+    <footer class="genie-footer">{{ t.footerText }}</footer>
+  </div>
+</template>
+
+<style scoped>
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lang-switch {
+  display: flex;
+  gap: 6px;
+}
+.lang-switch .active {
+  background: var(--genie-primary);
+  color: var(--genie-primary-text);
+  border-color: var(--genie-primary);
+}
+.persona-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.persona-label {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+.persona-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.tab-btn {
+  background: var(--genie-surface);
+  color: var(--genie-text);
+  border: 1px solid var(--genie-border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab-btn.active {
+  background: var(--genie-primary);
+  color: var(--genie-primary-text);
+  border-color: var(--genie-primary);
+}
+.status-msg {
+  display: block;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.info-note {
+  margin: 6px 0 10px;
+  color: var(--genie-text-muted);
+  font-size: 0.94rem;
+}
+.warn-line {
+  background: var(--genie-warn-bg);
+  color: var(--genie-warn-text);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.92rem;
+}
+.stale-box {
+  margin-top: 12px;
+  background: var(--genie-danger-bg);
+  color: var(--genie-danger-text);
+  border: 1px solid #e6a9a3;
+  border-radius: 8px;
+  padding: 12px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.field input,
+.field select {
+  padding: 9px 10px;
+  border: 1px solid var(--genie-border);
+  border-radius: 8px;
+  font-size: 1rem;
+  background: var(--genie-surface);
+  color: var(--genie-text);
+}
+.field-full {
+  grid-column: 1 / -1;
+}
+.checkbox-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.warn-check {
+  color: var(--genie-danger-text);
+}
+.comfort-box {
+  border: 1px solid var(--genie-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.comfort-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.progress-track {
+  height: 10px;
+  background: var(--genie-surface-alt);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--genie-primary);
+}
+.notice-list {
+  margin: 8px 0;
+  padding-left: 20px;
+  color: var(--genie-warn-text);
+}
+.table-wrap {
+  overflow-x: auto;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.data-table th,
+.data-table td {
+  border: 1px solid var(--genie-border);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.data-table th {
+  background: var(--genie-surface-alt);
+}
+.scenario-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+  margin-top: 8px;
+}
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+.scenario-card h3 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+.mono-meta {
+  font-family: var(--genie-mono);
+  font-size: 0.84rem;
+  color: var(--genie-text-muted);
+  margin: 0 0 10px;
+}
+.metric-list {
+  margin: 0 0 12px;
+  display: grid;
+  gap: 6px;
+}
+.metric-list dt {
+  font-size: 0.84rem;
+  color: var(--genie-text-muted);
+}
+.metric-list dd {
+  margin: 0;
+  font-weight: 700;
+}
+.payback-panel {
+  background: var(--genie-surface-alt);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+.payback-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.municipal-row {
+  border-top: 1px solid var(--genie-border);
+  padding-top: 6px;
+  color: var(--genie-primary);
+}
+.warn-text {
+  color: var(--genie-warn-text);
+  font-weight: 700;
+}
+.elig-note {
+  margin: 10px 0 0;
+  font-size: 0.88rem;
+  color: var(--genie-text-muted);
+}
+.audit-box {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--genie-border);
+}
+@media (max-width: 720px) {
+  .tab-btn {
+    flex: 1 1 100%;
+    text-align: left;
+  }
+}
+</style>

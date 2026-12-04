@@ -1,0 +1,47 @@
+{
+  "languages": {
+    "mk": {
+      "name": "Macedonian",
+      "script": "Cyrl"
+    },
+    "sq": {
+      "name": "Albanian",
+      "script": "Latn"
+    },
+    "sr": {
+      "name": "Serbian",
+      "script": "Cyrl"
+    },
+    "uk": {
+      "name": "Ukrainian",
+      "script": "Cyrl"
+    }
+  },
+  "modelCodes": {
+    "nllb-200": {
+      "mk": "mkd_Cyrl",
+      "sq": "als_Latn",
+      "sr": "srp_Cyrl",
+      "uk": "ukr_Cyrl"
+    },
+    "gemma-3": {
+      "mk": "mk",
+      "sq": "sq",
+      "sr": "sr",
+      "uk": "uk"
+    },
+    "translategemma": {
+      "mk": "mk",
+      "sq": "sq",
+      "sr": "sr",
+      "uk": "uk"
+    },
+    "vllm-apache": {
+      "mk": "Macedonian",
+      "sq": "Albanian",
+      "sr": "Serbian",
+      "uk": "Ukrainian",
+      "en": "English"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "city_id": "rivne",
+  "display_name": "Rivne Energy Advisory AI Assistant",
+  "subtitle": "Rivne Energy Efficiency Office & Office for Decarbonisation — Preliminary Building Modernization & Outage Resilience Advisory",
+  "access_mode": "public_with_staff_mode",
+  "supported_languages": ["uk", "en"],
+  "default_language": "uk",
+  "ports": {
+    "opea": 8102,
+    "bff": 3102,
+    "frontend": 5102
+  },
+  "okf": {
+    "mode": "hybrid",
+    "default_graph": "GRAPH",
+    "authorized_graphs": ["OKF_rivne_v1"]
+  },
+  "roles": [
+    {
+      "id": "energy_advisor",
+      "label": "Energy Efficiency Advisor",
+      "description": "Authenticated advisor at the Rivne Energy Efficiency Office / Office for Decarbonisation for Assisted-Use Mode verification and annotations.",
+      "can_write": true,
+      "can_approve": true
+    },
+    {
+      "id": "municipal_energy_manager",
+      "label": "Municipal Energy Manager",
+      "description": "Authenticated municipal buildings manager for Rivne municipal facilities and fiscal payback reviews.",
+      "can_write": true,
+      "can_approve": false
+    }
+  ],
+  "disclaimers": {
+    "banner": "Preliminary indicative estimate only. Not a substitute for a certified energy audit under Ukrainian law. Street address is optional; municipal ЦТП modifications are out of scope.",
+    "chat_footer": "Grounded in dated Rivne Energy Efficiency Office draft references, DBN V.2.6-31:2021 clause references, and Energodim programme notes. All numbers must trace to an active scenario run or dated catalogue."
+  },
+  "feature_flags": {
+    "sme_premises_track": true,
+    "municipal_building_track": true,
+    "assisted_use_advisor_mode": true,
+    "citywide_aggregates_phase4": false,
+    "pdf_report_export": true
+  }
+}
