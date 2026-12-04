@@ -196,12 +196,12 @@ function auditFontsModelsContainers(): { entries: LicenseEntry[]; failures: stri
 
   const containers: Array<[string, string, string, string]> = [
     ["arangodb", "3.11.14", "Apache-2.0", "Final Apache-2.0 ArangoDB Community release (avoids 3.12+ source-available)"],
-    ["vllm/vllm-openai", "v0.7.3", "Apache-2.0", "OpenAI-compatible LLM & translation serving"],
-    ["ghcr.io/huggingface/text-embeddings-inference", "cpu-1.6", "Apache-2.0", "TEI embedding & reranking server"],
-    ["quay.io/keycloak/keycloak", "26.1", "Apache-2.0", "OIDC / JWKS authentication server"],
-    ["otel/opentelemetry-collector-contrib", "0.120.0", "Apache-2.0", "OpenTelemetry trace & metric collector"],
-    ["victoriametrics/victoria-metrics", "v1.112.0", "Apache-2.0", "Metrics store (no AGPL Grafana bundled)"],
-    ["victoriametrics/victoria-traces", "v0.2.0", "Apache-2.0", "Distributed trace store"],
+    ["vllm/vllm-openai", "v0.29.0", "Apache-2.0", "GPU OpenAI-compatible inference & translation server"],
+    ["ghcr.io/huggingface/text-embeddings-inference", "cpu-1.9.3", "Apache-2.0", "TEI embedding & reranking server"],
+    ["quay.io/keycloak/keycloak", "26.8.2", "Apache-2.0", "OIDC / JWKS authentication server"],
+    ["otel/opentelemetry-collector-contrib", "0.152.0", "Apache-2.0", "OpenTelemetry trace & metric collector"],
+    ["victoriametrics/victoria-metrics", "v1.138.0", "Apache-2.0", "Metrics store (no AGPL Grafana bundled)"],
+    ["victoriametrics/victoria-traces", "v0.9.2", "Apache-2.0", "Distributed trace store"],
     ["oven/bun", "1.4.5-alpine", "MIT", "Shared BFF runtime"],
     ["python", "3.12-slim", "PSF-2.0", "GENIE.AI OPEA overlay runtime"],
   ];
@@ -214,7 +214,7 @@ function auditFontsModelsContainers(): { entries: LicenseEntry[]; failures: stri
   return { entries, failures };
 }
 
-function writeThirdPartyNotice(entries: LicenseEntry[]): void {
+function renderThirdPartyNotice(entries: LicenseEntry[]): string {
   const lines = [
     "# Third-Party Open-Source Licenses & Attribution",
     "",
@@ -233,7 +233,7 @@ function writeThirdPartyNotice(entries: LicenseEntry[]): void {
     }
     lines.push("");
   }
-  writeFileSync(join(ROOT, "THIRD_PARTY.md"), lines.join("\n"), "utf8");
+  return lines.join("\n");
 }
 
 const py = auditPythonPackages();
@@ -248,7 +248,24 @@ if (allFailures.length > 0) {
   process.exit(1);
 }
 
-writeThirdPartyNotice(allEntries);
+const checkOnly = Bun.argv.includes("--check");
+const writeRequested = Bun.argv.includes("--write");
+const rendered = renderThirdPartyNotice(allEntries);
+const thirdPartyPath = join(ROOT, "THIRD_PARTY.md");
+const existing = existsSync(thirdPartyPath) ? readFileSync(thirdPartyPath, "utf8") : "";
+let noticeNote = "THIRD_PARTY.md up to date.";
+if (rendered !== existing) {
+  if (checkOnly) {
+    console.error("LICENSE AUDIT FAILED: THIRD_PARTY.md is out of date. Run `bun scripts/audit-licenses.ts --write`.");
+    process.exit(1);
+  }
+  if (writeRequested) {
+    writeFileSync(thirdPartyPath, rendered, "utf8");
+    noticeNote = "Updated THIRD_PARTY.md.";
+  } else {
+    noticeNote = "THIRD_PARTY.md differs (run with --write to update).";
+  }
+}
 console.log(
-  `LICENSE AUDIT PASSED: ${py.entries.length} Python, ${js.entries.length} JS/TS, ${assets.entries.length} models/containers/fonts audited (0 disallowed licenses). Updated THIRD_PARTY.md.`,
+  `LICENSE AUDIT PASSED: ${py.entries.length} Python, ${js.entries.length} JS/TS, ${assets.entries.length} models/containers/fonts audited (0 disallowed licenses). ${noticeNote}`,
 );

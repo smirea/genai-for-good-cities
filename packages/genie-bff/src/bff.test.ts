@@ -19,16 +19,16 @@ const staffManifest: CityManifest = {
     required_chat_labels: ["review_status_approved"],
   },
   roles: [
-    { id: "cadastre_reviewer", label: "Cadastre Reviewer", description: "Reviews permits", can_write: true },
+    { id: "record_reviewer", label: "Record Reviewer", description: "Reviews records", can_write: true },
     {
-      id: "cadastre_approver",
-      label: "Cadastre Approver",
-      description: "Approves Cadastre updates",
+      id: "record_approver",
+      label: "Record Approver",
+      description: "Approves registry updates",
       can_write: true,
       can_approve: true,
     },
   ],
-  approver_roles: ["cadastre_approver"],
+  approver_roles: ["record_approver"],
   disclaimers: { banner: "Internal staff only." },
   feature_flags: {},
 };
@@ -41,7 +41,7 @@ const publicManifest: CityManifest = {
   supported_languages: ["uk", "en"],
   default_language: "uk",
   okf: { mode: "hybrid", default_graph: "GRAPH", authorized_graphs: ["OKF_beta_v1"] },
-  roles: [{ id: "energy_advisor", label: "Advisor", description: "Municipal advisor", can_write: true }],
+  roles: [{ id: "municipal_advisor", label: "Advisor", description: "Municipal advisor", can_write: true }],
 };
 
 describe("genie-bff contracts", () => {
@@ -61,13 +61,13 @@ describe("genie-bff contracts", () => {
       new Request("http://100.109.70.44:3103/api/dev/token", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ roles: ["cadastre_approver"] }),
+        body: JSON.stringify({ roles: ["record_approver"] }),
       }),
     );
     expect(remoteTok.status).toBe(403);
 
     // JWT without explicit city_scope claim is rejected with 403 CITY_SCOPE_MISMATCH.
-    const noScopeJwt = await new SignJWT({ sub: "no-scope", name: "NoScope", roles: ["cadastre_approver"] })
+    const noScopeJwt = await new SignJWT({ sub: "no-scope", name: "NoScope", roles: ["record_approver"] })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()
       .setExpirationTime("1h")
@@ -107,7 +107,7 @@ describe("genie-bff contracts", () => {
       new Request("http://localhost/api/dev/token", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ sub: "elena-1", name: "Elena", roles: ["cadastre_approver"] }),
+        body: JSON.stringify({ sub: "staff-1", name: "Staff Approver", roles: ["record_approver"] }),
       }),
     );
     expect(tokenRes.status).toBe(200);
@@ -121,7 +121,7 @@ describe("genie-bff contracts", () => {
           authorization: `Bearer ${access_token}`,
           traceparent: "00-11111111111111111111111111111111-2222222222222222-01",
         },
-        body: JSON.stringify({ messages: "trees near site", language: "mk" }),
+        body: JSON.stringify({ messages: "registry records near site", language: "mk" }),
       }),
     );
     expect(chatRes.status).toBe(200);
@@ -132,7 +132,7 @@ describe("genie-bff contracts", () => {
     expect(ctx.authorized_graph_names).toEqual(["OKF_alpha_v1"]);
   });
 
-  test("public_with_staff_mode city allows anonymous chat and rejects unsupported ru locale with 400", async () => {
+  test("public_with_staff_mode city allows anonymous chat and rejects unsupported ru locale on chat and translate", async () => {
     const mockFetch = async () =>
       new Response(JSON.stringify({ text: "ok", source_documents: [], metadata: {} }), {
         status: 200,
@@ -145,16 +145,34 @@ describe("genie-bff contracts", () => {
       new Request("http://localhost/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: "energy audit", language: "ru" }),
+        body: JSON.stringify({ messages: "municipal inquiry", language: "ru" }),
       }),
     );
     expect(badLang.status).toBe(400);
+
+    const badSrcTranslate = await handle(
+      new Request("http://localhost/api/translate/markdown", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Привет", source_language: "ru", target_language: "en" }),
+      }),
+    );
+    expect(badSrcTranslate.status).toBe(400);
+
+    const badTgtTranslate = await handle(
+      new Request("http://localhost/api/translate/markdown", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Hello", source_language: "en", target_language: "ru" }),
+      }),
+    );
+    expect(badTgtTranslate.status).toBe(400);
 
     const okAnon = await handle(
       new Request("http://localhost/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: "DBN V.2.6-31", language: "uk" }),
+        body: JSON.stringify({ messages: "municipal building guide", language: "uk" }),
       }),
     );
     expect(okAnon.status).toBe(200);

@@ -5,12 +5,17 @@
  * 2. Ships fresh uv.lock and bun.lock and passes the EXACT CI `--frozen` / `--frozen-lockfile` commands
  * 3. Passes ruff, pytest, oxlint, bun check, bun test, Vite frontend build, license audit, and submission audit
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 const ALL_CITIES = ["pristina", "rivne", "skopje"] as const;
+const CITY_DOMAIN_ANCHORS: Record<(typeof ALL_CITIES)[number], string[]> = {
+  pristina: ["trafiku urban", "bregu i diellit", "termokos", "mobility_planner"],
+  rivne: ["rivneteploenergo", "dbn v.2.6-31", "energy_advisor"],
+  skopje: ["pe parks and greenery", "cadastre_approver", "gradski park"],
+};
 const cities = (Bun.argv.slice(2).length > 0 ? Bun.argv.slice(2) : [...ALL_CITIES]) as Array<
   (typeof ALL_CITIES)[number]
 >;
@@ -43,22 +48,59 @@ for (const city of cities) {
       ".github/workflows/ci.yml",
       "scripts/audit-licenses.ts",
       "scripts/audit-submissions.ts",
-      "packages/zindi-assessment/notebooks/ZindiSubmission.ipynb",
     ]) {
       if (!existsSync(join(tmp, reqFile))) {
         throw new Error(`Export for ${city} missing required file: ${reqFile}`);
       }
     }
 
-    // Verify ZERO cross-city leakage anywhere in the entire exported repository tree!
+    // By default, packages/zindi-assessment must NOT be bundled into a standalone city repo (Zindi sharing rules).
+    if (existsSync(join(tmp, "packages/zindi-assessment"))) {
+      throw new Error(`Export for ${city} unexpectedly bundled packages/zindi-assessment`);
+    }
+
+    // Verify ZERO cross-city leakage (substrings, filenames, symlink targets, and domain anchors) across the exported tree!
     const otherCities = ALL_CITIES.filter((c) => c !== city);
-    const TEXT_EXTS = new Set([".md", ".ts", ".js", ".py", ".vue", ".json", ".yaml", ".yml", ".toml", ".txt", ".html", ".css", ".ipynb", ".example"]);
-    function walkTextFiles(dir: string): string[] {
+    const forbiddenAnchors = otherCities.flatMap((other) => CITY_DOMAIN_ANCHORS[other]);
+    const TEXT_EXTS = new Set([
+      ".md",
+      ".ts",
+      ".js",
+      ".py",
+      ".vue",
+      ".json",
+      ".yaml",
+      ".yml",
+      ".toml",
+      ".txt",
+      ".html",
+      ".css",
+      ".ipynb",
+      ".example",
+      ".patch",
+    ]);
+    function walkTree(dir: string): string[] {
       const out: string[] = [];
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         if (entry.name === "node_modules" || entry.name === ".venv" || entry.name === "__pycache__" || entry.name === "dist" || entry.name === ".git") continue;
         const full = join(dir, entry.name);
-        if (entry.isDirectory()) out.push(...walkTextFiles(full));
+        const relLower = full.slice(tmp.length + 1).toLowerCase();
+        for (const other of otherCities) {
+          if (relLower.includes(other)) {
+            throw new Error(`Cross-city filename leakage in ${city} export: '${relLower}' contains '${other}'`);
+          }
+        }
+        const st = lstatSync(full);
+        if (st.isSymbolicLink()) {
+          const linkTarget = readlinkSync(full).toLowerCase();
+          for (const other of otherCities) {
+            if (linkTarget.includes(other)) {
+              throw new Error(`Cross-city symlink leakage in ${city} export: '${relLower}' -> '${linkTarget}'`);
+            }
+          }
+          continue;
+        }
+        if (entry.isDirectory()) out.push(...walkTree(full));
         else {
           const dot = entry.name.lastIndexOf(".");
           const ext = dot >= 0 ? entry.name.slice(dot).toLowerCase() : "";
@@ -67,25 +109,29 @@ for (const city of cities) {
       }
       return out;
     }
-    for (const fpath of walkTextFiles(tmp)) {
+    for (const fpath of walkTree(tmp)) {
+      const relPath = fpath.slice(tmp.length + 1);
       const txt = readFileSync(fpath, "utf8").toLowerCase();
       for (const other of otherCities) {
-        if (new RegExp(`\\b${other}\\b`, "i").test(txt)) {
-          throw new Error(`Cross-city leakage in ${city} export: '${fpath.slice(tmp.length + 1)}' mentions '${other}'`);
+        if (txt.includes(other)) {
+          throw new Error(`Cross-city leakage in ${city} export: '${relPath}' mentions '${other}'`);
+        }
+      }
+      for (const anchor of forbiddenAnchors) {
+        if (txt.includes(anchor)) {
+          throw new Error(`Cross-city domain anchor leakage in ${city} export: '${relPath}' mentions '${anchor}'`);
         }
       }
     }
 
-    // Verify Keycloak realm emits city_scope claim and Zindi local data/outputs are excluded.
+    // Verify Keycloak realm emits city_scope claim and promoted README has no dead monorepo export command.
     const realmTxt = readFileSync(join(tmp, "infra/keycloak/realm-cities-template.json"), "utf8");
     if (!realmTxt.includes('"claim.name": "city_scope"') || !realmTxt.includes(`"claim.value": "${city}"`)) {
       throw new Error(`Exported Keycloak realm for ${city} missing city_scope protocol mapper`);
     }
-    if (
-      existsSync(join(tmp, "packages/zindi-assessment/data/raw")) ||
-      existsSync(join(tmp, "packages/zindi-assessment/outputs"))
-    ) {
-      throw new Error(`Export for ${city} leaked local Zindi data/raw or outputs directories`);
+    const rootReadme = readFileSync(join(tmp, "README.md"), "utf8");
+    if (rootReadme.includes("scripts/export-city.ts")) {
+      throw new Error(`Exported root README for ${city} still references unavailable scripts/export-city.ts`);
     }
 
     // Run the exact CI frozen installs + lint + typecheck + tests + frontend build + audits.
@@ -97,11 +143,11 @@ for (const city of cities) {
     runChecked(["bun", "run", "typecheck"], tmp, `bun check (${city})`);
     runChecked(["bun", "run", "test"], tmp, `bun test (${city})`);
     runChecked(["bun", "run", "build:frontend"], tmp, `build:frontend (${city})`);
-    runChecked(["bun", "scripts/audit-licenses.ts"], tmp, `audit-licenses (${city})`);
+    runChecked(["bun", "scripts/audit-licenses.ts", "--check"], tmp, `audit-licenses (${city})`);
     runChecked(["bun", "scripts/audit-submissions.ts"], tmp, `audit-submissions (${city})`);
 
     console.log(
-      `STANDALONE EXPORT VERIFIED FOR '${city}' (frozen uv.lock & bun.lock, zero cross-city refs, full CI suite green).`,
+      `STANDALONE EXPORT VERIFIED FOR '${city}' (frozen uv.lock & bun.lock, zero cross-city/domain leakage, Zindi excluded, full CI suite green).`,
     );
   } finally {
     rmSync(tmp, { recursive: true, force: true });

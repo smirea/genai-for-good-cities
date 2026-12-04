@@ -17,6 +17,7 @@ from genie_overlay.protocol import (
     ChatResponseMetadata,
     EntityResolutionInfo,
     RequestContext,
+    RetrievedChunk,
     SourceDocument,
 )
 from genie_overlay.reranker import TEIRerankerClient, rerank_chunks
@@ -34,6 +35,11 @@ DEFAULT_SYSTEM_PROMPT = (
 
 
 def load_language_registry() -> dict[str, Any]:
+    override_path = os.getenv("GENIE_LANGUAGE_REGISTRY_PATH", "").strip()
+    if override_path:
+        p = Path(override_path)
+        if p.exists():
+            return json.loads(p.read_text(encoding="utf-8"))
     return json.loads((_DATA_DIR / "language_registry.json").read_text(encoding="utf-8"))
 
 
@@ -72,6 +78,12 @@ class ChatQnAOrchestrator:
         ]
         | None = None,
         post_translate_processor: Callable[[str, str, list[SourceDocument]], str] | None = None,
+        post_translate_context_processor: Callable[
+            [str, str, list[SourceDocument], RequestContext | None, dict[str, str]], str
+        ]
+        | None = None,
+        extra_chunks_provider: Callable[[str, RequestContext | None, dict[str, str]], list[RetrievedChunk]] | None = None,
+        masked_document_ids_provider: Callable[[], set[str]] | None = None,
         allowed_languages: set[str] | None = None,
         required_labels: list[str] | None = None,
         required_graphs: list[str] | None = None,
@@ -92,6 +104,9 @@ class ChatQnAOrchestrator:
         self.post_processor = post_processor
         self.context_post_processor = context_post_processor
         self.post_translate_processor = post_translate_processor
+        self.post_translate_context_processor = post_translate_context_processor
+        self.extra_chunks_provider = extra_chunks_provider
+        self.masked_document_ids_provider = masked_document_ids_provider
         self.registry = load_language_registry()
         self.allowed_languages = allowed_languages or set(self.registry["languages"].keys())
         self.required_labels = list(required_labels or [])
@@ -270,6 +285,14 @@ class ChatQnAOrchestrator:
                     enable_traversal=bool(req.traversal_max_depth and req.traversal_max_depth > 0),
                     traversal_max_returned=req.traversal_max_returned or 3,
                 )
+                if self.masked_document_ids_provider is not None:
+                    masked_ids = self.masked_document_ids_provider()
+                    if masked_ids:
+                        candidates = [c for c in candidates if c.document_id not in masked_ids]
+                if self.extra_chunks_provider is not None:
+                    extra_chunks = self.extra_chunks_provider(en_query, req.context, headers_map)
+                    if extra_chunks:
+                        candidates = list(extra_chunks) + list(candidates)
 
             with self.traces.span(
                 "genieai-reranker",
@@ -370,6 +393,10 @@ class ChatQnAOrchestrator:
 
             if self.post_translate_processor:
                 answer_text = self.post_translate_processor(answer_text, resolved_lang, source_docs)
+            if self.post_translate_context_processor:
+                answer_text = self.post_translate_context_processor(
+                    answer_text, resolved_lang, source_docs, req.context, headers_map
+                )
 
             confidence = self_conf if self_conf is not None else reranked.retrieval_confidence_score
             resolved_runtime_mode = (

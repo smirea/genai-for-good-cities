@@ -3,9 +3,10 @@
  * Exports a single city use case + its exact shared dependency closure into a
  * standalone Apache-2.0 repository directory ready for submission (Official Rules §7 & §16).
  *
- * Usage: bun scripts/export-city.ts <pristina|rivne|skopje> [--out <dir>]
+ * Usage: bun scripts/export-city.ts <pristina|rivne|skopje> [--out <dir>] [--force] [--include-zindi]
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
 
@@ -13,9 +14,11 @@ const ROOT = resolve(import.meta.dir, "..");
 const args = Bun.argv.slice(2);
 const city = args[0];
 const outIdx = args.indexOf("--out");
+const forceOverwrite = args.includes("--force");
+const includeZindi = args.includes("--include-zindi");
 
 if (!city || !["pristina", "rivne", "skopje"].includes(city)) {
-  console.error("Usage: bun scripts/export-city.ts <pristina|rivne|skopje> [--out <dir>]");
+  console.error("Usage: bun scripts/export-city.ts <pristina|rivne|skopje> [--out <dir>] [--force] [--include-zindi]");
   process.exit(1);
 }
 
@@ -28,8 +31,38 @@ if (!existsSync(srcCityDir)) {
 const manifest = loadCityManifest(join(srcCityDir, "city.manifest.json"));
 const outDir = outIdx >= 0 && args[outIdx + 1] ? resolve(args[outIdx + 1]!) : join(ROOT, "exports", city);
 
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
+if (existsSync(outDir)) {
+  const existingEntries = readdirSync(outDir);
+  if (existingEntries.length > 0 && !forceOverwrite) {
+    console.error(
+      `Refusing to overwrite non-empty output directory '${outDir}'. Pass --force to replace non-.git contents safely.`,
+    );
+    process.exit(1);
+  }
+}
+
+// Stage the entire export in a fresh temp directory before promoting into outDir (preserving any .git directory).
+const stageDir = mkdtempSync(join(tmpdir(), `export-stage-${city}-`));
+try {
+  exportInto(stageDir);
+  mkdirSync(outDir, { recursive: true });
+  for (const entry of readdirSync(outDir)) {
+    if (entry === ".git") continue;
+    rmSync(join(outDir, entry), { recursive: true, force: true });
+  }
+  for (const entry of readdirSync(stageDir)) {
+    cpSync(join(stageDir, entry), join(outDir, entry), { recursive: true });
+  }
+} finally {
+  rmSync(stageDir, { recursive: true, force: true });
+}
+
+console.log(
+  `Exported standalone single-city submission repo for '${city}' (with uv.lock & bun.lock${includeZindi ? ", including zindi-assessment" : ", excluding zindi-assessment per Zindi sharing rules"}) -> ${outDir}`,
+);
+
+function exportInto(targetDir: string) {
+const outDir = targetDir;
 
 function copyFiltered(src: string, dst: string) {
   cpSync(src, dst, {
@@ -199,7 +232,10 @@ for (const doc of REQUIRED_DOSSIER_FILES) {
   }
   const emails = text.match(REAL_EMAIL_RE);
   if (emails) failures.push(\`submission/\${doc} contains non-placeholder email(s): \${emails.join(", ")}\`);
-  if (STRICT_FINAL && text.includes("[FILL_IN")) failures.push(\`submission/\${doc} still has [FILL_IN placeholder\`);
+  if (STRICT_FINAL) {
+    const strippedInlineCode = text.replace(/\`[^\`]*\\[FILL_IN[^\\]]*\\][^\`]*\`/g, "");
+    if (strippedInlineCode.includes("[FILL_IN")) failures.push(\`submission/\${doc} still has [FILL_IN placeholder\`);
+  }
 ${cityDocGuardBlock}
 }
 
@@ -211,15 +247,17 @@ console.log(\`SUBMISSION CHECKS PASSED (\${CITY}): verified manifest schema, 6-d
 `;
 writeFileSync(join(outDir, "scripts", "audit-submissions.ts"), singleAuditScript, "utf8");
 
-// Copy shared dependency closure (strictly single-city: excludes the other 2 cities!).
-for (const rel of [
+// Copy shared dependency closure (strictly single-city: excludes the other 2 cities, and excludes
+// packages/zindi-assessment by default so publishing a city repo never violates Zindi code-sharing rules).
+const sharedClosure = [
   "packages/genie-overlay",
   "packages/genie-bff",
   "packages/genie-ui",
-  "packages/zindi-assessment",
+  ...(includeZindi ? ["packages/zindi-assessment"] : []),
   "infra",
   `projects/${city}`,
-]) {
+];
+for (const rel of sharedClosure) {
   const full = join(ROOT, rel);
   if (existsSync(full)) copyFiltered(full, join(outDir, rel));
 }
@@ -303,20 +341,40 @@ const exportedPkg = {
 };
 writeFileSync(join(outDir, "package.json"), JSON.stringify(exportedPkg, null, 2) + "\n", "utf8");
 
-// Generate single-city pyproject.toml with city-specific name & description.
+// Generate single-city pyproject.toml with city-specific name, description, and workspace members.
 const rootPy = readFileSync(join(ROOT, "pyproject.toml"), "utf8");
-const exportedPy = rootPy
+let exportedPy = rootPy
   .replace('name = "genai-for-good-cities"', `name = "genai-for-good-${city}"`)
   .replace(
     /^description = .*$/m,
-    `description = "Apache-2.0 GENIE.AI + OPEA standalone submission for ${manifest.display_name} (+ Zindi Phase 1 Assessment)"`,
+    `description = "Apache-2.0 GENIE.AI + OPEA standalone submission for ${manifest.display_name}"`,
   );
+if (!includeZindi) {
+  exportedPy = exportedPy
+    .replace(/^\s*"zindi-assessment",\s*\n/m, "")
+    .replace(/^\s*"packages\/zindi-assessment",\s*\n/m, "")
+    .replace(/^zindi-assessment\s*=\s*\{\s*workspace\s*=\s*true\s*\}\s*\n/m, "");
+}
 writeFileSync(join(outDir, "pyproject.toml"), exportedPy, "utf8");
 
-// Promote city README to standalone repo root.
+// Promote city README to standalone repo root, rewriting relative submission/ links and removing monorepo-only export blocks.
 const cityReadme = join(srcCityDir, "README.md");
 if (existsSync(cityReadme)) {
-  cpSync(cityReadme, join(outDir, "README.md"));
+  let readmeTxt = readFileSync(cityReadme, "utf8");
+  readmeTxt = readmeTxt.replace(/\(submission\//g, `(projects/${city}/submission/`);
+  readmeTxt = readmeTxt.replace(
+    /\n## (?:Standalone single-city export|Export standalone single-city repository)[\s\S]*?(?=\n## |\n*$)/g,
+    "\n",
+  );
+  readmeTxt = readmeTxt.replace(
+    /Before linking a public repository in the IEEE Funding Portal[\s\S]*?```bash\s*\nbun scripts\/export-city\.ts[^\n]*\n```\s*\n*/g,
+    "",
+  );
+  readmeTxt = readmeTxt.replace(
+    /Export this city alone with `bun scripts\/export-city\.ts [^`]+` before publishing or linking any submission repository\./g,
+    "This standalone repository contains ONLY this single city track.",
+  );
+  writeFileSync(join(outDir, "README.md"), readmeTxt, "utf8");
 }
 
 // Scrub sibling-city & multi-city monorepo references inside the exported submission-checklist.md
@@ -351,5 +409,9 @@ if (bunLock.exitCode !== 0) {
   console.error("Failed to generate bun.lock in exported directory:", bunLock.stderr.toString());
   process.exit(1);
 }
-
-console.log(`Exported standalone single-city submission repo for '${city}' (with uv.lock & bun.lock) -> ${outDir}`);
+const licSync = Bun.spawnSync(["bun", "scripts/audit-licenses.ts", "--write"], { cwd: outDir, stdout: "pipe", stderr: "pipe" });
+if (licSync.exitCode !== 0) {
+  console.error("Failed to sync THIRD_PARTY.md in exported directory:", licSync.stderr.toString());
+  process.exit(1);
+}
+}

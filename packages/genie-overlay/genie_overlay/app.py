@@ -23,6 +23,7 @@ from genie_overlay.protocol import (
     RequestContext,
     RetractFileRequest,
     RetrievalRequestArangoDB,
+    RetrievedChunk,
     SourceDocument,
 )
 from genie_overlay.reranker import rerank_chunks
@@ -45,6 +46,12 @@ def create_genie_app(
     ]
     | None = None,
     post_translate_processor: Callable[[str, str, list[SourceDocument]], str] | None = None,
+    post_translate_context_processor: Callable[
+        [str, str, list[SourceDocument], RequestContext | None, dict[str, str]], str
+    ]
+    | None = None,
+    extra_chunks_provider: Callable[[str, RequestContext | None, dict[str, str]], list[RetrievedChunk]] | None = None,
+    masked_document_ids_provider: Callable[[], set[str]] | None = None,
     allow_anonymous_chat: bool = False,
     allowed_chat_roles: set[str] | None = None,
     dataprep_write_roles: set[str] | None = None,
@@ -75,6 +82,9 @@ def create_genie_app(
         post_processor=post_processor,
         context_post_processor=context_post_processor,
         post_translate_processor=post_translate_processor,
+        post_translate_context_processor=post_translate_context_processor,
+        extra_chunks_provider=extra_chunks_provider,
+        masked_document_ids_provider=masked_document_ids_provider,
         allowed_languages=allowed_languages,
         required_labels=enforced_labels,
         required_graphs=enforced_graphs,
@@ -86,6 +96,9 @@ def create_genie_app(
         validator.validate_startup()
         if os.getenv("GENIE_RUNTIME_MODE", "local").strip().lower() == "opea":
             store.health_check()
+            bootstrap = getattr(store, "bootstrap_graphs", None)
+            if callable(bootstrap):
+                bootstrap(enforced_graphs or ["GRAPH"])
         yield
 
     app = FastAPI(title=title, version="0.1.0", lifespan=lifespan)
@@ -174,7 +187,10 @@ def create_genie_app(
         text = str(payload.get("text") or "")
         src_lang = str(payload.get("source_language") or "en").lower().strip()
         tgt_lang = str(payload.get("target_language") or "en").lower().strip()
-        if tgt_lang not in orchestrator.allowed_languages and tgt_lang != "en":
+        permitted = orchestrator.allowed_languages | {"en"}
+        if src_lang not in permitted:
+            raise HTTPException(status_code=400, detail=f"UNSUPPORTED_LANGUAGE: '{src_lang}'")
+        if tgt_lang not in permitted:
             raise HTTPException(status_code=400, detail=f"UNSUPPORTED_LANGUAGE: '{tgt_lang}'")
         protected = orchestrator.glossary.protect(text, preserve_surface=True)
         translated, status = orchestrator.llm.translate(
@@ -254,7 +270,7 @@ def create_genie_app(
         raw_ss = str(payload.get("search_start", "chunk"))
         enforced_ss = _enforce_search_start(raw_ss)
         chunks = store.hybrid_search(query, search_start=enforced_ss, k=max(10, top_n * 3))
-        res = rerank_chunks(query, chunks, strategy=strategy, top_n=top_n)
+        res = rerank_chunks(query, chunks, strategy=strategy, top_n=top_n, tei_reranker=orchestrator.tei_reranker)
         return {
             "strategy_used": res.strategy_used,
             "retrieval_confidence_score": res.retrieval_confidence_score,
@@ -405,7 +421,7 @@ def create_genie_app(
             "document_id": document_id,
             "document_name": chunks[0]["document_name"],
             "graph_name": doc_graph,
-            "original_language": chunks[0]["original_language"],
+            "original_language": chunks[0].get("original_language") or chunks[0].get("language") or "en",
             "chunks": chunks,
         }
 

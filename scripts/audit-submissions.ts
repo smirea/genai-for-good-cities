@@ -114,8 +114,12 @@ for (const city of CITIES) {
     if (emails) {
       failures.push(`${city}: submission/${doc} contains potential real PII email(s): ${emails.join(", ")} (Rules §16B)`);
     }
-    if (STRICT_FINAL && text.includes("[FILL_IN")) {
-      failures.push(`${city}: submission/${doc} still contains [FILL_IN placeholder (--strict-final enabled)`);
+    if (STRICT_FINAL) {
+      // Ignore backtick-quoted instructional mentions like `[FILL_IN]` while catching real unfilled placeholders.
+      const strippedInlineCode = text.replace(/`[^`]*\[FILL_IN[^\]]*\][^`]*`/g, "");
+      if (strippedInlineCode.includes("[FILL_IN")) {
+        failures.push(`${city}: submission/${doc} still contains [FILL_IN placeholder (--strict-final enabled)`);
+      }
     }
     if (city === "pristina") {
       if (!text.includes("1244")) {
@@ -167,6 +171,6 @@ if (failures.length > 0) {
 
 console.log(
   `SUBMISSION CHECKS PASSED (${CITIES.join(", ")}): verified manifest schema, 6-doc dossier completeness, ` +
-    "commercial-vendor denylist (6 patterns), non-placeholder email PII scan, and city guardrails " +
+    `commercial-vendor denylist (${FORBIDDEN_COMMERCIAL_VENDORS.length} patterns), non-placeholder email PII scan, and city guardrails ` +
     "(manual check still required for [FILL_IN] placeholders and §16E open-source trademark guidance).",
 );

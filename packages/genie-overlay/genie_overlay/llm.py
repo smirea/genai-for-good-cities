@@ -58,7 +58,10 @@ class LLMClient:
         if self.model_id:
             return self.model_id
         headers = {"Authorization": f"Bearer {self.vllm_api_key}"} if self.vllm_api_key else {}
-        resp = httpx.get(f"{self.vllm_endpoint}/v1/models", headers=headers, timeout=5.0)
+        if self._client is not None:
+            resp = self._client.get(f"{self.vllm_endpoint}/v1/models", headers=headers, timeout=5.0)
+        else:
+            resp = httpx.get(f"{self.vllm_endpoint}/v1/models", headers=headers, timeout=5.0)
         resp.raise_for_status()
         data = resp.json().get("data", [])
         if not data:
@@ -97,12 +100,20 @@ class LLMClient:
             if max_tokens is not None:
                 payload["max_tokens"] = max_tokens
             headers = {"Authorization": f"Bearer {self.vllm_api_key}"} if self.vllm_api_key else {}
-            resp = httpx.post(
-                f"{self.vllm_endpoint}/v1/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=30.0,
-            )
+            if self._client is not None:
+                resp = self._client.post(
+                    f"{self.vllm_endpoint}/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    timeout=30.0,
+                )
+            else:
+                resp = httpx.post(
+                    f"{self.vllm_endpoint}/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    timeout=30.0,
+                )
             resp.raise_for_status()
             raw = resp.json()["choices"][0]["message"]["content"]
             cleaned, self_conf = strip_internal_markers(raw)

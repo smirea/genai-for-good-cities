@@ -670,6 +670,11 @@ class ArangoHybridStore:
         self._ensured_graphs.add(safe)
         self._known_graphs.add(safe)
 
+    def bootstrap_graphs(self, graph_names: list[str]) -> None:
+        for g in graph_names or [self.graph_name]:
+            if g:
+                self.ensure_graph_schema(g)
+
     def _embed(self, text: str) -> list[float]:
         return self.tei_client.embed_one(text) if self.tei_client.enabled else local_embed(text)
 
@@ -764,8 +769,10 @@ class ArangoHybridStore:
                     f"FOR e IN `{edge_col}` FILTER e.document_id == @doc_id REMOVE e IN `{edge_col}`",
                     {"doc_id": document_id},
                 )
-            except httpx.HTTPError:
-                continue
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
+                    continue
+                raise
         return IngestionLogEntry(
             timestamp=datetime.now(UTC).isoformat(),
             action="retract",
@@ -806,14 +813,20 @@ class ArangoHybridStore:
                 rows = self._aql(
                     f"FOR doc IN `{src_col}` FILTER doc.document_id == @doc_id "
                     "RETURN {chunk_id: doc.chunk_id, document_id: doc.document_id, document_name: doc.document_name, "
-                    "url: doc.url, graph_name: doc.graph_name, language: doc.language, locator: doc.locator, "
-                    "text: doc.text, original_text: doc.original_text, categoryLabels: doc.category_labels, "
-                    "serviceLabels: doc.service_labels, metadata: doc.metadata}",
+                    "url: doc.url, graph_name: doc.graph_name, original_language: doc.language, language: doc.language, "
+                    "locator: doc.locator, text: doc.text, original_text: doc.original_text, "
+                    "categoryLabels: doc.category_labels, serviceLabels: doc.service_labels, metadata: doc.metadata}",
                     {"doc_id": document_id},
                 )
-                out.extend(dict(r) for r in rows)
-            except httpx.HTTPError:
-                continue
+                for r in rows:
+                    row_dict = dict(r)
+                    if "original_language" not in row_dict:
+                        row_dict["original_language"] = str(row_dict.get("language") or "en")
+                    out.append(row_dict)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
+                    continue
+                raise
         return out
 
     def query_bm25_view(self, query_text: str, k: int = 10, graph_name: str | None = None) -> list[dict[str, Any]]:
@@ -842,13 +855,19 @@ class ArangoHybridStore:
         """
         return self._aql(aql, {"q": query_text, "k": k})
 
-    def _matches_labels(self, doc_labels: list[str], required: list[str]) -> bool:
+    def _matches_labels(
+        self,
+        category_labels: list[str],
+        service_labels: list[str],
+        required: list[str],
+    ) -> bool:
         if not required:
             return True
-        doc_set = set(doc_labels)
+        doc_set = {lbl.lower() for lbl in category_labels} | {lbl.lower() for lbl in service_labels}
+        req_set = {lbl.lower() for lbl in required}
         if self.filter_strategy == "AND":
-            return set(required).issubset(doc_set)
-        return bool(doc_set & set(required))
+            return req_set.issubset(doc_set)
+        return bool(doc_set & req_set)
 
     def hybrid_search(
         self,
@@ -866,7 +885,8 @@ class ArangoHybridStore:
         traversal_max_returned: int = 5,
     ) -> list[RetrievedChunk]:
         decoded = decode_search_start(search_start)
-        target_graphs = decoded.graphs or [graph_name]
+        base_graphs = decoded.graphs or [graph_name]
+        target_graphs = list(dict.fromkeys([*base_graphs, *decoded.sticky]))
         if decoded.no_legacy:
             target_graphs = [g for g in target_graphs if g != "GRAPH"]
         if not target_graphs:
@@ -876,35 +896,59 @@ class ArangoHybridStore:
         cand_map: dict[str, dict[str, Any]] = {}
         bm25_ranks: dict[str, int] = {}
         bm25_raw: dict[str, float] = {}
+        req_labels_lower = [lbl.lower() for lbl in decoded.labels]
 
         for g in target_graphs:
             safe = re.sub(r"[^A-Za-z0-9_]", "_", g)
             self._known_graphs.add(safe)
             # 1. ArangoSearch BM25 view query.
-            bm25_rows = self.query_bm25_view(query, k=max(fetch_k, k * 2), graph_name=safe)
+            try:
+                bm25_rows = self.query_bm25_view(query, k=max(fetch_k, k * 2), graph_name=safe)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
+                    bm25_rows = []
+                else:
+                    raise
             for rank_idx, row in enumerate(bm25_rows, start=1):
                 cid = str(row.get("chunk_id") or row.get("_key"))
-                labels = list(row.get("category_labels") or [])
-                if not self._matches_labels(labels, decoded.labels):
+                cat_labels = list(row.get("category_labels") or row.get("categoryLabels") or [])
+                svc_labels = list(row.get("service_labels") or row.get("serviceLabels") or [])
+                if not self._matches_labels(cat_labels, svc_labels, decoded.labels):
                     continue
                 cand_map[cid] = row
                 bm25_ranks[cid] = min(bm25_ranks.get(cid, rank_idx), rank_idx)
                 bm25_raw[cid] = max(bm25_raw.get(cid, 0.0), float(row.get("bm25_score") or 0.0))
 
-            # 2. Bounded collection scan for dense TEI vector similarity (compatible with ArangoDB 3.11 Apache-2.0).
+            # 2. Label-filtered collection scan for dense TEI vector similarity (ArangoDB 3.11 Apache-2.0).
             try:
-                dense_pool = self._aql(
-                    f"FOR doc IN `{safe}_SOURCE` LIMIT @lim RETURN doc",
-                    {"lim": max(fetch_k * 5, 200)},
-                )
+                if req_labels_lower:
+                    op_cond = (
+                        "LENGTH(INTERSECTION(all_lbls, @req_labels)) == LENGTH(@req_labels)"
+                        if self.filter_strategy == "AND"
+                        else "LENGTH(INTERSECTION(all_lbls, @req_labels)) > 0"
+                    )
+                    dense_aql = (
+                        f"FOR doc IN `{safe}_SOURCE` "
+                        "LET all_lbls = (FOR l IN APPEND(doc.category_labels || [], doc.service_labels || []) RETURN LOWER(l)) "
+                        f"FILTER {op_cond} "
+                        "LIMIT @lim RETURN doc"
+                    )
+                    dense_pool = self._aql(dense_aql, {"req_labels": req_labels_lower, "lim": max(fetch_k * 5, 200)})
+                else:
+                    dense_pool = self._aql(
+                        f"FOR doc IN `{safe}_SOURCE` LIMIT @lim RETURN doc",
+                        {"lim": max(fetch_k * 5, 200)},
+                    )
                 for row in dense_pool:
                     cid = str(row.get("chunk_id") or row.get("_key"))
-                    labels = list(row.get("category_labels") or [])
-                    if not self._matches_labels(labels, decoded.labels):
+                    cat_labels = list(row.get("category_labels") or row.get("categoryLabels") or [])
+                    svc_labels = list(row.get("service_labels") or row.get("serviceLabels") or [])
+                    if not self._matches_labels(cat_labels, svc_labels, decoded.labels):
                         continue
                     cand_map.setdefault(cid, row)
-            except httpx.HTTPError:
-                pass
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code != 404:
+                    raise
 
         if not cand_map:
             return []
@@ -936,11 +980,11 @@ class ArangoHybridStore:
                     url=str(row.get("url") or f"/v1/documents/{row.get('document_id')}/source"),
                     text=str(row.get("text") or ""),
                     original_text=str(row.get("original_text") or row.get("text") or ""),
-                    original_language=str(row.get("language") or "en"),
+                    original_language=str(row.get("original_language") or row.get("language") or "en"),
                     locator=str(row.get("locator") or "chunk:0"),
                     graph_name=str(row.get("graph_name") or graph_name),
-                    categoryLabels=list(row.get("category_labels") or []),
-                    serviceLabels=list(row.get("service_labels") or []),
+                    categoryLabels=list(row.get("category_labels") or row.get("categoryLabels") or []),
+                    serviceLabels=list(row.get("service_labels") or row.get("serviceLabels") or []),
                     dense_score=round(d_score, 4),
                     lexical_score=round(l_score, 4),
                     score=round(min(1.0, combined), 4),
@@ -952,7 +996,59 @@ class ArangoHybridStore:
         if score_threshold > 0.0:
             scored = [item for item in scored if item.score >= score_threshold]
         top = scored[:k]
-        _ = (enable_traversal, traversal_max_returned)
+        if enable_traversal and top and traversal_max_returned > 0:
+            seen_ids = {c.chunk_id for c in top}
+            extras: list[RetrievedChunk] = []
+            for g in target_graphs:
+                safe = re.sub(r"[^A-Za-z0-9_]", "_", g)
+                seed_ids = [c.chunk_id for c in top if c.graph_name == safe]
+                if not seed_ids:
+                    continue
+                try:
+                    neighbors = self._aql(
+                        f"LET ents = UNIQUE(FOR e IN `{safe}_EDGES` FILTER e.source_chunk_id IN @seeds RETURN e.entity) "
+                        f"LET n_ids = UNIQUE(FOR e2 IN `{safe}_EDGES` FILTER e2.entity IN ents AND e2.source_chunk_id NOT IN @seeds RETURN e2.source_chunk_id) "
+                        f"FOR doc IN `{safe}_SOURCE` FILTER doc.chunk_id IN n_ids LIMIT @lim RETURN doc",
+                        {"seeds": seed_ids, "lim": traversal_max_returned},
+                    )
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code == 404:
+                        neighbors = []
+                    else:
+                        raise
+                for row in neighbors:
+                    cid = str(row.get("chunk_id") or row.get("_key"))
+                    if cid in seen_ids:
+                        continue
+                    cat_labels = list(row.get("category_labels") or row.get("categoryLabels") or [])
+                    svc_labels = list(row.get("service_labels") or row.get("serviceLabels") or [])
+                    if not self._matches_labels(cat_labels, svc_labels, decoded.labels):
+                        continue
+                    seen_ids.add(cid)
+                    extras.append(
+                        RetrievedChunk(
+                            chunk_id=cid,
+                            document_id=str(row.get("document_id") or row.get("file_id") or ""),
+                            document_name=str(row.get("document_name") or row.get("file_name") or ""),
+                            url=str(row.get("url") or f"/v1/documents/{row.get('document_id')}/source"),
+                            text=str(row.get("text") or ""),
+                            original_text=str(row.get("original_text") or row.get("text") or ""),
+                            original_language=str(row.get("original_language") or row.get("language") or "en"),
+                            locator=str(row.get("locator") or "chunk:0"),
+                            graph_name=str(row.get("graph_name") or safe),
+                            categoryLabels=cat_labels,
+                            serviceLabels=svc_labels,
+                            dense_score=0.0,
+                            lexical_score=0.0,
+                            score=round(max(0.15, (top[-1].score - 0.05) if top else 0.15), 4),
+                            metadata={**dict(row.get("metadata") or {}), "via_traversal": True},
+                        )
+                    )
+                    if len(extras) >= traversal_max_returned:
+                        break
+                if len(extras) >= traversal_max_returned:
+                    break
+            top.extend(extras)
         return top
 
 

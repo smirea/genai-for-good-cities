@@ -22,12 +22,12 @@ Upstream ITU/UNICC GENIE.AI (Apache-2.0) commit pinned: `0908ca9cba375af3abb3bc7
 | Name | Version | License | Notes |
 | --- | --- | --- | --- |
 | `arangodb` | `3.11.14` | Apache-2.0 | Final Apache-2.0 ArangoDB Community release (avoids 3.12+ source-available) |
-| `vllm/vllm-openai` | `v0.7.3` | Apache-2.0 | OpenAI-compatible LLM & translation serving |
-| `ghcr.io/huggingface/text-embeddings-inference` | `cpu-1.6` | Apache-2.0 | TEI embedding & reranking server |
-| `quay.io/keycloak/keycloak` | `26.1` | Apache-2.0 | OIDC / JWKS authentication server |
-| `otel/opentelemetry-collector-contrib` | `0.120.0` | Apache-2.0 | OpenTelemetry trace & metric collector |
-| `victoriametrics/victoria-metrics` | `v1.112.0` | Apache-2.0 | Metrics store (no AGPL Grafana bundled) |
-| `victoriametrics/victoria-traces` | `v0.2.0` | Apache-2.0 | Distributed trace store |
+| `vllm/vllm-openai` | `v0.29.0` | Apache-2.0 | GPU OpenAI-compatible inference & translation server |
+| `ghcr.io/huggingface/text-embeddings-inference` | `cpu-1.9.3` | Apache-2.0 | TEI embedding & reranking server |
+| `quay.io/keycloak/keycloak` | `26.8.2` | Apache-2.0 | OIDC / JWKS authentication server |
+| `otel/opentelemetry-collector-contrib` | `0.152.0` | Apache-2.0 | OpenTelemetry trace & metric collector |
+| `victoriametrics/victoria-metrics` | `v1.138.0` | Apache-2.0 | Metrics store (no AGPL Grafana bundled) |
+| `victoriametrics/victoria-traces` | `v0.9.2` | Apache-2.0 | Distributed trace store |
 | `oven/bun` | `1.4.5-alpine` | MIT | Shared BFF runtime |
 | `python` | `3.12-slim` | PSF-2.0 | GENIE.AI OPEA overlay runtime |
 

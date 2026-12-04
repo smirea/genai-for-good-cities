@@ -334,11 +334,44 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
       return new Response(upResp.body, { status: upResp.status, headers: respHeaders });
     }
 
-    // Proxy documents, dataprep, traces, markdown translation, and typed city domain routes.
+    if (url.pathname === "/api/translate/markdown" && req.method === "POST") {
+      const actor = await authenticate(req, allowAnon);
+      if (actor instanceof Response) return actor;
+      const body = (await req.json()) as Record<string, unknown>;
+      const srcLang = typeof body.source_language === "string" ? body.source_language.trim().toLowerCase() : "en";
+      const tgtLang = typeof body.target_language === "string" ? body.target_language.trim().toLowerCase() : "en";
+      const allowed = new Set([...manifest.supported_languages.map((l) => l.toLowerCase()), "en"]);
+      if (!allowed.has(srcLang)) {
+        return jsonResponse(
+          { detail: `UNSUPPORTED_LANGUAGE: source_language '${srcLang}' is not enabled for ${manifest.display_name}.` },
+          400,
+          { "x-trace-id": traceId },
+        );
+      }
+      if (!allowed.has(tgtLang)) {
+        return jsonResponse(
+          { detail: `UNSUPPORTED_LANGUAGE: target_language '${tgtLang}' is not enabled for ${manifest.display_name}.` },
+          400,
+          { "x-trace-id": traceId },
+        );
+      }
+      const upHeaders = upstreamHeaders(req, actor, traceparent);
+      upHeaders.set("content-type", "application/json");
+      const upResp = await fetcher(`${opeaUrl}/v1/translate/markdown`, {
+        method: "POST",
+        headers: upHeaders,
+        body: JSON.stringify(body),
+      });
+      const respHeaders = new Headers(upResp.headers);
+      for (const [k, v] of Object.entries(corsHeaders())) respHeaders.set(k, v);
+      respHeaders.set("x-trace-id", traceId);
+      return new Response(upResp.body, { status: upResp.status, headers: respHeaders });
+    }
+
+    // Proxy documents, dataprep, traces, and typed city domain routes.
     const proxyMap: Array<[string, string, boolean]> = [
       ["/api/documents", "/v1/dataprep/documents", allowAnon],
       ["/api/dataprep/", "/v1/dataprep/", false],
-      ["/api/translate/markdown", "/v1/translate/markdown", allowAnon],
       ["/api/traces", "/v1/traces", allowAnon],
       ["/api/languages", "/v1/languages", true],
       [`/api/domain/${manifest.city_id}`, `/api/domain/${manifest.city_id}`, allowAnon],

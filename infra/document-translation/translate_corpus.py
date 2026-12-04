@@ -22,10 +22,9 @@ def _load_glossary_for_city(city: str | None) -> EntityGlossary:
     if not city:
         return EntityGlossary()
     mod = importlib.import_module(f"projects.{city}.backend.domain")
-    for fn_name in ("build_pristina_glossary", "build_rivne_glossary", "build_skopje_glossary"):
-        fn = getattr(mod, fn_name, None)
-        if callable(fn):
-            return fn()
+    fn = getattr(mod, f"build_{city}_glossary", None) or getattr(mod, "build_city_glossary", None)
+    if callable(fn):
+        return fn()
     return EntityGlossary()
 
 
