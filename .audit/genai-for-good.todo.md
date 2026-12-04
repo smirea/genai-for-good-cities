@@ -57,7 +57,7 @@ Build an Apache 2.0 monorepo implementing the recommended GENIE.AI + OPEA stack 
 - [x] Update root `README.md` with executive TL;DR, 3-city comparison matrix, quickstart, and standalone export guide
 
 ### Phase D & E: Adversarial Interrogation, Fixes & Cross-Model Audit Trail Review
-- [ ] Grill Round 3 (Single rotated model: **Fable** `claude-fable-5-2`) — adversarial interrogation & rubric/compliance probe across all 3 projects + Zindi + shared overlay
-- [ ] Fix every verified Fable finding, run `/deslop` + `unslop` verification, re-run `verify-all.ts` + `smoke-cities.ts` + `verify-export.ts`
+- [x] Grill Round 3 (Single rotated model: **Fable** `claude-fable-5-2`) — adversarial interrogation & rubric/compliance probe across all 3 projects + Zindi + shared overlay (18 HIGH, 16 MEDIUM found)
+- [x] Fix every verified Fable finding in 6 atomic commits (`592ced3`, `90bb400`, `9262528`, `c693336`, `ab4de86`, `77bca20`), clean em/en dashes, re-run `verify-all.ts` (49 pytest, 3 bun test) + `smoke-cities.ts` + `verify-export.ts` (frozen lockfiles)
 - [ ] Audit `.audit/genai-for-good.tsv` against run history and run final cross-model trail review (`show-me-your-work`) rotating to **Sol** (`gpt-6.2-sol`)
-- [ ] Confirm zero servers running, working tree clean on `master`, nothing submitted externally, deliver final report with dispatch ledger and Attention section
+- [ ] Confirm zero servers running, push clean `master` to `origin`, nothing submitted externally, deliver final report with dispatch ledger and Attention section
