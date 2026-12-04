@@ -43,7 +43,7 @@ function copyFiltered(src: string, dst: string) {
   });
 }
 
-// Copy root legal, config, and lockfiles.
+// Copy root legal, config, CI workflow, and lockfiles.
 for (const file of [
   "LICENSE",
   "NOTICE",
@@ -57,6 +57,11 @@ for (const file of [
 ]) {
   const full = join(ROOT, file);
   if (existsSync(full)) cpSync(full, join(outDir, file));
+}
+
+if (existsSync(join(ROOT, ".github/workflows/ci.yml"))) {
+  mkdirSync(join(outDir, ".github/workflows"), { recursive: true });
+  cpSync(join(ROOT, ".github/workflows/ci.yml"), join(outDir, ".github/workflows/ci.yml"));
 }
 
 // Copy shared dependency closure (strictly single-city: excludes the other 2 cities!).
