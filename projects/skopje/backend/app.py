@@ -13,7 +13,6 @@ from fastapi.responses import Response
 from genie_overlay.app import create_genie_app
 from genie_overlay.auth import AuthenticatedActor, KeycloakTokenValidator
 from genie_overlay.dataprep import ExtractedUnit
-from genie_overlay.protocol import ChatCompletionRequest, RequestContext
 from genie_overlay.store import SQLiteHybridStore
 
 from projects.skopje.backend.domain import (
@@ -128,9 +127,15 @@ def build_app(
                     method, flags, conf = "text_layer", [], 0.92
                 coords_pair: tuple[float, float] | None = None
                 if form.get("lon") and form.get("lat"):
-                    coords_pair = (float(str(form.get("lon"))), float(str(form.get("lat"))))
+                    try:
+                        coords_pair = (float(str(form.get("lon"))), float(str(form.get("lat"))))
+                    except ValueError as exc:
+                        raise DomainValidationError("INVALID_COORDINATES", f"Non-numeric coordinates: {exc}") from exc
             else:
-                body = await request.json()
+                try:
+                    body = await request.json()
+                except Exception as exc:
+                    raise DomainValidationError("INVALID_JSON", f"Malformed JSON request body: {exc}") from exc
                 if not isinstance(body, dict):
                     raise DomainValidationError("INVALID_PAYLOAD", "Expected JSON object.")
                 raw_text = str(body.get("text") or "").strip()
@@ -145,15 +150,22 @@ def build_app(
                 source_crs = str(body.get("source_crs") or "").strip() or None
                 method_raw = str(body.get("extraction_method_override") or "text_layer")
                 method = method_raw if method_raw in {"text_layer", "ocr", "table", "dxf"} else "text_layer"
-                conf = float(body.get("ocr_confidence_override")) if body.get("ocr_confidence_override") is not None else (0.58 if method == "ocr" else 0.93)
+                try:
+                    conf = float(body.get("ocr_confidence_override")) if body.get("ocr_confidence_override") is not None else (0.58 if method == "ocr" else 0.93)
+                except (TypeError, ValueError) as exc:
+                    raise DomainValidationError("INVALID_CONFIDENCE", f"Invalid ocr_confidence_override: {exc}") from exc
                 flags = ["experimental_cad_requires_representative_validation"] if method == "dxf" else []
                 units = [ExtractedUnit(locator="page:1", text=raw_text, metadata={"page": 1})]
                 raw_coords = body.get("coordinates")
-                coords_pair = (
-                    (float(raw_coords[0]), float(raw_coords[1]))
-                    if isinstance(raw_coords, list) and len(raw_coords) == 2
-                    else None
-                )
+                if raw_coords is None:
+                    coords_pair = None
+                elif isinstance(raw_coords, list) and len(raw_coords) == 2:
+                    try:
+                        coords_pair = (float(raw_coords[0]), float(raw_coords[1]))
+                    except (TypeError, ValueError) as exc:
+                        raise DomainValidationError("INVALID_COORDINATES", f"Non-numeric coordinates: {exc}") from exc
+                else:
+                    raise DomainValidationError("INVALID_COORDINATES", "coordinates must be a 2-element [x, y] list.")
 
             parsed = parse_permit_units(
                 units=units,
@@ -320,6 +332,18 @@ def build_app(
         with lock:
             return {"entries": domain_store.list_audit_log(limit=limit)}
 
+    def _audit_dataprep(actor: AuthenticatedActor, action: str, detail: dict[str, Any]) -> None:
+        with lock:
+            domain_store.record_external_audit(
+                actor_sub=actor.sub,
+                actor_name=actor.name,
+                actor_roles=actor.roles,
+                action=action,
+                target_type="dataprep",
+                target_id=str(detail.get("document_id") or detail.get("file_id") or "unknown"),
+                detail=detail,
+            )
+
     app = create_genie_app(
         city_id="skopje",
         title="Skopje Green Infrastructure AI Assistant (GENIE.AI + OPEA)",
@@ -330,32 +354,15 @@ def build_app(
         abstention_message=SKOPJE_ABSTENTION_MESSAGE,
         allow_anonymous_chat=False,
         allowed_chat_roles=allowed_roles,
+        dataprep_write_roles={"dataprep_admin"},
+        reserved_labels={REVIEW_APPROVED_LABEL},
+        required_read_labels=required_labels,
+        required_graphs=authorized_graphs,
+        exclude_legacy=True,
+        dataprep_audit_hook=_audit_dataprep,
         allowed_languages=allowed_languages,
         auth_mode=auth_mode,
     )
-
-    # Enforce review_status_approved + OKF_skopje_v1 on direct /v1/chatqna calls too (defense-in-depth with BFF).
-    orig_run = app.state.orchestrator.run
-
-    def _enforced_run(
-        req: ChatCompletionRequest,
-        *,
-        trace_id: str,
-        parent_span_id: str | None = None,
-    ) -> Any:
-        ctx = req.context.model_copy() if req.context else RequestContext()
-        existing_labels = list(ctx.categoryLabels or [])
-        for lbl in required_labels:
-            if lbl not in existing_labels:
-                existing_labels.append(lbl)
-        ctx.categoryLabels = existing_labels
-        if not ctx.authorized_graph_names:
-            ctx.authorized_graph_names = list(authorized_graphs)
-        ctx.exclude_legacy = True
-        enforced_req = req.model_copy(update={"context": ctx})
-        return orig_run(enforced_req, trace_id=trace_id, parent_span_id=parent_span_id)
-
-    app.state.orchestrator.run = _enforced_run
     app.state.domain_store = domain_store
     app.state.manifest = manifest
     return app

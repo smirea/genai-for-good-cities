@@ -30,8 +30,12 @@ def _headers(role: str, name: str | None = None) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _client() -> TestClient:
+    return TestClient(build_app(db_path=":memory:", auth_mode="dev"))
+
+
 def test_staff_only_rejects_unauthenticated_chat_and_domain_routes() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     r_chat = client.post("/v1/chatqna", json={"messages": "Green Cadastre rules", "language": "mk"})
     assert r_chat.status_code == 401
     r_prop = client.get("/api/domain/skopje/proposals")
@@ -39,7 +43,7 @@ def test_staff_only_rejects_unauthenticated_chat_and_domain_routes() -> None:
 
 
 def test_ambiguous_kp_1234_1_without_ko_and_403_422_409_leave_cadastre_byte_identical() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     h_approver = _headers("cadastre_approver", "Elena Approver")
     h_reviewer = _headers("cadastre_reviewer", "Elena Reviewer")
     h_gis = _headers("gis_planner", "GIS Planner")
@@ -127,7 +131,7 @@ def test_ambiguous_kp_1234_1_without_ko_and_403_422_409_leave_cadastre_byte_iden
 
 
 def test_approve_puts_planned_trees_in_obligations_only_and_enables_reviewed_chat() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     h_approver = _headers("cadastre_approver", "Elena Approver")
 
     before_fc = client.get("/api/domain/skopje/cadastre/export.geojson", headers=h_approver).json()
@@ -196,13 +200,56 @@ def test_approve_puts_planned_trees_in_obligations_only_and_enables_reviewed_cha
     assert "Јован Трајковски" not in chat_after["text"]
 
 
-def test_unreviewed_pending_document_is_excluded_from_chat_even_if_ingested() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+def test_unreviewed_pending_document_is_excluded_from_chat_and_reranking_and_review_cannot_be_bypassed() -> None:
+    client = _client()
     h_approver = _headers("cadastre_approver")
+    h_gis = _headers("gis_planner")
+    h_admin = _headers("dataprep_admin")
 
+    # 4.1: Non-admin staff cannot ingest or retract via /v1/dataprep/* (403).
+    assert (
+        client.post(
+            "/v1/dataprep/ingest_document",
+            headers=h_gis,
+            json={
+                "document_id": "FAKE-PERMIT-1",
+                "document_name": "Fake Permit",
+                "content": "Fake approved content",
+                "graph_name": "OKF_skopje_v1",
+                "categoryLabels": ["review_status_approved"],
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/v1/dataprep/retract_file",
+            headers=h_gis,
+            json={"file_id": "SKP-DOC-AERODROM-06"},
+        ).status_code
+        == 403
+    )
+
+    # Even dataprep_admin cannot directly forge the reserved review_status_approved label (403).
+    assert (
+        client.post(
+            "/v1/dataprep/ingest_document",
+            headers=h_admin,
+            json={
+                "document_id": "FAKE-PERMIT-2",
+                "document_name": "Fake Permit 2",
+                "content": "Fake approved content",
+                "graph_name": "OKF_skopje_v1",
+                "categoryLabels": ["review_status_approved"],
+            },
+        ).status_code
+        == 403
+    )
+
+    # dataprep_admin can ingest unreviewed pending documents (audited), which stay hidden from chat, retrieval, AND reranking.
     ing = client.post(
         "/v1/dataprep/ingest_document",
-        headers=h_approver,
+        headers=h_admin,
         json={
             "document_id": "SKP-UNREVIEWED-999",
             "document_name": "Unreviewed Draft Permit SKP-SECRET-999",
@@ -225,9 +272,19 @@ def test_unreviewed_pending_document_is_excluded_from_chat_even_if_ingested() ->
     ).json()
     assert not any(d["document_id"] == "SKP-UNREVIEWED-999" for d in chat["source_documents"])
 
+    rerank = client.post(
+        "/v1/reranking",
+        headers=h_approver,
+        json={"query": "SKP-SECRET-999 99 trees parcel 9999/9", "top_n": 5},
+    ).json()
+    assert not any(c["document_id"] == "SKP-UNREVIEWED-999" for c in rerank["selected"])
+
+    audit_entries = client.get("/api/domain/skopje/audit", headers=h_approver).json()["entries"]
+    assert any(e["action"] == "dataprep_ingest_document" and e["target_id"] == "SKP-UNREVIEWED-999" for e in audit_entries)
+
 
 def test_low_confidence_ocr_blocks_approval_until_manually_verified() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     h_approver = _headers("cadastre_approver")
 
     ext = client.post(
@@ -266,7 +323,7 @@ def test_low_confidence_ocr_blocks_approval_until_manually_verified() -> None:
 
 
 def test_duplicate_permit_pdf_and_docx_deduplicates_without_double_counting() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     h_approver = _headers("cadastre_approver")
 
     # Submit first as low-confidence scan/text fixture
@@ -306,7 +363,7 @@ def test_duplicate_permit_pdf_and_docx_deduplicates_without_double_counting() ->
 
 
 def test_dwg_rejected_with_license_error_and_dxf_flagged_experimental() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     h_reviewer = _headers("cadastre_reviewer")
 
     r_dwg = client.post(
@@ -360,7 +417,7 @@ def test_municipality_folding_botanical_genus_dbh_and_dynamic_crs() -> None:
 
 
 def test_spatial_near_geojson_export_and_10_municipality_cumulative_impact() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     h_gis = _headers("gis_planner")
 
     near_resp = client.get("/api/domain/skopje/spatial/near?lon=21.4414&lat=42.0157&r=1000", headers=h_gis)
@@ -387,7 +444,7 @@ def test_spatial_near_geojson_export_and_10_municipality_cumulative_impact() -> 
 
 
 def test_albanian_permit_and_xlsx_boq_extract_cleanly_and_only_verified_obligation_enters_cadastre() -> None:
-    client = TestClient(build_app(db_path=":memory:"))
+    client = _client()
     h_approver = _headers("cadastre_approver")
     h_reviewer = _headers("cadastre_reviewer")
 
@@ -447,4 +504,241 @@ def test_albanian_permit_and_xlsx_boq_extract_cleanly_and_only_verified_obligati
     assert r_app_verify.json()["counted_in_official_cadastre"] is True
     after_active = client.get("/api/domain/skopje/cadastre/export.geojson", headers=h_approver).json()["metadata"]["active_tree_count"]
     assert after_active == before_active + 5
+
+
+def test_fable_r3_regressions_multi_obligation_lifecycle_pii_dedup_typed_edits_and_files() -> None:
+    client = _client()
+    h_approver = _headers("cadastre_approver", "Elena Approver")
+    h_reviewer = _headers("cadastre_reviewer", "Marko Reviewer")
+
+    # 4.2: Multiple obligations in one permit keep distinct species, due dates, and unique IDs.
+    multi_ext = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-MULTI-2026-01",
+            "issuing_authority": "City of Skopje",
+            "language": "mk",
+            "text": (
+                "Одобрение за сеча на 2 дрвја липа на КО Карпош 1, КП 1234/1. "
+                "Заменско садење: 10 дрвја липа до 2027-06-30; "
+                "Заменско садење: 5 дрвја платан до 2027-09-30."
+            ),
+        },
+    ).json()
+    assert len(multi_ext["compensatory_planting_obligations"]) == 2
+    assert multi_ext["compensatory_planting_obligations"][0]["species_canonical"] == "Tilia spp."
+    assert multi_ext["compensatory_planting_obligations"][0]["due_date"] == "2027-06-30"
+    assert multi_ext["compensatory_planting_obligations"][1]["species_canonical"] == "Platanus spp."
+    assert multi_ext["compensatory_planting_obligations"][1]["due_date"] == "2027-09-30"
+
+    multi_prop = client.post(f"/api/domain/skopje/extractions/{multi_ext['extraction_id']}/match", headers=h_reviewer).json()
+    r_app = client.post(
+        f"/api/domain/skopje/proposals/{multi_prop['proposal_id']}/decision",
+        headers=h_approver,
+        json={"action": "approve", "expected_cadastre_version": multi_prop["cadastre_version"]},
+    )
+    assert r_app.status_code == 200
+    multi_obls = [
+        o for o in client.get("/api/domain/skopje/obligations", headers=h_approver).json()["obligations"]
+        if o["permit_no"] == "SKP-MULTI-2026-01"
+    ]
+    assert len(multi_obls) == 2
+    assert {o["required_trees"] for o in multi_obls} == {10, 5}
+    assert len({o["obligation_id"] for o in multi_obls}) == 2
+
+    # 4.3: Strict obligation lifecycle, bounded verified_trees, and clean Cadastre tree reversal.
+    obl_id = multi_obls[0]["obligation_id"]
+    req_n = multi_obls[0]["required_trees"]
+    # Reviewer cannot set verified_trees (403).
+    assert (
+        client.post(
+            f"/api/domain/skopje/obligations/{obl_id}/status",
+            headers=h_reviewer,
+            json={"status": "executed", "verified_trees": 9999},
+        ).status_code
+        == 403
+    )
+    # Approver cannot skip planned -> verified directly (422).
+    assert (
+        client.post(
+            f"/api/domain/skopje/obligations/{obl_id}/status",
+            headers=h_approver,
+            json={"status": "verified", "verified_trees": req_n},
+        ).status_code
+        == 422
+    )
+    # Reviewer advances planned -> executed cleanly.
+    assert (
+        client.post(
+            f"/api/domain/skopje/obligations/{obl_id}/status",
+            headers=h_reviewer,
+            json={"status": "executed"},
+        ).status_code
+        == 200
+    )
+    # Approver cannot verify > required_trees (422).
+    assert (
+        client.post(
+            f"/api/domain/skopje/obligations/{obl_id}/status",
+            headers=h_approver,
+            json={"status": "verified", "verified_trees": req_n + 500},
+        ).status_code
+        == 422
+    )
+    active_before = client.get("/api/domain/skopje/cadastre/export.geojson", headers=h_approver).json()["metadata"]["active_tree_count"]
+    assert (
+        client.post(
+            f"/api/domain/skopje/obligations/{obl_id}/status",
+            headers=h_approver,
+            json={"status": "verified", "verified_trees": req_n},
+        ).status_code
+        == 200
+    )
+    active_verified = client.get("/api/domain/skopje/cadastre/export.geojson", headers=h_approver).json()["metadata"]["active_tree_count"]
+    assert active_verified == active_before + req_n
+    # Reviewer cannot revert verified obligation (403).
+    assert (
+        client.post(
+            f"/api/domain/skopje/obligations/{obl_id}/status",
+            headers=h_reviewer,
+            json={"status": "planned"},
+        ).status_code
+        == 403
+    )
+    # Approver reverting verified -> planned reverts exact linked trees from active Cadastre count!
+    assert (
+        client.post(
+            f"/api/domain/skopje/obligations/{obl_id}/status",
+            headers=h_approver,
+            json={"status": "planned"},
+        ).status_code
+        == 200
+    )
+    active_reverted = client.get("/api/domain/skopje/cadastre/export.geojson", headers=h_approver).json()["metadata"]["active_tree_count"]
+    assert active_reverted == active_before
+
+    # 4.4: Realistic PII variants redacted (titles, initials, Investitori, Сопственик, landlines, street addresses).
+    pii_samples = [
+        ("Инвеститор: д-р. Петар Петровски, ул. Партизанска 12. Сеча на 1 дрво липа на КО Центар 1, КП 1234/1.", ["Петар Петровски", "Партизанска"]),
+        ("Investitori: Arben Krasniqi, tel. 02 3123 456. Leje për prerje të 1 pemë rrapi në KK Çair 1, PK 510/2.", ["Arben Krasniqi", "02 3123 456"]),
+        ("Сопственик: Елена Стојановска. Сеча на 1 дрво липа на КО Аеродром, КП 882/3.", ["Елена Стојановска"]),
+        ("Investor: Petar P. Petrovski. Removal of 1 tree linden at KO Karposh 1, KP 1234/1.", ["Petar P. Petrovski"]),
+    ]
+    for idx, (sample_txt, secrets) in enumerate(pii_samples):
+        r = client.post(
+            "/api/domain/skopje/documents/extract",
+            headers=h_reviewer,
+            json={"permit_no": f"SKP-PII-2026-{idx}", "issuing_authority": "City of Skopje", "text": sample_txt},
+        )
+        assert r.status_code == 200
+        red = r.json()["redacted_text"]
+        for s in secrets:
+            assert s not in red, f"PII leaked ({s}) in: {red}"
+
+    # 4.5: Script/authority variants deduplicate to ONE extraction & block double approval.
+    v1 = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "UP1-08-123/2026",
+            "issuing_authority": "City of Skopje",
+            "text": "Сеча на 1 дрво липа на КО Аеродром, КП 882/3. Заменско садење: 3 дрвја до 2027-10-01.",
+        },
+    ).json()
+    v2 = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "УП1-08-123/2026",
+            "issuing_authority": "Град Скопје",
+            "text": "Сеча на 1 дрво липа на КО Аеродром, КП 882/3. Заменско садење: 3 дрвја до 2027-10-01.",
+        },
+    ).json()
+    assert v1["extraction_id"] == v2["extraction_id"]
+    assert v2["duplicate_detected"] is True
+
+    # 4.6: Typed edits return 422 on invalid types, negative trees, bad due_date, or unknown municipality_id.
+    p_dup = client.post(f"/api/domain/skopje/extractions/{v1['extraction_id']}/match", headers=h_reviewer).json()
+    for bad_edits in [
+        {"compensatory_trees": "abc"},
+        {"compensatory_trees": -40},
+        {"due_date": "whenever"},
+        {"coordinates": ["x", "y"]},
+        {"municipality_id": "SKP-MUN-MARS"},
+    ]:
+        r_bad = client.post(
+            f"/api/domain/skopje/proposals/{p_dup['proposal_id']}/decision",
+            headers=h_reviewer,
+            json={"action": "edit", "expected_cadastre_version": p_dup["cadastre_version"], "edits": bad_edits},
+        )
+        assert r_bad.status_code == 422, f"Expected 422 for {bad_edits}, got {r_bad.status_code}"
+
+    # 4.7: Malformed PDF/DOCX/XLSX/DXF/GeoJSON uploads return 422 (never 500), and cp1251 DXF extracts Cyrillic cleanly.
+    for fname, bad_bytes in [
+        ("bad.pdf", b"not-a-pdf"),
+        ("bad.docx", b"not-a-docx"),
+        ("bad.xlsx", b"not-an-xlsx"),
+        ("bad.dxf", b"not-a-dxf\x00\xff"),
+        ("bad.geojson", b"{invalid-json"),
+    ]:
+        r_mal = client.post(
+            "/api/domain/skopje/documents/extract",
+            headers=h_reviewer,
+            files={"file": (fname, bad_bytes, "application/octet-stream")},
+        )
+        assert r_mal.status_code == 422, f"Expected 422 for {fname}, got {r_mal.status_code}"
+
+    dxf_doc = ezdxf.new("R2000")
+    dxf_doc.modelspace().add_text("КО Аеродром КП 882/3 сеча на 1 дрво липа", dxfattribs={"layer": "TREES"})
+    s_buf = io.StringIO()
+    dxf_doc.write(s_buf)
+    cp1251_dxf = s_buf.getvalue().replace("ANSI_1252", "ANSI_1251").encode("cp1251")
+    r_cp1251 = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        data={"permit_no": "SKP-CP1251-2026-1", "issuing_authority": "City of Skopje"},
+        files={"file": ("plan_cp1251.dxf", cp1251_dxf, "application/dxf")},
+    )
+    assert r_cp1251.status_code == 200
+    assert "Аеродром" in r_cp1251.json()["redacted_text"]
+    assert len(r_cp1251.json()["approved_removals"]) == 1
+
+    # 4.4 fail-closed: unlabelled person name in body text raises pii_manual_review_required and blocks approval (422).
+    body_pii = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-BODY-PII-2026-1",
+            "issuing_authority": "City of Skopje",
+            "text": "Барање поднесено од Петар Петровски за сеча на 1 дрво липа на КО Аеродром, КП 882/3.",
+        },
+    ).json()
+    assert "pii_manual_review_required" in body_pii["extraction_flags"]
+    p_pii = client.post(f"/api/domain/skopje/extractions/{body_pii['extraction_id']}/match", headers=h_reviewer).json()
+    assert (
+        client.post(
+            f"/api/domain/skopje/proposals/{p_pii['proposal_id']}/decision",
+            headers=h_approver,
+            json={"action": "approve", "expected_cadastre_version": p_pii["cadastre_version"]},
+        ).status_code
+        == 422
+    )
+
+    # 4.7 empty/unstructured XLSX lowers confidence and flags manual review instead of 0.96 silent success.
+    wb_empty = openpyxl.Workbook()
+    ws_e = wb_empty.active
+    ws_e.append(["Item", "Notes"])
+    ws_e.append(["1", "General landscaping budget summary"])
+    ebuf = io.BytesIO()
+    wb_empty.save(ebuf)
+    r_empty_xlsx = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        data={"permit_no": "SKP-EMPTY-XLSX-1", "issuing_authority": "City of Skopje"},
+        files={"file": ("empty_boq.xlsx", ebuf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert r_empty_xlsx.status_code == 200
+    assert r_empty_xlsx.json()["base_confidence"] <= 0.55
+    assert "no_structured_items_extracted_manual_review_required" in r_empty_xlsx.json()["extraction_flags"]
 

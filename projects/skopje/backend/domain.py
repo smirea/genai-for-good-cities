@@ -12,13 +12,14 @@ import sqlite3
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
 import pdfplumber
 from genie_overlay.dataprep import (
     ExtractedUnit,
+    MalformedDocumentError,
     chunk_plain_text,
     extract_csv_text,
     extract_docx_bytes,
@@ -29,7 +30,7 @@ from genie_overlay.dataprep import (
 )
 from genie_overlay.entity_glossary import EntityEntry, EntityGlossary, fold_for_matching
 from genie_overlay.geo import geometry_centroid, haversine_m, point_in_polygon, transform_point
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 OKF_GRAPH_NAME = "OKF_skopje_v1"
 REVIEW_APPROVED_LABEL = "review_status_approved"
@@ -395,8 +396,31 @@ def normalize_kp(raw: str | None) -> str:
     return re.sub(r"\s+", "", cleaned)
 
 
+_CITY_AUTHORITY_ALIASES = {
+    "grad skopje",
+    "city of skopje",
+    "qyteti i shkupit",
+    "skopje",
+    "shkup",
+    "jp parkovi i zelenilo",
+    "pe parks and greenery",
+    "np parqe dhe gjelberim",
+}
+
+
 def normalize_permit_key(permit_no: str, issuing_authority: str) -> str:
-    return f"{fold_for_matching(permit_no)}::{fold_for_matching(issuing_authority)}"
+    """Canonicalize permit number across Cyrillic/Latin scripts & punctuation and fold authority aliases."""
+    p_folded = fold_for_matching(permit_no)
+    p_folded = re.sub(r"^(?:br|no|permit|odobrenie|leje)\.?\s*", "", p_folded)
+    p_compact = re.sub(r"[\s\-_/.,:;]+", "", p_folded)
+
+    a_folded = fold_for_matching(issuing_authority)
+    if a_folded in _CITY_AUTHORITY_ALIASES or any(h in a_folded for h in ("grad skopje", "city of skopje", "qyteti i shkupit")):
+        a_canon = "city_of_skopje"
+    else:
+        mun = resolve_municipality(issuing_authority)
+        a_canon = mun.municipality_id.lower() if mun else re.sub(r"\s+", "_", a_folded)
+    return f"{p_compact}::{a_canon}"
 
 
 def build_skopje_glossary() -> EntityGlossary:
@@ -520,28 +544,57 @@ _PUBLIC_INSTITUTION_HINTS = (
 )
 
 _INVESTOR_LINE_RE = re.compile(
-    r"(?P<label>(?:Инвеститор|Подносител|Барател|Investitor|Aplikant|Investor|Applicant)\s*[:\-]\s*)"
-    r"(?P<value>[^\n.;]+)",
+    r"(?P<label>(?:Инвеститор(?:от)?|Подносител(?:\s+на\s+барање)?|Барател|Сопственик|Корисник|"
+    r"Investitor(?:i)?|Aplikant(?:i)?|Pronar(?:i)?|Investor|Applicant|Owner|Submitted\s+by)\s*(?:[:\-]\s*|\s+))"
+    r"(?P<value>[^\n;]+?)(?=(?:\s*(?:,|;|\n|$|"
+    r"(?<!\bд-р)(?<!\bм-р)(?<!\bинж)(?<!\bул)(?<!\bбул)(?<!\bбр)(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\btel)(?<!\bтел)(?<!\b[A-ZА-ЯЃЌЅЉЊЏ])\.|"
+    r"\b(?:ЕМБГ|EMBG|JMBG|КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|phone|адреса|adresa|ул\.|бул\.|rr\.|"
+    r"Заменско|Компензаторно|Одобрение|Сеча|Mbjellje|Leje|Permit|Parcel)\b)))",
     re.IGNORECASE,
 )
 _EMBG_RE = re.compile(r"(?P<label>(?:ЕМБГ|EMBG|JMBG|ID\s*No\.?)\s*[:\-]?\s*)(?P<value>\d{9,15})", re.IGNORECASE)
 _BARE_EMBG_RE = re.compile(r"(?<!\d)\d{13}(?!\d)")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-_PHONE_RE = re.compile(r"(?:\+389|00389|07\d)[\s\-/]?\d{2,3}[\s\-/]?\d{3}(?:[\s\-/]?\d{2,3})?")
-_ADDRESS_PERSONAL_RE = re.compile(
-    r"(?P<label>(?:Адреса\s+на\s+инвеститор|Adresa\s+e\s+investitorit|Investor\s+address)\s*[:\-]\s*)"
-    r"(?P<value>[^\n;]+)",
+_PHONE_RE = re.compile(
+    r"(?:(?:\+389|00389|07\d)[\s\-/]?\d{2,3}[\s\-/]?\d{3}(?:[\s\-/]?\d{2,3})?|"
+    r"(?:(?:тел\.?|tel\.?|phone)\s*[:\-]?\s*)?\(?0[2-4]\d?\)?[\s\-/]\d{3,4}[\s\-/]\d{3,4})",
     re.IGNORECASE,
+)
+_ADDRESS_PERSONAL_RE = re.compile(
+    r"(?P<label>(?:Адреса\s+на\s+инвеститор|Adresa\s+e\s+investitorit|Investor\s+address|"
+    r"(?:ул\.|бул\.|rr\.)\s*))(?P<value>[^\n;]+?)(?=(?:\s*(?:,|;|\n|$|\b(?:КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|ЕМБГ|EMBG)\b)))",
+    re.IGNORECASE,
+)
+_RESIDUAL_PII_CUE_RE = re.compile(
+    r"(?:\b(?:д-р|м-р|г-дин|Dr|Mr|Ms)\.\s+[А-ЯЃЌЅЉЊЏA-Z][а-яѓќѕљњџa-z]+|"
+    r"\b(?:Инвеститор|Подносител|Барател|Сопственик|Investitor|Investitori|Pronar|Pronari|Investor|Applicant|Owner)\b"
+    r"(?!\s*[:\-]?\s*\[REDACTED_INVESTOR\])|"
+    r"\b[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}\s+[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}(?:ски|ска|ов|ова|ев|ева|иќ)\b|"
+    r"\b[A-Z][a-z]{2,}\s+(?:[A-Z]\.\s+)?[A-Z][a-z]{2,}(?:ski|ska|ov|ova|ev|eva|iq|iqi|aj)\b)",
 )
 
 
+def _has_residual_pii_risk(text: str) -> bool:
+    for m in _RESIDUAL_PII_CUE_RE.finditer(text):
+        snippet = fold_for_matching(m.group(0))
+        if any(hint in snippet for hint in _PUBLIC_INSTITUTION_HINTS):
+            continue
+        # Ignore known public park/municipality/botanical names (e.g. Jane Sandanski, Gjorce Petrov).
+        if any(safe in snippet for safe in ("jane sandanski", "gjorce petrov", "kisela voda", "gazi baba", "suto orizari")):
+            continue
+        return True
+    return False
+
+
 def redact_investor_pii(text: str) -> tuple[str, list[dict[str, str]]]:
-    """Strip private investor names, EMBG national IDs, emails, phones, and private addresses."""
+    """Strip private investor/owner names (with titles/initials), EMBG IDs, emails, phones, and street addresses."""
     redactions: list[dict[str, str]] = []
     out = text
 
     def _sub_investor(match: re.Match[str]) -> str:
         val = match.group("value").strip()
+        if not val or val.startswith("[REDACTED_"):
+            return match.group(0)
         folded = fold_for_matching(val)
         if any(hint in folded for hint in _PUBLIC_INSTITUTION_HINTS):
             return match.group(0)
@@ -551,6 +604,9 @@ def redact_investor_pii(text: str) -> tuple[str, list[dict[str, str]]]:
     out = _INVESTOR_LINE_RE.sub(_sub_investor, out)
 
     def _sub_addr(match: re.Match[str]) -> str:
+        val = match.group("value").strip()
+        if not val or val.startswith("[REDACTED_"):
+            return match.group(0)
         redactions.append({"field": "investor_address", "replacement": "[REDACTED_ADDRESS]"})
         return f"{match.group('label')}[REDACTED_ADDRESS]"
 
@@ -657,7 +713,10 @@ def extract_units_from_upload(
         )
 
     if suffix == ".pdf":
-        units = extract_pdf_bytes(data)
+        try:
+            units = extract_pdf_bytes(data)
+        except MalformedDocumentError as exc:
+            raise DomainValidationError("MALFORMED_FILE", str(exc), {"filename": filename}) from exc
         table_units: list[ExtractedUnit] = []
         try:
             with pdfplumber.open(io.BytesIO(data)) as pdf:
@@ -687,25 +746,31 @@ def extract_units_from_upload(
         ocr_units, ocr_conf, ocr_flags = _run_optional_tesseract_ocr(data)
         return ocr_units, "ocr", ocr_flags, ocr_conf
 
-    if suffix == ".docx":
-        return extract_docx_bytes(data), "text_layer", [], 0.94
+    try:
+        if suffix == ".docx":
+            return extract_docx_bytes(data), "text_layer", [], 0.94
 
-    if suffix == ".xlsx":
-        return extract_xlsx_bytes(data), "table", [], 0.96
+        if suffix == ".xlsx":
+            return extract_xlsx_bytes(data), "table", [], 0.96
 
-    if suffix == ".dxf":
-        units = extract_dxf_bytes(data)
-        return units, "dxf", ["experimental_cad_requires_representative_validation"], 0.78
+        if suffix == ".dxf":
+            units = extract_dxf_bytes(data)
+            return units, "dxf", ["experimental_cad_requires_representative_validation"], 0.78
 
-    if suffix == ".csv":
-        return extract_csv_text(data.decode("utf-8", errors="replace")), "table", [], 0.95
+        if suffix == ".csv":
+            return extract_csv_text(data.decode("utf-8", errors="replace")), "table", [], 0.95
 
-    if suffix in {".geojson", ".json"}:
-        decoded = data.decode("utf-8", errors="replace")
-        parsed = json.loads(decoded)
-        if isinstance(parsed, dict) and parsed.get("type") == "FeatureCollection":
-            return extract_geojson_text(decoded), "table", [], 0.95
-        return [ExtractedUnit(locator="json:root", text=json.dumps(parsed, ensure_ascii=False))], "text_layer", [], 0.92
+        if suffix in {".geojson", ".json"}:
+            decoded = data.decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(decoded)
+            except Exception as exc:
+                raise MalformedDocumentError(f"Malformed JSON/GeoJSON upload: {exc}") from exc
+            if isinstance(parsed, dict) and parsed.get("type") == "FeatureCollection":
+                return extract_geojson_text(decoded), "table", [], 0.95
+            return [ExtractedUnit(locator="json:root", text=json.dumps(parsed, ensure_ascii=False))], "text_layer", [], 0.92
+    except MalformedDocumentError as exc:
+        raise DomainValidationError("MALFORMED_FILE", str(exc), {"filename": filename}) from exc
 
     text = data.decode("utf-8", errors="replace").strip()
     return chunk_plain_text(text, locator_prefix="section"), "text_layer", [], 0.92
@@ -834,17 +899,66 @@ class FieldProvenance(BaseModel):
     needs_manual_verification: bool = False
 
 
+class ProposalEditsModel(BaseModel):
+    """Strict typed validation model for expert-review proposal edits (rejects invalid types with 422)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cadastral_municipality_ko: str | None = Field(default=None, max_length=120)
+    parcel_kp: str | None = Field(default=None, max_length=64)
+    municipality_id: str | None = None
+    source_crs: str | None = Field(default=None, max_length=64)
+    coordinates: tuple[float, float] | None = None
+    verify_low_confidence_ocr: bool | None = None
+    verify_pii_redacted: bool | None = None
+    verify_empty_extraction: bool | None = None
+    compensatory_trees: int | None = Field(default=None, ge=0, le=10_000)
+    due_date: date | None = None
+
+    @field_validator("municipality_id")
+    @classmethod
+    def _validate_municipality_id(cls, v: str | None) -> str | None:
+        if v is not None and v not in MUNICIPALITY_BY_ID:
+            raise ValueError(f"Unknown municipality_id '{v}'. Allowed: {sorted(MUNICIPALITY_BY_ID)}")
+        return v
+
+    @field_validator("compensatory_trees", mode="before")
+    @classmethod
+    def _no_bool_trees(cls, v: Any) -> Any:
+        if isinstance(v, bool):
+            raise ValueError("compensatory_trees must be an integer, not a boolean.")
+        return v
+
+    @field_validator("coordinates", mode="before")
+    @classmethod
+    def _validate_coordinates(cls, v: Any) -> Any:
+        if v is None:
+            return None
+        if not isinstance(v, (list, tuple)) or len(v) != 2:
+            raise ValueError("coordinates must be a [x, y] pair of numbers.")
+        if isinstance(v[0], bool) or isinstance(v[1], bool):
+            raise ValueError("coordinates must be numeric, not booleans.")
+        return (float(v[0]), float(v[1]))
+
+
 class DecisionRequest(BaseModel):
     action: Literal["edit", "approve", "reject"]
-    expected_cadastre_version: int
-    edits: dict[str, Any] = Field(default_factory=dict)
-    reviewer_note: str | None = None
+    expected_cadastre_version: int = Field(..., ge=1)
+    edits: ProposalEditsModel = Field(default_factory=ProposalEditsModel)
+    reviewer_note: str | None = Field(default=None, max_length=2000)
 
 
 class ObligationStatusUpdateRequest(BaseModel):
     status: Literal["planned", "executed", "verified", "overdue"]
-    verified_trees: int | None = None
-    note: str | None = None
+    verified_trees: int | None = Field(default=None, ge=0, le=10_000)
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("verified_trees", mode="before")
+    @classmethod
+    def _no_bool_verified(cls, v: Any) -> Any:
+        if isinstance(v, bool):
+            raise ValueError("verified_trees must be an integer, not a boolean.")
+        return v
 
 
 _KO_RE = re.compile(
@@ -1065,18 +1179,28 @@ def parse_permit_units(
                 )
             )
 
-        for comp in _COMPENSATORY_RE.finditer(txt):
+        comp_matches = list(_COMPENSATORY_RE.finditer(txt))
+        for idx_c, comp in enumerate(comp_matches):
             req_count = int(comp.group("count"))
+            clause_start = comp.start()
+            clause_end = comp_matches[idx_c + 1].start() if idx_c + 1 < len(comp_matches) else len(txt)
+            local_clause = txt[clause_start:clause_end]
+            # Further stop at sentence/semicolon/newline boundary if another unrelated clause follows.
+            clause_cut = re.split(r"[;\n]|\.\s+(?=[А-ЯЃЌЅЉЊЏA-Z])", local_clause, maxsplit=1)[0]
             due_date: str | None = None
-            dm_iso = _DUE_DATE_ISO_RE.search(txt)
+            dm_iso = _DUE_DATE_ISO_RE.search(clause_cut) or _DUE_DATE_ISO_RE.search(local_clause)
             if dm_iso:
                 due_date = dm_iso.group(1)
             else:
-                dm_dmy = _DUE_DATE_DMY_RE.search(txt)
+                dm_dmy = _DUE_DATE_DMY_RE.search(clause_cut) or _DUE_DATE_DMY_RE.search(local_clause)
                 if dm_dmy:
                     due_date = f"{dm_dmy.group(3)}-{dm_dmy.group(2)}-{dm_dmy.group(1)}"
-            canonical_sp, _, _ = resolve_botanical_species(txt)
-            if canonical_sp == "Unclassified spp.":
+            canonical_sp, _, _ = resolve_botanical_species(clause_cut)
+            if canonical_sp == "Unclassified spp." or canonical_sp == clause_cut.strip():
+                canonical_sp, _, _ = resolve_botanical_species(local_clause)
+            if canonical_sp == "Unclassified spp." or canonical_sp == local_clause.strip():
+                canonical_sp, _, _ = resolve_botanical_species(txt)
+            if canonical_sp == "Unclassified spp." or canonical_sp == txt.strip():
                 canonical_sp = "Tilia spp."
             obl = ObligationExtractModel(
                 required_trees=req_count,
@@ -1084,7 +1208,7 @@ def parse_permit_units(
                 species_canonical=canonical_sp,
                 due_date=due_date,
                 source_locator=u.locator,
-                source_snippet=txt[:220],
+                source_snippet=clause_cut[:220],
             )
             obligations.append(obl)
             provenance.append(
@@ -1092,7 +1216,7 @@ def parse_permit_units(
                     field="compensatory_planting_obligations",
                     value=obl.model_dump(),
                     source_locator=u.locator,
-                    source_snippet=txt[:220],
+                    source_snippet=clause_cut[:220],
                     extraction_method=extraction_method,
                     confidence=base_confidence,
                     needs_manual_verification=needs_manual,
@@ -1120,13 +1244,22 @@ def parse_permit_units(
         if mun:
             municipality_id = mun.municipality_id
 
+    if _has_residual_pii_risk(full_text) and "pii_manual_review_required" not in flags:
+        flags.append("pii_manual_review_required")
+
+    effective_confidence = base_confidence
+    if not existing_trees and not approved_removals and not obligations and not executed_plantings:
+        effective_confidence = min(effective_confidence, 0.55)
+        if "no_structured_items_extracted_manual_review_required" not in flags:
+            flags.append("no_structured_items_extracted_manual_review_required")
+
     return {
         "permit_no": resolved_permit_no,
         "issuing_authority": resolved_authority,
         "dedup_key": normalize_permit_key(resolved_permit_no, resolved_authority),
         "language": language,
         "extraction_method": extraction_method,
-        "base_confidence": base_confidence,
+        "base_confidence": effective_confidence,
         "extraction_flags": flags,
         "cadastral_municipality_ko": ko_val,
         "parcel_kp": kp_val,
@@ -1196,6 +1329,7 @@ class SkopjeDomainStore:
                 lat REAL NOT NULL,
                 source_crs TEXT NOT NULL,
                 permit_ref TEXT,
+                obligation_id TEXT,
                 verified_by TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -1281,6 +1415,28 @@ class SkopjeDomainStore:
     def get_cadastre_meta(self) -> tuple[int, str]:
         row = self._conn.execute("SELECT cadastre_version, last_modified_at FROM cadastre_meta WHERE id = 1").fetchone()
         return int(row["cadastre_version"]), str(row["last_modified_at"])
+
+    def record_external_audit(
+        self,
+        *,
+        actor_sub: str,
+        actor_name: str,
+        actor_roles: set[str] | frozenset[str],
+        action: str,
+        target_type: str,
+        target_id: str,
+        detail: dict[str, Any],
+    ) -> None:
+        self._record_audit(
+            actor_sub=actor_sub,
+            actor_name=actor_name,
+            actor_roles=actor_roles,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            detail=detail,
+        )
+        self._conn.commit()
 
     def _record_audit(
         self,
@@ -1803,21 +1959,21 @@ class SkopjeDomainStore:
                 "SELECT * FROM extractions WHERE extraction_id = ?", (row["extraction_id"],)
             ).fetchone()
             extraction = json.loads(ext_row["payload_json"]) if ext_row else dict(payload)
-            edits = decision.edits or {}
+            edits = decision.edits.model_dump(exclude_unset=True)
 
-            if "cadastral_municipality_ko" in edits:
+            if "cadastral_municipality_ko" in edits and edits["cadastral_municipality_ko"] is not None:
                 extraction["cadastral_municipality_ko"] = edits["cadastral_municipality_ko"]
                 mun = resolve_municipality(edits["cadastral_municipality_ko"])
                 if mun:
                     extraction["municipality_id"] = mun.municipality_id
-            if "parcel_kp" in edits:
+            if "parcel_kp" in edits and edits["parcel_kp"] is not None:
                 extraction["parcel_kp"] = normalize_kp(str(edits["parcel_kp"]))
-            if "municipality_id" in edits:
+            if "municipality_id" in edits and edits["municipality_id"] is not None:
                 extraction["municipality_id"] = edits["municipality_id"]
             if "source_crs" in edits:
                 extraction["source_crs"] = edits["source_crs"]
-            if "coordinates" in edits and isinstance(edits["coordinates"], list) and len(edits["coordinates"]) == 2:
-                extraction["raw_coordinates"] = edits["coordinates"]
+            if "coordinates" in edits and edits["coordinates"] is not None:
+                extraction["raw_coordinates"] = list(edits["coordinates"])
             if edits.get("verify_low_confidence_ocr") is True:
                 extraction["extraction_flags"] = [
                     f
@@ -1825,8 +1981,19 @@ class SkopjeDomainStore:
                     if f not in {"low_confidence_ocr", "ocr_unavailable_manual_entry_required", "ocr_failed_manual_entry_required", "ocr_empty_manual_entry_required"}
                 ]
                 extraction["base_confidence"] = max(float(extraction.get("base_confidence", 0.0)), 0.95)
-            if "compensatory_trees" in edits:
+            if edits.get("verify_pii_redacted") is True:
+                extraction["extraction_flags"] = [
+                    f for f in extraction.get("extraction_flags", []) if f != "pii_manual_review_required"
+                ]
+            if edits.get("verify_empty_extraction") is True:
+                extraction["extraction_flags"] = [
+                    f
+                    for f in extraction.get("extraction_flags", [])
+                    if f != "no_structured_items_extracted_manual_review_required"
+                ]
+            if "compensatory_trees" in edits and edits["compensatory_trees"] is not None:
                 trees_n = int(edits["compensatory_trees"])
+                due_iso = edits["due_date"].isoformat() if isinstance(edits.get("due_date"), date) else None
                 if extraction.get("compensatory_planting_obligations"):
                     extraction["compensatory_planting_obligations"][0]["required_trees"] = trees_n
                 else:
@@ -1835,20 +2002,31 @@ class SkopjeDomainStore:
                             "required_trees": trees_n,
                             "species_raw": "Tilia spp.",
                             "species_canonical": "Tilia spp.",
-                            "due_date": edits.get("due_date"),
+                            "due_date": due_iso,
                             "source_locator": "manual_review_edit",
                             "source_snippet": "Added during expert review edit.",
                         }
                     ]
-            if "due_date" in edits and extraction.get("compensatory_planting_obligations"):
-                extraction["compensatory_planting_obligations"][0]["due_date"] = edits["due_date"]
+                extraction["extraction_flags"] = [
+                    f
+                    for f in extraction.get("extraction_flags", [])
+                    if f != "no_structured_items_extracted_manual_review_required"
+                ]
+            if "due_date" in edits and edits["due_date"] is not None and extraction.get("compensatory_planting_obligations"):
+                extraction["compensatory_planting_obligations"][0]["due_date"] = edits["due_date"].isoformat()
 
             rebuilt = self._build_proposal_payload(extraction, str(row["extraction_id"]))
             if edits.get("verify_low_confidence_ocr") is True:
                 rebuilt["uncertainty_flags"] = [f for f in rebuilt["uncertainty_flags"] if f != "low_confidence_ocr"]
                 rebuilt["ocr_verified_by"] = actor_name
+            if edits.get("verify_pii_redacted") is True:
+                rebuilt["uncertainty_flags"] = [f for f in rebuilt["uncertainty_flags"] if f != "pii_manual_review_required"]
+                rebuilt["pii_verified_by"] = actor_name
             rebuilt["reviewer_note"] = decision.reviewer_note or payload.get("reviewer_note")
 
+            serializable_edits = {
+                k: (v.isoformat() if isinstance(v, date) else v) for k, v in edits.items()
+            }
             self._conn.execute(
                 "UPDATE extractions SET payload_json = ?, updated_at = ? WHERE extraction_id = ?",
                 (json.dumps(extraction, ensure_ascii=False), now, row["extraction_id"]),
@@ -1864,7 +2042,7 @@ class SkopjeDomainStore:
                 action="edit_proposal",
                 target_type="proposal",
                 target_id=proposal_id,
-                detail={"edits": edits, "uncertainty_flags_after": rebuilt["uncertainty_flags"]},
+                detail={"edits": serializable_edits, "uncertainty_flags_after": rebuilt["uncertainty_flags"]},
             )
             self._conn.commit()
             return self.get_proposal(proposal_id), None
@@ -1880,6 +2058,8 @@ class SkopjeDomainStore:
                 "undeclared_crs_requires_verification",
                 "unmatched_parcel",
                 "missing_parcel_identifier",
+                "pii_manual_review_required",
+                "no_structured_items_extracted_manual_review_required",
             }
         ]
         if blocking:
@@ -1896,11 +2076,38 @@ class SkopjeDomainStore:
                 f"Expected cadastre_version {decision.expected_cadastre_version}, but current version is {current_ver}.",
                 {"expected_cadastre_version": decision.expected_cadastre_version, "current_cadastre_version": current_ver},
             )
+        if int(row["cadastre_version_at_match"]) != current_ver:
+            raise DomainConflictError(
+                "STALE_PROPOSAL_MATCH_VERSION",
+                (
+                    f"Proposal '{proposal_id}' was matched at cadastre_version {row['cadastre_version_at_match']}, "
+                    f"but current version is {current_ver}. Re-match the extraction before approving."
+                ),
+                {
+                    "cadastre_version_at_match": int(row["cadastre_version_at_match"]),
+                    "current_cadastre_version": current_ver,
+                },
+            )
+
+        dedup_key = str(payload["dedup_key"])
+        already_approved = self._conn.execute(
+            """
+            SELECT p.proposal_id FROM proposals p
+            JOIN extractions e ON e.extraction_id = p.extraction_id
+            WHERE e.dedup_key = ? AND p.status = 'approved'
+            """,
+            (dedup_key,),
+        ).fetchone()
+        if already_approved is not None:
+            raise DomainConflictError(
+                "PERMIT_ALREADY_APPROVED",
+                f"Permit with canonical key '{dedup_key}' was already approved under proposal '{already_approved['proposal_id']}'.",
+                {"existing_proposal_id": str(already_approved["proposal_id"]), "dedup_key": dedup_key},
+            )
 
         new_ver = current_ver + 1
         permit_no = str(row["permit_no"])
         issuing_authority = str(row["issuing_authority"])
-        dedup_key = str(payload["dedup_key"])
         approved_doc_id = f"SKP-PERMIT-{hashlib.sha256(dedup_key.encode('utf-8')).hexdigest()[:10].upper()}"
 
         # Apply ONLY executed/verified actions to the official Green Cadastre.
@@ -1927,8 +2134,8 @@ class SkopjeDomainStore:
                         """
                         INSERT INTO cadastre_trees
                             (tree_id, parcel_id, ko_display, kp, municipality_id, species_canonical, taxonomic_rank,
-                             dbh_cm, circumference_cm, status, lon, lat, source_crs, permit_ref, verified_by, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'EPSG:4326', ?, ?, ?)
+                             dbh_cm, circumference_cm, status, lon, lat, source_crs, permit_ref, obligation_id, verified_by, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'EPSG:4326', ?, NULL, ?, ?)
                         """,
                         (
                             new_tree_id,
@@ -1949,10 +2156,11 @@ class SkopjeDomainStore:
                     )
                 applied_cadastre_changes.append(act)
 
-        # Record planned compensatory plantings ONLY in the separate Obligations Register.
+        # Record EACH planned compensatory planting with a unique obligation_id & dedup_key (separate Obligations Register).
         recorded_obligations: list[dict[str, Any]] = []
-        for obl in payload.get("proposed_obligation_actions", []):
-            obl_id = f"OBL-{hashlib.sha256(dedup_key.encode('utf-8')).hexdigest()[:10].upper()}"
+        for obl_idx, obl in enumerate(payload.get("proposed_obligation_actions", []), start=1):
+            obl_dedup_key = f"{dedup_key}::obl:{obl_idx}"
+            obl_id = f"OBL-{hashlib.sha256(obl_dedup_key.encode('utf-8')).hexdigest()[:10].upper()}"
             self._conn.execute(
                 """
                 INSERT INTO obligations
@@ -1975,7 +2183,7 @@ class SkopjeDomainStore:
                 """,
                 (
                     obl_id,
-                    dedup_key,
+                    obl_dedup_key,
                     permit_no,
                     issuing_authority,
                     proposal_id,
@@ -2111,37 +2319,83 @@ class SkopjeDomainStore:
         actor_name: str,
         actor_roles: set[str] | frozenset[str],
     ) -> dict[str, Any]:
-        """Advance compensatory obligation lifecycle (`planned -> executed -> verified`).
+        """Advance compensatory obligation lifecycle (`planned/overdue -> executed -> verified`).
 
-        Only `verified` by an approver adds live trees into the official Green Cadastre.
+        Enforces:
+        - Strict state transitions (planned/overdue cannot skip directly to verified).
+        - Only approvers may verify or revert a verified obligation, or set verified_trees.
+        - Strict bounds: 0 <= verified_trees <= required_trees (and >= 1 when verified).
+        - Reversing a verified obligation reverts its linked cadastre_trees rows so zero phantom trees remain.
         """
         role_set = set(actor_roles)
-        if req.status == "verified":
-            if not (role_set & self.approver_roles):
-                raise DomainPermissionError(
-                    "APPROVER_ROLE_REQUIRED",
-                    f"Only roles {sorted(self.approver_roles)} may verify plantings into the official Green Cadastre.",
-                )
-        elif not (role_set & self.reviewer_roles):
+        is_approver = bool(role_set & self.approver_roles)
+        is_reviewer = bool(role_set & self.reviewer_roles)
+
+        if not is_reviewer:
             raise DomainPermissionError(
                 "REVIEWER_ROLE_REQUIRED",
-                f"Only roles {sorted(self.reviewer_roles)} may update obligation execution state.",
+                f"Only roles {sorted(self.reviewer_roles)} may update obligation state.",
             )
 
         row = self._conn.execute("SELECT * FROM obligations WHERE obligation_id = ?", (obligation_id,)).fetchone()
         if row is None:
             raise DomainNotFoundError("OBLIGATION_NOT_FOUND", f"Obligation '{obligation_id}' not found.")
 
-        now = datetime.now(UTC).isoformat()
+        prev_status = str(row["status"])
+        required_trees = int(row["required_trees"])
         already_verified = int(row["verified_trees"])
-        target_verified = (
-            int(req.verified_trees)
-            if req.verified_trees is not None
-            else (int(row["required_trees"]) if req.status == "verified" else already_verified)
-        )
+
+        if req.status == "verified" and not is_approver:
+            raise DomainPermissionError(
+                "APPROVER_ROLE_REQUIRED",
+                f"Only roles {sorted(self.approver_roles)} may verify plantings into the official Green Cadastre.",
+            )
+        if prev_status == "verified" and not is_approver:
+            raise DomainPermissionError(
+                "APPROVER_ROLE_REQUIRED",
+                f"Only roles {sorted(self.approver_roles)} may modify or revert a verified obligation.",
+            )
+        if req.verified_trees is not None and not is_approver:
+            raise DomainPermissionError(
+                "APPROVER_ROLE_REQUIRED",
+                f"Only roles {sorted(self.approver_roles)} may set verified_trees counts.",
+            )
+
+        allowed_transitions: dict[str, set[str]] = {
+            "planned": {"planned", "executed", "overdue"},
+            "overdue": {"overdue", "executed"},
+            "executed": {"executed", "verified", "overdue"},
+            "verified": {"verified", "executed", "planned"},
+        }
+        if req.status not in allowed_transitions.get(prev_status, set()):
+            raise DomainValidationError(
+                "INVALID_OBLIGATION_TRANSITION",
+                f"Cannot transition obligation '{obligation_id}' directly from '{prev_status}' to '{req.status}'. "
+                "Mark planting 'executed' before field verification.",
+                {"from_status": prev_status, "to_status": req.status},
+            )
+
+        if req.status == "verified":
+            target_verified = int(req.verified_trees) if req.verified_trees is not None else required_trees
+            if target_verified < 1 or target_verified > required_trees:
+                raise DomainValidationError(
+                    "INVALID_VERIFIED_TREE_COUNT",
+                    f"verified_trees ({target_verified}) must be between 1 and required_trees ({required_trees}).",
+                    {"verified_trees": target_verified, "required_trees": required_trees},
+                )
+        else:
+            if req.verified_trees is not None and req.verified_trees != 0:
+                raise DomainValidationError(
+                    "INVALID_VERIFIED_TREE_COUNT",
+                    f"verified_trees must be 0 when status is '{req.status}' (got {req.verified_trees}).",
+                )
+            target_verified = 0
+
+        now = datetime.now(UTC).isoformat()
+        cadastre_mutated = False
+        current_ver, _ = self.get_cadastre_meta()
 
         if req.status == "verified" and target_verified > already_verified:
-            current_ver, _ = self.get_cadastre_meta()
             parcel_row = self._conn.execute(
                 "SELECT parcel_id FROM parcels WHERE ko_display = ? AND kp = ?",
                 (row["ko_display"], row["kp"]),
@@ -2156,8 +2410,8 @@ class SkopjeDomainStore:
                     """
                     INSERT INTO cadastre_trees
                         (tree_id, parcel_id, ko_display, kp, municipality_id, species_canonical, taxonomic_rank,
-                         dbh_cm, circumference_cm, status, lon, lat, source_crs, permit_ref, verified_by, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 'genus', ?, ?, 'active', ?, ?, 'EPSG:4326', ?, ?, ?)
+                         dbh_cm, circumference_cm, status, lon, lat, source_crs, permit_ref, obligation_id, verified_by, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'genus', ?, ?, 'active', ?, ?, 'EPSG:4326', ?, ?, ?, ?)
                     """,
                     (
                         tree_id,
@@ -2171,10 +2425,31 @@ class SkopjeDomainStore:
                         float(row["lon"]) + i * 0.000025,
                         float(row["lat"]),
                         row["permit_no"],
+                        obligation_id,
                         actor_name,
                         now,
                     ),
                 )
+            cadastre_mutated = True
+        elif target_verified < already_verified:
+            to_revert = already_verified - target_verified
+            linked_trees = self._conn.execute(
+                """
+                SELECT tree_id FROM cadastre_trees
+                WHERE obligation_id = ? AND status = 'active'
+                ORDER BY tree_id DESC LIMIT ?
+                """,
+                (obligation_id, to_revert),
+            ).fetchall()
+            for tr in linked_trees:
+                self._conn.execute(
+                    "UPDATE cadastre_trees SET status = 'reverted', verified_by = ?, updated_at = ? WHERE tree_id = ?",
+                    (actor_name, now, tr["tree_id"]),
+                )
+            if linked_trees:
+                cadastre_mutated = True
+
+        if cadastre_mutated:
             self._conn.execute(
                 "UPDATE cadastre_meta SET cadastre_version = ?, last_modified_at = ? WHERE id = 1",
                 (current_ver + 1, now),
@@ -2191,7 +2466,13 @@ class SkopjeDomainStore:
             action=f"obligation_status_{req.status}",
             target_type="obligation",
             target_id=obligation_id,
-            detail={"status": req.status, "verified_trees": target_verified, "note": req.note},
+            detail={
+                "from_status": prev_status,
+                "status": req.status,
+                "previous_verified_trees": already_verified,
+                "verified_trees": target_verified,
+                "note": req.note,
+            },
         )
         self._conn.commit()
         updated = self._conn.execute("SELECT * FROM obligations WHERE obligation_id = ?", (obligation_id,)).fetchone()
