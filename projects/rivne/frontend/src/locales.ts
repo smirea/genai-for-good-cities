@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { ChatLabels } from "@genai-cities/genie-ui";
+
 export type RivneLocale = "uk" | "en";
 
 export interface RivneCopy {
@@ -10,9 +12,11 @@ export interface RivneCopy {
   personaBarLabel: string;
   personaAndriy: string;
   personaIryna: string;
+  personaKindergarten: string;
   personaOlena: string;
   modeAnonymous: string;
   modeAdvisor: string;
+  chatLabels: ChatLabels;
   tabs: {
     profile: string;
     scenarios: string;
@@ -21,6 +25,12 @@ export interface RivneCopy {
   };
   profile: {
     heading: string;
+    intakeLabel: string;
+    intakePlaceholder: string;
+    intakeBtn: string;
+    intakeParsedPrefix: string;
+    intakeParsedSuffix: string;
+    intakeRejectedPrefix: string;
     trackLabel: string;
     legalFormLabel: string;
     districtLabel: string;
@@ -47,18 +57,42 @@ export interface RivneCopy {
     missingFieldsLabel: string;
     provenanceHeading: string;
     capabilityIssued: string;
+    colField: string;
+    colEffectiveValue: string;
+    colProvenance: string;
+    colUserValue: string;
+    colAdvisorNote: string;
   };
   scenarios: {
     heading: string;
     noProfileHint: string;
     asOfLabel: string;
     includeGrantsLabel: string;
+    grantSensitivityLabel: string;
+    grantAuto: string;
     runBtn: string;
     staleWarning: string;
     allowStaleExport: string;
     downloadPdf: string;
     downloadMd: string;
     downloadJson: string;
+    chartHeading: string;
+    chartLegendHeatPrefix: string;
+    chartLegendHeatSuffix: string;
+    chartLegendSme: string;
+    barOwnerGross: string;
+    barOwnerGrant: string;
+    barMunicipalFiscal: string;
+    dataQualityHeading: string;
+    lifetimeLabel: string;
+    grantLabel: string;
+    heatBalanceHeading: string;
+    heatBalanceBeforeAfter: string;
+    heatBalanceWall: string;
+    heatBalanceRoof: string;
+    heatBalanceWindows: string;
+    heatBalanceItp: string;
+    heatBalanceCapped: string;
     grossCapex: string;
     netCapex: string;
     annualSavings: string;
@@ -88,8 +122,17 @@ export interface RivneCopy {
     signInManager: string;
     signOut: string;
     signedInAs: string;
+    oidcPlaceholder: string;
+    oidcSignInAction: string;
     profilesHeading: string;
     refreshList: string;
+    inspectBtn: string;
+    colProfileId: string;
+    colTrackLegal: string;
+    colDistrict: string;
+    colCompleteness: string;
+    colVersion: string;
+    colAction: string;
     verifyHeading: string;
     selectField: string;
     verifiedValueLabel: string;
@@ -117,9 +160,30 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
     personaBarLabel: "Швидке завантаження сценарію:",
     personaAndriy: "Андрій (ОСББ, панельний будинок 1978 р.)",
     personaIryna: "Ірина (Пекарня МСБ + резерв на відключення)",
+    personaKindergarten: "ДНЗ / Комунальний садок (2 пов., 1450 м²)",
     personaOlena: "Олена (Радник Офісу · Асистований режим)",
     modeAnonymous: "Анонімний режим (токен доступу)",
     modeAdvisor: "Авторизований радник",
+    chatLabels: {
+      queryRole: "Запит",
+      assistantRole: "Асистент GENIE.AI",
+      grounded: "Підтверджено джерелами",
+      abstained: "Утримано / Уточнення",
+      retrieval: "Пошук",
+      mode: "Режим",
+      translation: "Переклад",
+      trace: "Трасування",
+      ask: "Запитати",
+      retrieving: "Пошук...",
+      sourceViewerLabel: "Переглядач джерел",
+      originalLanguage: "Мова оригіналу",
+      englishSsot: "Англійська SSOT",
+      original: "Оригінал",
+      close: "Закрити",
+      bandHigh: "висока",
+      bandModerate: "середня",
+      bandLow: "низька",
+    },
     tabs: {
       profile: "1. Профіль будівлі",
       scenarios: "2. Сценарії та PDF-звіт",
@@ -128,6 +192,13 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
     },
     profile: {
       heading: "Керований профіль будівлі (без обов'язкового входу)",
+      intakeLabel: "Швидке заповнення з опису (укр. або англ.)",
+      intakePlaceholder:
+        "Напр.: 9-поверховий панельний будинок ОСББ 1978 р., 4200 м2, 540 Гкал, немає ІТП",
+      intakeBtn: "Заповнити форму",
+      intakeParsedPrefix: "Детерміновано розпізнано полів профілю:",
+      intakeParsedSuffix: "(перевірте форму та натисніть «Створити профіль і розрахувати сценарії»).",
+      intakeRejectedPrefix: "Відхилено некоректні значення:",
       trackLabel: "Напрям оцінки",
       legalFormLabel: "Правова форма",
       districtLabel: "Мікрорайон (необов'язково, без точної адреси)",
@@ -154,18 +225,43 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
       missingFieldsLabel: "Відсутні поля (заповнено датованими припущеннями де потрібно)",
       provenanceHeading: "Таблиця походження полів (4 рівні прозорості)",
       capabilityIssued: "Видано серверний capability-токен (діє для цього профілю без облікового запису)",
+      colField: "Поле",
+      colEffectiveValue: "Чинне значення",
+      colProvenance: "Рівень походження",
+      colUserValue: "Початкове значення користувача",
+      colAdvisorNote: "Примітка радника",
     },
     scenarios: {
       heading: "Детерміноване порівняння сценаріїв (нуль розрахунків через LLM)",
       noProfileHint: "Спочатку створіть профіль на вкладці «1. Профіль будівлі» або оберіть приклад Андрія чи Ірини.",
       asOfLabel: "Дата оцінки каталогу (as_of)",
       includeGrantsLabel: "Врахувати орієнтовне грантове співфінансування",
+      grantSensitivityLabel: "Чутливість гранту:",
+      grantAuto: "Авто",
       runBtn: "Запустити детермінований розрахунок",
       staleWarning: "УВАГА: профіль було змінено після цього розрахунку. Експорт за замовчуванням поверне HTTP 409; перерахуйте сценарії.",
       allowStaleExport: "Експортувати застарілий звіт із позначкою STALE",
       downloadPdf: "Завантажити PDF (кирилиця)",
       downloadMd: "Завантажити Markdown (.md)",
       downloadJson: "Завантажити JSON",
+      chartHeading: "Візуалізація подвійної окупності проти строку служби (роки, сер.)",
+      chartLegendHeatPrefix: "Червоний: власник (без гранту) · Синій: власник (після гранту) · Зелений: муніципальна фіскальна окупність (фактична вартість",
+      chartLegendHeatSuffix: "грн/Гкал). Пунктир: строк служби.",
+      chartLegendSme:
+        "Червоний: власник (брутто) · Синій: власник (після підтримки) · Зелений: системна окупність (без субсидій, див. базу під кожним сценарієм). Пунктир: строк служби.",
+      barOwnerGross: "Власник (брутто)",
+      barOwnerGrant: "Власник (з грантом)",
+      barMunicipalFiscal: "Фіскальна / системна",
+      dataQualityHeading: "Попередження щодо якості вхідних даних",
+      lifetimeLabel: "Строк служби",
+      grantLabel: "Грант",
+      heatBalanceHeading: "Тепловий баланс (ДБН В.2.6-31 Зона I)",
+      heatBalanceBeforeAfter: "Питоме теплоспоживання",
+      heatBalanceWall: "Стіни",
+      heatBalanceRoof: "Покрівля",
+      heatBalanceWindows: "Вікна",
+      heatBalanceItp: "ІТП",
+      heatBalanceCapped: "Обмежена економія (сер.)",
       grossCapex: "Капітальні витрати (брутто, грн)",
       netCapex: "Після орієнтовного гранту (нетто, грн)",
       annualSavings: "Річна економія енергії (кВт·год / Гкал)",
@@ -202,8 +298,17 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
       signInManager: "Увійти як менеджер муніципальних будівель",
       signOut: "Вийти в анонімний режим",
       signedInAs: "Поточна сесія радника:",
+      oidcPlaceholder: "Keycloak OIDC Bearer JWT (продакшн)",
+      oidcSignInAction: "Увійти з OIDC Bearer",
       profilesHeading: "Доступні профілі (включаючи синтетичні приклади)",
       refreshList: "Оновити список",
+      inspectBtn: "Відкрити",
+      colProfileId: "ID профілю",
+      colTrackLegal: "Напрям / Форма",
+      colDistrict: "Мікрорайон (без вулиці)",
+      colCompleteness: "Повнота",
+      colVersion: "Версія",
+      colAction: "Дія",
       verifyHeading: "Верифікація поля (не перезаписує user_reported)",
       selectField: "Поле профілю",
       verifiedValueLabel: "Верифіковане значення",
@@ -240,9 +345,30 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
     personaBarLabel: "Quick-load demo persona:",
     personaAndriy: "Andriy (OSBB Panel Block, 1978)",
     personaIryna: "Iryna (SME Bakery + Outage Resilience)",
+    personaKindergarten: "Municipal Kindergarten (2 fl, 1450 m²)",
     personaOlena: "Olena (Authenticated Advisor Mode)",
     modeAnonymous: "Anonymous mode (capability token)",
     modeAdvisor: "Authenticated advisor",
+    chatLabels: {
+      queryRole: "Query",
+      assistantRole: "GENIE.AI Assistant",
+      grounded: "Grounded",
+      abstained: "Abstained / Clarification",
+      retrieval: "Retrieval",
+      mode: "Mode",
+      translation: "Translation",
+      trace: "Trace",
+      ask: "Ask",
+      retrieving: "Retrieving...",
+      sourceViewerLabel: "Source Evidence Viewer",
+      originalLanguage: "Original language",
+      englishSsot: "English SSOT",
+      original: "Original",
+      close: "Close",
+      bandHigh: "high",
+      bandModerate: "moderate",
+      bandLow: "low",
+    },
     tabs: {
       profile: "1. Guided Building Profile",
       scenarios: "2. Scenarios & PDF Report",
@@ -251,6 +377,13 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
     },
     profile: {
       heading: "Guided Building Profile (No Login Required for Residents / SMEs)",
+      intakeLabel: "Guided Free-Text Intake (Ukrainian or English)",
+      intakePlaceholder:
+        "e.g. 9-floor OSBB panel block 1978, 4200 m2, district heating, 540 Gcal, no ITP",
+      intakeBtn: "Parse into Form",
+      intakeParsedPrefix: "Parsed building profile fields deterministically:",
+      intakeParsedSuffix: "(review and click Create Profile & Run Scenarios).",
+      intakeRejectedPrefix: "Rejected out-of-range fields:",
       trackLabel: "Advisory track",
       legalFormLabel: "Legal form",
       districtLabel: "District (optional, no exact street address needed)",
@@ -277,18 +410,43 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
       missingFieldsLabel: "Missing fields (covered by dated reference assumptions where needed)",
       provenanceHeading: "Field Provenance Table (4 Transparency Tiers)",
       capabilityIssued: "Server capability token issued (secures this profile with no account barrier)",
+      colField: "Field",
+      colEffectiveValue: "Effective Value",
+      colProvenance: "Provenance Tier",
+      colUserValue: "Original User Value",
+      colAdvisorNote: "Advisor Note",
     },
     scenarios: {
       heading: "Deterministic Scenario Comparison (Zero LLM Math)",
       noProfileHint: "Create a building profile in Tab 1 or load the Andriy / Iryna demo persona first.",
       asOfLabel: "Catalogue valuation date (as_of)",
       includeGrantsLabel: "Include indicative grant / co-financing",
+      grantSensitivityLabel: "Grant Sensitivity:",
+      grantAuto: "Auto",
       runBtn: "Run Deterministic Calculation",
       staleWarning: "WARNING: The profile was edited after this run. Report export returns HTTP 409 until you re-run scenarios.",
       allowStaleExport: "Export Stale Report with STALE Banner",
       downloadPdf: "Download PDF (Cyrillic)",
       downloadMd: "Download Markdown (.md)",
       downloadJson: "Download JSON",
+      chartHeading: "Dual Payback vs. Measure Lifetime (Mid-Range Years)",
+      chartLegendHeatPrefix: "Red: Owner Gross (subsidized tariff) · Blue: Owner After Grant · Green: Municipal Fiscal Payback (actual heat cost",
+      chartLegendHeatSuffix: "UAH/Gcal). Dashed line: measure lifetime.",
+      chartLegendSme:
+        "Red: Owner Gross · Blue: Owner After Support · Green: Systemwide Unsubsidized Payback (see per-scenario basis below). Dashed line: measure lifetime.",
+      barOwnerGross: "Owner Gross",
+      barOwnerGrant: "Owner After Grant",
+      barMunicipalFiscal: "Fiscal / System",
+      dataQualityHeading: "Input Data Quality Warnings",
+      lifetimeLabel: "Lifetime",
+      grantLabel: "Grant",
+      heatBalanceHeading: "DBN V.2.6-31 Zone I Heat Balance",
+      heatBalanceBeforeAfter: "Specific heating intensity",
+      heatBalanceWall: "Walls",
+      heatBalanceRoof: "Roof",
+      heatBalanceWindows: "Windows",
+      heatBalanceItp: "ITP",
+      heatBalanceCapped: "Capped savings (mid)",
       grossCapex: "Gross Capex (UAH, Low / Mid / High)",
       netCapex: "Net Capex After Grant (UAH)",
       annualSavings: "Annual Energy Savings (kWh / Gcal)",
@@ -296,7 +454,7 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
       autonomy: "Outage Autonomy (hours)",
       ownerPaybackGross: "Owner Payback (Gross, Before Grant)",
       ownerPaybackGrant: "Owner Payback (After Grant)",
-      municipalPayback: "Municipal Fiscal Payback (Actual Heat Cost)",
+      municipalPayback: "Municipal Fiscal Payback (Actual Cost Basis)",
       baselineHeading: "Deterministic Baseline & Unit Conversions",
     },
     chat: {
@@ -325,8 +483,17 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
       signInManager: "Sign in as Municipal Energy Manager",
       signOut: "Return to Anonymous Public Mode",
       signedInAs: "Active advisor session:",
+      oidcPlaceholder: "Keycloak OIDC Bearer JWT (production)",
+      oidcSignInAction: "Sign in with OIDC Bearer",
       profilesHeading: "Accessible Profiles (Including Synthetic Demo Fixtures)",
       refreshList: "Refresh List",
+      inspectBtn: "Inspect",
+      colProfileId: "Profile ID",
+      colTrackLegal: "Track / Legal",
+      colDistrict: "District (No Street PII)",
+      colCompleteness: "Completeness",
+      colVersion: "Version",
+      colAction: "Action",
       verifyHeading: "Verify Field (Preserves Original user_reported Value)",
       selectField: "Profile field",
       verifiedValueLabel: "Verified value",

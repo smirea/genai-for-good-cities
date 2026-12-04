@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { ChatLabels } from "@genai-cities/genie-ui";
 
 export type SkopjeLang = "mk" | "sq" | "en";
 
@@ -11,6 +12,23 @@ export interface SkopjeLocaleCopy {
   langLabel: string;
   cadastreVersionLabel: string;
   downloadGeoJson: string;
+  downloadObligationsGeoJson: string;
+  downloadPriorityGeoJson: string;
+  auditLogBtn: string;
+  reconcileOutboxBtn: string;
+  oidcPlaceholder: string;
+  oidcSignInAction: string;
+  close: string;
+  chatLabels: ChatLabels;
+  audit: {
+    drawerTitle: string;
+    recentEvents: string;
+    colIndex: string;
+    colTimestamp: string;
+    colActor: string;
+    colAction: string;
+    colTarget: string;
+  };
   tabs: {
     review: string;
     query: string;
@@ -29,6 +47,11 @@ export interface SkopjeLocaleCopy {
     loadSampleAmbiguous: string;
     loadSampleAlbanian: string;
     loadSampleOcr: string;
+    demoDxfBtn: string;
+    testDwgBtn: string;
+    missingKo: string;
+    chatIndexLabel: string;
+    chatIndexStatuses: Record<string, string>;
     queueTitle: string;
     noProposals: string;
     sourceSnippetsTitle: string;
@@ -49,6 +72,7 @@ export interface SkopjeLocaleCopy {
   query: {
     spatialTitle: string;
     spatialHelp: string;
+    mapLegend: string;
     lonLabel: string;
     latLabel: string;
     radiusLabel: string;
@@ -61,6 +85,7 @@ export interface SkopjeLocaleCopy {
     nearbyTrees: string;
     nearbyZones: string;
     nearbyObligations: string;
+    plannedTreesLabel: string;
   };
   obligations: {
     title: string;
@@ -74,6 +99,18 @@ export interface SkopjeLocaleCopy {
     verifyIntoCadastreBtn: string;
     excludedTag: string;
     countedTag: string;
+    colPermit: string;
+    colMunicipality: string;
+    colKoKp: string;
+    colSpecies: string;
+    colRequiredVerified: string;
+    colDueDate: string;
+    colStatus: string;
+    colCadastreState: string;
+    colChatIndex: string;
+    colActions: string;
+    remShort: string;
+    fieldNotePlaceholder: string;
   };
   impact: {
     title: string;
@@ -86,6 +123,7 @@ export interface SkopjeLocaleCopy {
     colRemoved: string;
     colUnfulfilled: string;
     colTier: string;
+    overdueShort: string;
   };
   roles: Record<string, string>;
   footerNote: string;
@@ -101,7 +139,43 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
     roleLabel: "Улога (Dev режим)",
     langLabel: "Јазик",
     cadastreVersionLabel: "Верзија на катастар",
-    downloadGeoJson: "Преземи GeoJSON (RFC 7946)",
+    downloadGeoJson: "Катастар GeoJSON",
+    downloadObligationsGeoJson: "Обврски GeoJSON",
+    downloadPriorityGeoJson: "Приоритети GeoJSON",
+    auditLogBtn: "Ревизиски дневник",
+    reconcileOutboxBtn: "Синхронизирај чат-индекс",
+    oidcPlaceholder: "Keycloak OIDC Bearer JWT (продукција)",
+    oidcSignInAction: "Пријава со OIDC Bearer",
+    close: "Затвори",
+    chatLabels: {
+      queryRole: "Прашање",
+      assistantRole: "GENIE.AI асистент",
+      grounded: "Поткрепено",
+      abstained: "Воздржано / Појаснување",
+      retrieval: "Пребарување",
+      mode: "Режим",
+      translation: "Превод",
+      trace: "Трага",
+      ask: "Прашај",
+      retrieving: "Пребарување...",
+      sourceViewerLabel: "Преглед на изворни документи",
+      originalLanguage: "Изворен јазик",
+      englishSsot: "Англиски SSOT",
+      original: "Оригинал",
+      close: "Затвори",
+      bandHigh: "висока",
+      bandModerate: "умерена",
+      bandLow: "ниска",
+    },
+    audit: {
+      drawerTitle: "Додавачки општински ревизиски дневник",
+      recentEvents: "неодамнешни настани",
+      colIndex: "#",
+      colTimestamp: "Време",
+      colActor: "Корисник",
+      colAction: "Акција",
+      colTarget: "Цел",
+    },
     tabs: {
       review: "1. Екстракција и стручна ревизија",
       query: "2. Пребарување и просторен радиус",
@@ -121,6 +195,16 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       loadSampleAmbiguous: "Пример: двосмислена КП 1234/1 (без КО)",
       loadSampleAlbanian: "Пример: албанско одобрение (KK Çair 1)",
       loadSampleOcr: "Пример: ниска OCR доверба (<0.75)",
+      demoDxfBtn: "Демо DXF (MIT ezdxf)",
+      testDwgBtn: "Тест DWG -> 415 GPL блокада",
+      missingKo: "Недостасува КО",
+      chatIndexLabel: "Чат индекс",
+      chatIndexStatuses: {
+        indexed: "индексирано",
+        retracted: "повлечено",
+        pending_retry: "чека повторна синхронизација",
+        not_applicable: "не се применува",
+      },
       queueTitle: "Ред за стручна ревизија",
       noProposals: "Нема предлози во редот.",
       sourceSnippetsTitle: "Изворни извадоци и локатори (анонимизирано)",
@@ -139,8 +223,10 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       noActions: "Нема предложени записи во оваа секција.",
     },
     query: {
-      spatialTitle: "Детерминистичко пребарување по радиус (Haversine метри)",
+      spatialTitle: "Детерминистичко пребарување по радиус (EPSG:32634 метри)",
       spatialHelp: "Внесете координати (WGS84) и радиус во метри за да ги најдете блиските дрвја, зелени зони и обврски.",
+      mapLegend:
+        "Зелени кругови: активни дрвја во катастар · Сиви кругови: отстранети · Зелени полигони: паркови/коридори · Портокалови ромбови: заменски обврски (надвор од катастар до верификација). Кликнете маркер за EPSG:32634 просторно пребарување.",
       lonLabel: "Должина (lon)",
       latLabel: "Ширина (lat)",
       radiusLabel: "Радиус (m)",
@@ -157,6 +243,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       nearbyTrees: "Активни/отстранети дрвја",
       nearbyZones: "Зелени зони",
       nearbyObligations: "Обврски за заменско садење",
+      plannedTreesLabel: "Планирани садници (обврски)",
     },
     obligations: {
       title: "Регистар на заменско садење (одделен од официјалниот Зелен катастар)",
@@ -171,6 +258,18 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       verifyIntoCadastreBtn: "Верификувај во Зелен катастар",
       excludedTag: "Надвор од официјален катастар",
       countedTag: "Запишано во официјален катастар",
+      colPermit: "Одобрение",
+      colMunicipality: "Општина",
+      colKoKp: "КО / КП",
+      colSpecies: "Вид",
+      colRequiredVerified: "Задолжени / Верификувани",
+      colDueDate: "Рок",
+      colStatus: "Статус",
+      colCadastreState: "Катастарски статус",
+      colChatIndex: "Чат индекс",
+      colActions: "Акции",
+      remShort: "остануваат",
+      fieldNotePlaceholder: "Теренска белешка",
     },
     impact: {
       title: "Преглед на кумулативен ефект и урбани топлински острови (10 општини на Град Скопје)",
@@ -183,6 +282,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       colRemoved: "Исечени",
       colUnfulfilled: "Неисполнети обврски",
       colTier: "Приоритет",
+      overdueShort: "задоцнети",
     },
     roles: {
       cadastre_approver: "Овластен одобрувач (cadastre_approver)",
@@ -201,7 +301,43 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
     roleLabel: "Roli (Modaliteti Dev)",
     langLabel: "Gjuha",
     cadastreVersionLabel: "Versioni i kadastrës",
-    downloadGeoJson: "Shkarko GeoJSON (RFC 7946)",
+    downloadGeoJson: "Kadastra GeoJSON",
+    downloadObligationsGeoJson: "Detyrimet GeoJSON",
+    downloadPriorityGeoJson: "Prioritetet GeoJSON",
+    auditLogBtn: "Regjistri i auditimit",
+    reconcileOutboxBtn: "Sinkronizo indeksin e bisedës",
+    oidcPlaceholder: "Keycloak OIDC Bearer JWT (prodhim)",
+    oidcSignInAction: "Hyr me OIDC Bearer",
+    close: "Mbyll",
+    chatLabels: {
+      queryRole: "Pyetja",
+      assistantRole: "Asistenti GENIE.AI",
+      grounded: "Me prova",
+      abstained: "Abstenim / Sqarim",
+      retrieval: "Kërkimi",
+      mode: "Modaliteti",
+      translation: "Përkthimi",
+      trace: "Gjurma",
+      ask: "Pyet",
+      retrieving: "Duke kërkuar...",
+      sourceViewerLabel: "Shikuesi i dokumenteve burimore",
+      originalLanguage: "Gjuha origjinale",
+      englishSsot: "Anglisht SSOT",
+      original: "Origjinali",
+      close: "Mbyll",
+      bandHigh: "lartë",
+      bandModerate: "mesatare",
+      bandLow: "ulët",
+    },
+    audit: {
+      drawerTitle: "Regjistri shtesë komunal i auditimit",
+      recentEvents: "ngjarje të fundit",
+      colIndex: "#",
+      colTimestamp: "Koha",
+      colActor: "Përdoruesi",
+      colAction: "Veprimi",
+      colTarget: "Objekti",
+    },
     tabs: {
       review: "1. Ekstraktimi dhe Rishikimi",
       query: "2. Kërkimi dhe Rrezja Hapësinore",
@@ -221,6 +357,16 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       loadSampleAmbiguous: "Shembull: PK 1234/1 e paqartë (pa KK)",
       loadSampleAlbanian: "Shembull: Leje në shqip (KK Çair 1)",
       loadSampleOcr: "Shembull: Besueshmëri e ulët OCR (<0.75)",
+      demoDxfBtn: "Demo DXF (MIT ezdxf)",
+      testDwgBtn: "Test DWG -> 415 bllokim GPL",
+      missingKo: "Mungon KK",
+      chatIndexLabel: "Indeksi i bisedës",
+      chatIndexStatuses: {
+        indexed: "i indeksuar",
+        retracted: "i tërhequr",
+        pending_retry: "në pritje të risinkronizimit",
+        not_applicable: "nuk zbatohet",
+      },
       queueTitle: "Radha e rishikimit nga ekspertët",
       noProposals: "Nuk ka propozime në radhë.",
       sourceSnippetsTitle: "Fragmentet burimore dhe lokatorët (të redaktuara)",
@@ -239,8 +385,10 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       noActions: "Nuk ka veprime të propozuara në këtë seksion.",
     },
     query: {
-      spatialTitle: "Kërkim deterministik në rreze (metra Haversine)",
+      spatialTitle: "Kërkim deterministik në rreze (EPSG:32634 metra)",
       spatialHelp: "Vendosni koordinatat (WGS84) dhe rrezen në metra për pemët, zonat e gjelbra dhe detyrimet pranë.",
+      mapLegend:
+        "Rrathë të gjelbër: pemë aktive zyrtare · Rrathë gri: të prera · Poligone të gjelbra: parqe/korridore · Rombe qelibari: detyrime kompensuese (jashtë kadastrës deri në verifikim). Klikoni një shënues për pyetje hapësinore EPSG:32634.",
       lonLabel: "Gjatësia (lon)",
       latLabel: "Gjerësia (lat)",
       radiusLabel: "Rrezja (m)",
@@ -257,6 +405,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       nearbyTrees: "Pemët në rreze",
       nearbyZones: "Zonat e gjelbra",
       nearbyObligations: "Detyrimet kompensuese",
+      plannedTreesLabel: "Pemë të planifikuara (detyrime)",
     },
     obligations: {
       title: "Regjistri i Mbjelljeve Kompensuese (i ndarë nga Kadastra e Gjelbër)",
@@ -271,6 +420,18 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       verifyIntoCadastreBtn: "Verifiko në Kadastrën e Gjelbër",
       excludedTag: "Jashtë kadastrës zyrtare",
       countedTag: "Regjistruar në kadastrën zyrtare",
+      colPermit: "Leja",
+      colMunicipality: "Komuna",
+      colKoKp: "KK / PK",
+      colSpecies: "Lloji",
+      colRequiredVerified: "Të kërkuara / Të verifikuara",
+      colDueDate: "Afati",
+      colStatus: "Statusi",
+      colCadastreState: "Gjendja në kadastër",
+      colChatIndex: "Indeksi i bisedës",
+      colActions: "Veprime",
+      remShort: "mbetur",
+      fieldNotePlaceholder: "Shënim në terren",
     },
     impact: {
       title: "Ndikimi Kumulativ dhe Ishulli i Nxehtësisë Urbane (10 komunat e Shkupit)",
@@ -283,6 +444,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       colRemoved: "Të prera",
       colUnfulfilled: "Detyrime të paplotësuara",
       colTier: "Prioriteti",
+      overdueShort: "të vonuara",
     },
     roles: {
       cadastre_approver: "Miratues i autorizuar (cadastre_approver)",
@@ -301,7 +463,43 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
     roleLabel: "Role (Dev Switcher)",
     langLabel: "Language",
     cadastreVersionLabel: "Cadastre Version",
-    downloadGeoJson: "Download GeoJSON (RFC 7946)",
+    downloadGeoJson: "Cadastre GeoJSON",
+    downloadObligationsGeoJson: "Obligations GeoJSON",
+    downloadPriorityGeoJson: "Priority GeoJSON",
+    auditLogBtn: "Audit Log",
+    reconcileOutboxBtn: "Reconcile Chat Index",
+    oidcPlaceholder: "Keycloak OIDC Bearer JWT (production)",
+    oidcSignInAction: "Sign in with OIDC Bearer",
+    close: "Close",
+    chatLabels: {
+      queryRole: "Query",
+      assistantRole: "GENIE.AI Assistant",
+      grounded: "Grounded",
+      abstained: "Abstained / Clarification",
+      retrieval: "Retrieval",
+      mode: "Mode",
+      translation: "Translation",
+      trace: "Trace",
+      ask: "Ask",
+      retrieving: "Retrieving...",
+      sourceViewerLabel: "Source Evidence Viewer",
+      originalLanguage: "Original language",
+      englishSsot: "English SSOT",
+      original: "Original",
+      close: "Close",
+      bandHigh: "high",
+      bandModerate: "moderate",
+      bandLow: "low",
+    },
+    audit: {
+      drawerTitle: "Append-Only Municipal Audit Log",
+      recentEvents: "recent events",
+      colIndex: "#",
+      colTimestamp: "Timestamp",
+      colActor: "Actor",
+      colAction: "Action",
+      colTarget: "Target",
+    },
     tabs: {
       review: "1. Permit Extraction & Expert Review",
       query: "2. Cadastre Chat & Radius Lookup",
@@ -321,6 +519,16 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       loadSampleAmbiguous: "Sample: Ambiguous KP 1234/1 (Missing KO)",
       loadSampleAlbanian: "Sample: Albanian Permit (KK Çair 1)",
       loadSampleOcr: "Sample: Low-Confidence OCR (<0.75)",
+      demoDxfBtn: "Demo DXF (MIT ezdxf)",
+      testDwgBtn: "Test DWG -> 415 GPL Block",
+      missingKo: "Missing KO",
+      chatIndexLabel: "Chat index",
+      chatIndexStatuses: {
+        indexed: "indexed",
+        retracted: "retracted",
+        pending_retry: "pending_retry",
+        not_applicable: "n/a",
+      },
       queueTitle: "Expert Review Queue",
       noProposals: "No proposals in queue.",
       sourceSnippetsTitle: "Redacted Source Snippets & Exact Locators",
@@ -339,8 +547,10 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       noActions: "No proposed actions in this section.",
     },
     query: {
-      spatialTitle: "Deterministic Metric Radius Lookup (Haversine)",
+      spatialTitle: "Deterministic Metric Radius Lookup (EPSG:32634)",
       spatialHelp: "Enter WGS84 coordinates and search radius in meters to inspect nearby Cadastre trees, green zones, and obligations.",
+      mapLegend:
+        "Green circles: official active Cadastre trees · Gray circles: removed · Green polygons: parks/corridors · Amber diamonds: compensatory obligations (excluded from Cadastre until verified). Click any marker to run EPSG:32634 polygon-edge spatial query.",
       lonLabel: "Longitude (lon)",
       latLabel: "Latitude (lat)",
       radiusLabel: "Radius (m)",
@@ -357,6 +567,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       nearbyTrees: "Nearby Cadastre Trees",
       nearbyZones: "Nearby Green Zones",
       nearbyObligations: "Nearby Planting Obligations",
+      plannedTreesLabel: "Planned Trees (Obligations)",
     },
     obligations: {
       title: "Compensatory Planting Obligations Register (Separated from Official Cadastre)",
@@ -371,6 +582,18 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       verifyIntoCadastreBtn: "Verify into Official Cadastre",
       excludedTag: "Excluded from Official Cadastre",
       countedTag: "Recorded in Official Cadastre",
+      colPermit: "Permit",
+      colMunicipality: "Municipality",
+      colKoKp: "KO / KP",
+      colSpecies: "Species",
+      colRequiredVerified: "Required / Verified",
+      colDueDate: "Due Date",
+      colStatus: "Status",
+      colCadastreState: "Cadastre State",
+      colChatIndex: "Chat Index",
+      colActions: "Actions",
+      remShort: "rem",
+      fieldNotePlaceholder: "Field note",
     },
     impact: {
       title: "10-Municipality Cumulative Impact & Urban Heat-Island Overview",
@@ -383,6 +606,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       colRemoved: "Removed",
       colUnfulfilled: "Unfulfilled Obligations",
       colTier: "Priority Tier",
+      overdueShort: "overdue",
     },
     roles: {
       cadastre_approver: "Authorized Approver (cadastre_approver)",

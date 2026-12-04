@@ -10,7 +10,7 @@ declare module "@genai-cities/genie-ui/theme.css";
 
 declare module "@genai-cities/genie-ui" {
   export { GenieBffClient } from "../../../../packages/genie-ui/src/apiClient.ts";
-  export type { ChatMetadata, ChatTurnResult, SourceDocumentChip } from "../../../../packages/genie-ui/src/apiClient.ts";
+  export type { ChatLabels, ChatMetadata, ChatTurnResult, SourceDocumentChip } from "../../../../packages/genie-ui/src/apiClient.ts";
   import type { DefineComponent } from "vue";
   export const GenieChatPanel: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>;
 }

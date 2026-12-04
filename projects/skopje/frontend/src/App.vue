@@ -41,6 +41,7 @@ interface ProposalItem {
   permit_no: string;
   issuing_authority: string;
   status: string;
+  chat_index_status?: string;
   cadastre_version: number;
   committed_cadastre_version: number | null;
   extraction_method: string;
@@ -87,6 +88,7 @@ interface ObligationItem {
   lon: number;
   lat: number;
   counted_in_official_cadastre: boolean;
+  chat_index_status?: string;
 }
 
 interface CadastreFeature {
@@ -275,6 +277,38 @@ const obligationStats = computed(() => ({
     0,
   ),
 }));
+
+const hasPendingOutbox = computed(
+  () =>
+    proposals.value.some((p) => p.chat_index_status === "pending_retry") ||
+    obligations.value.some((o) => o.chat_index_status === "pending_retry"),
+);
+
+function chatIndexBadgeClass(status?: string): string {
+  if (status === "indexed") return "genie-badge-grounded";
+  if (status === "pending_retry") return "genie-badge-danger";
+  return "genie-badge-abstained";
+}
+
+function chatIndexLabel(status?: string): string {
+  const key = status ?? "not_applicable";
+  return copy.value.review.chatIndexStatuses[key] ?? key;
+}
+
+async function reconcileOutbox() {
+  globalError.value = "";
+  globalStatus.value = "";
+  try {
+    const res = await client.postJson<{ processed: number; succeeded: number; pending_remaining: number }>(
+      "/api/domain/skopje/admin/reconcile-outbox",
+      {},
+    );
+    globalStatus.value = `Chat index outbox reconciled: ${res.succeeded}/${res.processed} succeeded, ${res.pending_remaining} pending.`;
+    await refreshAll();
+  } catch (err) {
+    globalError.value = err instanceof Error ? err.message : String(err);
+  }
+}
 
 function munName(row: { name_mk?: string; name_sq?: string; name_en?: string; municipality_name_mk?: string; municipality_name_sq?: string; municipality_name_en?: string }): string {
   if (lang.value === "mk") return row.name_mk ?? row.municipality_name_mk ?? "";
@@ -618,17 +652,25 @@ onMounted(async () => {
               class="genie-btn-secondary small-btn"
               @click="downloadGeoJson('/api/domain/skopje/obligations/export.geojson', 'skopje-obligations')"
             >
-              Obligations GeoJSON
+              {{ copy.downloadObligationsGeoJson }}
             </button>
             <button
               type="button"
               class="genie-btn-secondary small-btn"
               @click="downloadGeoJson('/api/domain/skopje/analytics/priority-greening.geojson', 'skopje-priority-greening')"
             >
-              Priority GeoJSON
+              {{ copy.downloadPriorityGeoJson }}
             </button>
             <button type="button" class="genie-btn-secondary small-btn" @click="showAuditDrawer = !showAuditDrawer">
-              Audit Log ({{ auditEntries.length }})
+              {{ copy.auditLogBtn }} ({{ auditEntries.length }})
+            </button>
+            <button
+              v-if="hasPendingOutbox"
+              type="button"
+              class="danger-btn small-btn"
+              @click="reconcileOutbox"
+            >
+              {{ copy.reconcileOutboxBtn }}
             </button>
           </div>
         </div>
@@ -642,20 +684,20 @@ onMounted(async () => {
     <p v-if="globalStatus" class="status-ok" role="status">{{ globalStatus }}</p>
     <p v-if="globalError" class="status-err" role="alert">{{ globalError }}</p>
 
-    <section v-if="showAuditDrawer" class="genie-card" role="region" aria-label="Append-Only Audit Log" style="margin-bottom: 14px; border-left: 4px solid var(--genie-primary)">
+    <section v-if="showAuditDrawer" class="genie-card" role="region" :aria-label="copy.audit.drawerTitle" style="margin-bottom: 14px; border-left: 4px solid var(--genie-primary)">
       <div class="detail-head">
-        <h3>Append-Only Municipal Audit Log ({{ auditEntries.length }} recent events)</h3>
-        <button type="button" class="genie-btn-secondary small-btn" @click="showAuditDrawer = false">Close</button>
+        <h3>{{ copy.audit.drawerTitle }} ({{ auditEntries.length }} {{ copy.audit.recentEvents }})</h3>
+        <button type="button" class="genie-btn-secondary small-btn" @click="showAuditDrawer = false">{{ copy.close }}</button>
       </div>
       <div class="table-wrap" style="max-height: 220px; overflow-y: auto">
         <table class="data-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Timestamp</th>
-              <th>Actor</th>
-              <th>Action</th>
-              <th>Target</th>
+              <th>{{ copy.audit.colIndex }}</th>
+              <th>{{ copy.audit.colTimestamp }}</th>
+              <th>{{ copy.audit.colActor }}</th>
+              <th>{{ copy.audit.colAction }}</th>
+              <th>{{ copy.audit.colTarget }}</th>
             </tr>
           </thead>
           <tbody>
@@ -676,12 +718,12 @@ onMounted(async () => {
         <input
           v-model="oidcBearerInput"
           type="password"
-          placeholder="Keycloak OIDC Bearer JWT (production)"
-          aria-label="Keycloak OIDC Bearer JWT"
-          style="min-width: 18rem; padding: 0.45rem 0.65rem"
+          :placeholder="copy.oidcPlaceholder"
+          :aria-label="copy.oidcPlaceholder"
+          class="oidc-input"
         />
         <button type="button" class="genie-btn" @click="authenticateWithOidcBearer">
-          Sign in with OIDC Bearer
+          {{ copy.oidcSignInAction }}
         </button>
       </div>
     </section>
@@ -739,10 +781,10 @@ onMounted(async () => {
               {{ copy.review.loadSampleOcr }}
             </button>
             <button type="button" class="genie-chip" :disabled="extracting" @click="demoDxfOrDwg('dxf')">
-              Demo DXF (MIT ezdxf)
+              {{ copy.review.demoDxfBtn }}
             </button>
             <button type="button" class="genie-chip" :disabled="extracting" @click="demoDxfOrDwg('dwg')">
-              Test DWG -> 415 GPL Block
+              {{ copy.review.testDwgBtn }}
             </button>
           </div>
 
@@ -799,7 +841,7 @@ onMounted(async () => {
                   </span>
                 </div>
                 <div class="queue-sub">
-                  {{ prop.cadastral_municipality_ko || "Missing KO" }} / KP {{ prop.parcel_kp || "?" }}
+                  {{ prop.cadastral_municipality_ko || copy.review.missingKo }} / KP {{ prop.parcel_kp || "?" }}
                   · {{ prop.extraction_method }} ({{ Math.round(prop.base_confidence * 100) }}%)
                 </div>
                 <div v-if="prop.uncertainty_flags.length" class="flag-row">
@@ -820,12 +862,21 @@ onMounted(async () => {
                 {{ selectedProposal.proposal_id }} · {{ selectedProposal.issuing_authority }} · v{{ selectedProposal.cadastre_version }}
               </p>
             </div>
-            <span
-              v-if="selectedProposal.redaction_log.length"
-              class="genie-badge genie-badge-grounded"
-            >
-              {{ copy.review.redactionBadge }} ({{ selectedProposal.redaction_log.length }})
-            </span>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+              <span
+                v-if="selectedProposal.chat_index_status && selectedProposal.chat_index_status !== 'not_applicable'"
+                class="genie-badge"
+                :class="chatIndexBadgeClass(selectedProposal.chat_index_status)"
+              >
+                {{ copy.review.chatIndexLabel }}: {{ chatIndexLabel(selectedProposal.chat_index_status) }}
+              </span>
+              <span
+                v-if="selectedProposal.redaction_log.length"
+                class="genie-badge genie-badge-grounded"
+              >
+                {{ copy.review.redactionBadge }} ({{ selectedProposal.redaction_log.length }})
+              </span>
+            </div>
           </div>
 
           <p v-if="decisionFeedback" class="status-ok" role="status">{{ decisionFeedback }}</p>
@@ -1018,7 +1069,7 @@ onMounted(async () => {
               />
             </svg>
             <p class="muted small-note" style="margin-top: 4px">
-              Green circles: official active Cadastre trees · Gray circles: removed · Green polygons: parks/corridors · Amber diamonds: compensatory obligations (excluded from Cadastre until verified). Click any marker to run EPSG:32634 polygon-edge spatial query.
+              {{ copy.query.mapLegend }}
             </p>
           </div>
 
@@ -1064,7 +1115,7 @@ onMounted(async () => {
               </div>
               <div class="metric-box">
                 <span class="metric-num">{{ spatialResult.summary.planned_obligation_trees_within_radius }}</span>
-                <span>Planned Trees (Obligations)</span>
+                <span>{{ copy.query.plannedTreesLabel }}</span>
               </div>
             </div>
 
@@ -1091,6 +1142,7 @@ onMounted(async () => {
             :placeholder="copy.query.chatPlaceholder"
             :suggested-prompts="copy.query.suggestedPrompts"
             :footer-note="copy.query.chatFooter"
+            :labels="copy.chatLabels"
           />
         </div>
       </section>
@@ -1140,15 +1192,16 @@ onMounted(async () => {
           <table class="data-table">
             <thead>
               <tr>
-                <th>Permit</th>
-                <th>Municipality</th>
-                <th>KO / KP</th>
-                <th>Species</th>
-                <th>Required / Verified</th>
-                <th>Due Date</th>
-                <th>Status</th>
-                <th>Cadastre State</th>
-                <th>Actions</th>
+                <th>{{ copy.obligations.colPermit }}</th>
+                <th>{{ copy.obligations.colMunicipality }}</th>
+                <th>{{ copy.obligations.colKoKp }}</th>
+                <th>{{ copy.obligations.colSpecies }}</th>
+                <th>{{ copy.obligations.colRequiredVerified }}</th>
+                <th>{{ copy.obligations.colDueDate }}</th>
+                <th>{{ copy.obligations.colStatus }}</th>
+                <th>{{ copy.obligations.colCadastreState }}</th>
+                <th>{{ copy.obligations.colChatIndex }}</th>
+                <th>{{ copy.obligations.colActions }}</th>
               </tr>
             </thead>
             <tbody>
@@ -1157,7 +1210,7 @@ onMounted(async () => {
                 <td>{{ munName(obl) }}</td>
                 <td>{{ obl.ko_display }} / {{ obl.kp }}</td>
                 <td><em>{{ obl.species_canonical }}</em></td>
-                <td>{{ obl.required_trees }} / {{ obl.verified_trees }} (rem: {{ obl.unfulfilled_trees ?? Math.max(0, obl.required_trees - obl.verified_trees) }})</td>
+                <td>{{ obl.required_trees }} / {{ obl.verified_trees }} ({{ copy.obligations.remShort }}: {{ obl.unfulfilled_trees ?? Math.max(0, obl.required_trees - obl.verified_trees) }})</td>
                 <td>{{ obl.due_date || "TBD" }}</td>
                 <td>
                   <span
@@ -1170,6 +1223,14 @@ onMounted(async () => {
                 <td>
                   <span :class="obl.counted_in_official_cadastre ? 'ok-text' : 'muted'">
                     {{ obl.counted_in_official_cadastre ? copy.obligations.countedTag : copy.obligations.excludedTag }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="genie-badge"
+                    :class="chatIndexBadgeClass(obl.chat_index_status)"
+                  >
+                    {{ chatIndexLabel(obl.chat_index_status) }}
                   </span>
                 </td>
                 <td class="action-cell">
@@ -1193,8 +1254,8 @@ onMounted(async () => {
                     <input
                       v-model="verifyNotes[obl.obligation_id]"
                       type="text"
-                      placeholder="Field note"
-                      aria-label="Field verification note"
+                      :placeholder="copy.obligations.fieldNotePlaceholder"
+                      :aria-label="copy.obligations.fieldNotePlaceholder"
                       style="width: 110px; padding: 3px 6px"
                     />
                     <button
@@ -1284,7 +1345,7 @@ onMounted(async () => {
                 <td>{{ m.biotope_canopy_pct.toFixed(1) }}%</td>
                 <td>{{ m.active_cadastre_trees }}</td>
                 <td>{{ m.removed_cadastre_trees }}</td>
-                <td>{{ m.unfulfilled_obligation_trees }} ({{ m.overdue_obligation_trees }} overdue)</td>
+                <td>{{ m.unfulfilled_obligation_trees }} ({{ m.overdue_obligation_trees }} {{ copy.impact.overdueShort }})</td>
                 <td>
                   <span
                     class="genie-badge"
@@ -1620,12 +1681,26 @@ onMounted(async () => {
   color: var(--genie-success-text);
   font-weight: 600;
 }
+.oidc-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--genie-border);
+}
 @media (max-width: 860px) {
   .tab-grid,
   .split-diff,
   .form-grid,
   .spatial-form {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .tab-btn {
+    flex: 1 1 100%;
+    text-align: left;
   }
 }
 </style>

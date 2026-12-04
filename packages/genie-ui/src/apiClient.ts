@@ -28,6 +28,27 @@ export interface ChatTurnResult {
   metadata: ChatMetadata | null;
 }
 
+export interface ChatLabels {
+  queryRole: string;
+  assistantRole: string;
+  grounded: string;
+  abstained: string;
+  retrieval: string;
+  mode: string;
+  translation: string;
+  trace: string;
+  ask: string;
+  retrieving: string;
+  sourceViewerLabel: string;
+  originalLanguage: string;
+  englishSsot: string;
+  original: string;
+  close: string;
+  bandHigh: string;
+  bandModerate: string;
+  bandLow: string;
+}
+
 export class GenieBffClient {
   private token: string | null = null;
 

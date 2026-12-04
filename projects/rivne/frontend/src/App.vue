@@ -70,12 +70,17 @@ interface ScenarioItem {
   legal_form_eligibility_note_uk?: string;
   heat_balance_breakdown?: {
     method: string;
+    hdd_k_days?: number;
+    r_before?: Record<string, number>;
+    r_target?: Record<string, number>;
     specific_heat_before_kwh_m2: number;
     specific_heat_after_kwh_m2: number;
     wall_delta_kwh?: number;
     roof_delta_kwh?: number;
     windows_delta_kwh?: number;
     itp_delta_kwh?: number;
+    capped_savings_kwh?: number;
+    geometry_basis?: string;
   };
   annual_energy_savings_kwh: RangeTriple;
   annual_heating_savings_gcal: RangeTriple;
@@ -90,6 +95,7 @@ interface ScenarioRun {
   run_id: string;
   profile_id: string;
   profile_version: number;
+  track?: string;
   inputs_hash: string;
   catalogue_version: string;
   catalogue_effective_date: string;
@@ -100,6 +106,7 @@ interface ScenarioRun {
   disclaimer_en: string;
   disclaimer_uk: string;
   scope_notices: string[];
+  data_quality_warnings?: string[];
   baseline_summary: {
     floor_area_m2: number;
     annual_heating_kwh: number;
@@ -234,10 +241,11 @@ async function applyFreeTextIntake() {
   busy.value = true;
   errorBanner.value = "";
   try {
-    const res = await client.postJson<{ parsed_fields: Record<string, unknown>; field_count: number }>(
-      "/api/domain/rivne/profiles/parse-intake",
-      { text: freeTextIntake.value.trim() },
-    );
+    const res = await client.postJson<{
+      parsed_fields: Record<string, unknown>;
+      field_count: number;
+      rejected_fields?: Record<string, string>;
+    }>("/api/domain/rivne/profiles/parse-intake", { text: freeTextIntake.value.trim() });
     const p = res.parsed_fields;
     if (p.track) form.track = p.track as typeof form.track;
     if (p.legal_form) form.legal_form = p.legal_form as typeof form.legal_form;
@@ -255,11 +263,19 @@ async function applyFreeTextIntake() {
     if (typeof p.diesel_generator_litres_per_month === "number") {
       form.diesel_generator_litres_per_month = p.diesel_generator_litres_per_month;
     }
-    statusBanner.value = `Parsed ${res.field_count} building profile fields deterministically (review and click Create & Run Scenarios).`;
+    const rejectedKeys = Object.keys(res.rejected_fields ?? {});
+    const rejText = rejectedKeys.length ? ` ${t.value.profile.intakeRejectedPrefix} ${rejectedKeys.join(", ")}.` : "";
+    statusBanner.value = `${t.value.profile.intakeParsedPrefix} ${res.field_count} ${t.value.profile.intakeParsedSuffix}${rejText}`;
   } catch (err) {
     errorBanner.value = err instanceof Error ? err.message : String(err);
   } finally {
     busy.value = false;
+  }
+}
+
+function onIncludeGrantsToggle() {
+  if (includeGrants.value && grantShareOverride.value === 0) {
+    grantShareOverride.value = null;
   }
 }
 
@@ -270,6 +286,16 @@ async function setGrantSensitivity(override: number | null) {
     await runScenarios();
   }
 }
+
+const isHeatTariffRun = computed(() => {
+  if (!currentRun.value) return true;
+  if (currentRun.value.track === "sme_premises") return false;
+  return currentRun.value.scenarios.some((s) => s.municipal_fiscal_payback_years.basis.includes("Gcal"));
+});
+
+const actualMunicipalHeatTariff = computed(
+  () => catalogue.value?.conversions_and_tariffs.tariffs_uah.district_heating_actual_municipal_cost_per_gcal ?? 3850,
+);
 
 const isRunStale = computed(() => {
   if (!currentProfile.value || !currentRun.value) return false;
@@ -623,7 +649,7 @@ onMounted(() => {
           {{ t.personaIryna }}
         </button>
         <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaKindergarten">
-          {{ locale === "uk" ? "ДНЗ / Комунальний садок (2 пов., 1450 м²)" : "Municipal Kindergarten (2 fl, 1450 m²)" }}
+          {{ t.personaKindergarten }}
         </button>
         <button
           type="button"
@@ -667,16 +693,16 @@ onMounted(() => {
 
         <div style="margin: 10px 0 14px; padding: 10px; background: var(--genie-surface-alt); border-radius: 8px; border: 1px solid var(--genie-border)">
           <label class="field">
-            <span>{{ locale === "uk" ? "Швидке заповнення з опису (укр. або англ.)" : "Guided Free-Text Intake (Ukrainian or English)" }}</span>
+            <span>{{ t.profile.intakeLabel }}</span>
             <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px">
               <input
                 v-model="freeTextIntake"
                 type="text"
-                style="flex: 1; min-width: 220px"
-                :placeholder="locale === 'uk' ? 'Напр.: 9-поверховий панельний будинок ОСББ 1978 р., 4200 м2, 540 Гкал, немає ІТП' : 'e.g. 9-floor OSBB panel block 1978, 4200 m2, district heating, 540 Gcal, no ITP'"
+                style="flex: 1 1 200px; min-width: 0; max-width: 100%"
+                :placeholder="t.profile.intakePlaceholder"
               />
               <button type="button" class="genie-btn-secondary" :disabled="busy || !freeTextIntake.trim()" @click="applyFreeTextIntake">
-                {{ locale === "uk" ? "Заповнити форму" : "Parse into Form" }}
+                {{ t.profile.intakeBtn }}
               </button>
             </div>
           </label>
@@ -845,11 +871,11 @@ onMounted(() => {
           <table class="data-table">
             <thead>
               <tr>
-                <th>Field</th>
-                <th>Effective Value</th>
-                <th>Provenance Tier</th>
-                <th>Original User Value</th>
-                <th>Advisor Note</th>
+                <th>{{ t.profile.colField }}</th>
+                <th>{{ t.profile.colEffectiveValue }}</th>
+                <th>{{ t.profile.colProvenance }}</th>
+                <th>{{ t.profile.colUserValue }}</th>
+                <th>{{ t.profile.colAdvisorNote }}</th>
               </tr>
             </thead>
             <tbody>
@@ -882,14 +908,14 @@ onMounted(() => {
             <input v-model="scenarioAsOf" type="date" />
           </label>
           <label class="check-row">
-            <input v-model="includeGrants" type="checkbox" />
+            <input v-model="includeGrants" type="checkbox" @change="onIncludeGrantsToggle" />
             <span>{{ t.scenarios.includeGrantsLabel }}</span>
           </label>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
-            <span style="font-size: 0.85rem; font-weight: 600">{{ locale === "uk" ? "Чутливість гранту:" : "Grant Sensitivity:" }}</span>
+            <span style="font-size: 0.85rem; font-weight: 600">{{ t.scenarios.grantSensitivityLabel }}</span>
             <button
               v-for="opt in [
-                { label: locale === 'uk' ? 'Авто' : 'Auto', val: null },
+                { label: t.scenarios.grantAuto, val: null },
                 { label: '0%', val: 0.0 },
                 { label: '40%', val: 0.4 },
                 { label: '50%', val: 0.5 },
@@ -935,6 +961,17 @@ onMounted(() => {
           <p v-if="currentRun.catalogue_staleness_notice" class="warn-line">
             {{ currentRun.catalogue_staleness_notice }}
           </p>
+          <div
+            v-if="currentRun.data_quality_warnings && currentRun.data_quality_warnings.length"
+            class="warn-line"
+            role="alert"
+            style="margin-bottom: 10px"
+          >
+            <strong>{{ t.scenarios.dataQualityHeading }}:</strong>
+            <ul style="margin: 4px 0 0; padding-left: 18px">
+              <li v-for="w in currentRun.data_quality_warnings" :key="w">{{ w }}</li>
+            </ul>
+          </div>
           <div class="action-row">
             <button type="button" class="genie-btn" @click="downloadReport('pdf', false)">
               {{ t.scenarios.downloadPdf }}
@@ -948,16 +985,20 @@ onMounted(() => {
           </div>
         </section>
 
-        <section class="genie-card" aria-label="Dual Payback vs Measure Lifetime Visual">
-          <h3>{{ locale === "uk" ? "Візуалізація подвійної окупності проти строку служби (роки, сер.)" : "Dual Payback vs. Measure Lifetime (Mid-Range Years)" }}</h3>
+        <section class="genie-card" :aria-label="t.scenarios.chartHeading">
+          <h3>{{ t.scenarios.chartHeading }}</h3>
           <p class="info-note">
-            {{ locale === "uk" ? "Червоний: власник (без гранту) · Синій: власник (після гранту) · Зелений: муніципальна фіскальна окупність (3850 грн/Гкал). Пунктир: строк служби." : "Red: Owner Gross (subsidized tariff) · Blue: Owner After Grant · Green: Municipal Fiscal Payback (3850 UAH/Gcal actual cost). Dashed line: measure lifetime." }}
+            {{
+              isHeatTariffRun
+                ? `${t.scenarios.chartLegendHeatPrefix} ${actualMunicipalHeatTariff} ${t.scenarios.chartLegendHeatSuffix}`
+                : t.scenarios.chartLegendSme
+            }}
           </p>
           <svg
             :viewBox="`0 0 700 ${currentRun.scenarios.length * 76 + 26}`"
             style="width: 100%; max-width: 700px; height: auto; display: block"
             role="img"
-            aria-label="Dual payback comparison against measure lifetime"
+            :aria-label="t.scenarios.chartHeading"
           >
             <g v-for="(sc, idx) in currentRun.scenarios" :key="sc.scenario_id" :transform="`translate(0, ${10 + idx * 76})`">
               <text x="6" y="14" font-size="11.5" font-weight="700" fill="#111827">
@@ -972,16 +1013,22 @@ onMounted(() => {
                 stroke-width="1.5"
                 stroke-dasharray="4 3"
               />
-              <text x="6" y="33" font-size="10" fill="#991b1b">Owner Gross</text>
-              <rect x="210" y="23" :width="paybackBarWidth(sc.owner_payback_years.mid_years)" height="12" rx="3" :fill="sc.owner_payback_years.mid_years === null ? '#dc2626' : '#f87171'" />
+              <text x="6" y="33" font-size="10" fill="#991b1b">{{ t.scenarios.barOwnerGross }}</text>
+              <rect x="210" y="23" :width="paybackBarWidth(sc.owner_payback_years.mid_years)" height="12" rx="3" :fill="sc.owner_payback_years.mid_years === null ? '#dc2626' : '#f87171'">
+                <title>{{ sc.owner_payback_years.basis }}</title>
+              </rect>
               <text :x="216 + paybackBarWidth(sc.owner_payback_years.mid_years)" y="33" font-size="10" fill="#111827">{{ sc.owner_payback_years.display_mid }}</text>
 
-              <text x="6" y="49" font-size="10" fill="#1d4ed8">Owner After Grant</text>
-              <rect x="210" y="39" :width="paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" height="12" rx="3" fill="#2563eb" />
+              <text x="6" y="49" font-size="10" fill="#1d4ed8">{{ t.scenarios.barOwnerGrant }}</text>
+              <rect x="210" y="39" :width="paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" height="12" rx="3" fill="#2563eb">
+                <title>{{ sc.owner_payback_after_grant_years.basis }}</title>
+              </rect>
               <text :x="216 + paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" y="49" font-size="10" fill="#111827">{{ sc.owner_payback_after_grant_years.display_mid }}</text>
 
-              <text x="6" y="65" font-size="10" fill="#15803d">Municipal Fiscal</text>
-              <rect x="210" y="55" :width="paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" height="12" rx="3" fill="#16a34a" />
+              <text x="6" y="65" font-size="10" fill="#15803d">{{ t.scenarios.barMunicipalFiscal }}</text>
+              <rect x="210" y="55" :width="paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" height="12" rx="3" fill="#16a34a">
+                <title>{{ sc.municipal_fiscal_payback_years.basis }}</title>
+              </rect>
               <text :x="216 + paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" y="65" font-size="10" fill="#111827">{{ sc.municipal_fiscal_payback_years.display_mid }}</text>
             </g>
           </svg>
@@ -990,7 +1037,7 @@ onMounted(() => {
         <section class="scenario-grid" aria-label="Deterministic scenario comparison cards">
           <article v-for="sc in currentRun.scenarios" :key="sc.scenario_id" class="genie-card scenario-card">
             <h3>{{ locale === "uk" ? sc.title_uk : sc.title_en }}</h3>
-            <p class="mono-meta">Lifetime: {{ sc.measure_lifetime_years }} yr · Grant: {{ Math.round(sc.indicative_grant_share * 100) }}%</p>
+            <p class="mono-meta">{{ t.scenarios.lifetimeLabel }}: {{ sc.measure_lifetime_years }} yr · {{ t.scenarios.grantLabel }}: {{ Math.round(sc.indicative_grant_share * 100) }}%</p>
 
             <dl class="metric-list">
               <div>
@@ -1036,10 +1083,47 @@ onMounted(() => {
               <div class="payback-row municipal-row">
                 <strong>{{ t.scenarios.municipalPayback }}:</strong>
                 <span>{{ fmtPayback(sc.municipal_fiscal_payback_years) }}</span>
+                <small class="mono-meta" style="margin: 0">{{ sc.municipal_fiscal_payback_years.basis }}</small>
               </div>
             </div>
 
-            <p class="elig-note">{{ sc.legal_form_eligibility_note }}</p>
+            <div v-if="sc.heat_balance_breakdown" class="hb-box">
+              <strong>{{ t.scenarios.heatBalanceHeading }}</strong>
+              <div class="mono-meta" style="margin: 3px 0">
+                {{ sc.heat_balance_breakdown.method }}
+              </div>
+              <div class="hb-line">
+                <span>{{ t.scenarios.heatBalanceBeforeAfter }}:</span>
+                <strong>
+                  {{ sc.heat_balance_breakdown.specific_heat_before_kwh_m2 }} ->
+                  {{ sc.heat_balance_breakdown.specific_heat_after_kwh_m2 }} kWh/m²·yr
+                </strong>
+              </div>
+              <div class="hb-deltas">
+                <span v-if="sc.heat_balance_breakdown.wall_delta_kwh">
+                  {{ t.scenarios.heatBalanceWall }}: {{ fmtNum(sc.heat_balance_breakdown.wall_delta_kwh) }} kWh
+                </span>
+                <span v-if="sc.heat_balance_breakdown.roof_delta_kwh">
+                  {{ t.scenarios.heatBalanceRoof }}: {{ fmtNum(sc.heat_balance_breakdown.roof_delta_kwh) }} kWh
+                </span>
+                <span v-if="sc.heat_balance_breakdown.windows_delta_kwh">
+                  {{ t.scenarios.heatBalanceWindows }}: {{ fmtNum(sc.heat_balance_breakdown.windows_delta_kwh) }} kWh
+                </span>
+                <span v-if="sc.heat_balance_breakdown.itp_delta_kwh">
+                  {{ t.scenarios.heatBalanceItp }}: {{ fmtNum(sc.heat_balance_breakdown.itp_delta_kwh) }} kWh
+                </span>
+                <span v-if="sc.heat_balance_breakdown.capped_savings_kwh !== undefined">
+                  {{ t.scenarios.heatBalanceCapped }}: {{ fmtNum(sc.heat_balance_breakdown.capped_savings_kwh) }} kWh
+                </span>
+              </div>
+              <div v-if="sc.heat_balance_breakdown.geometry_basis" class="mono-meta" style="margin: 4px 0 0">
+                {{ sc.heat_balance_breakdown.geometry_basis }}
+              </div>
+            </div>
+
+            <p class="elig-note">
+              {{ locale === "uk" && sc.legal_form_eligibility_note_uk ? sc.legal_form_eligibility_note_uk : sc.legal_form_eligibility_note }}
+            </p>
           </article>
         </section>
       </template>
@@ -1057,6 +1141,7 @@ onMounted(() => {
           :placeholder="t.chat.placeholder"
           :suggested-prompts="t.chat.suggestedPrompts"
           :footer-note="t.chat.footerNote"
+          :labels="t.chatLabels"
         />
       </section>
 
@@ -1169,12 +1254,12 @@ onMounted(() => {
           <input
             v-model="advisorBearerInput"
             type="password"
-            placeholder="Keycloak OIDC Bearer JWT (production)"
-            aria-label="Keycloak OIDC Bearer JWT"
-            style="min-width: 18rem; padding: 0.45rem 0.65rem"
+            :placeholder="t.advisor.oidcPlaceholder"
+            :aria-label="t.advisor.oidcPlaceholder"
+            class="oidc-input"
           />
           <button type="button" class="genie-btn-secondary" :disabled="busy" @click="signInAdvisorBearer">
-            Sign in with OIDC Bearer
+            {{ t.advisor.oidcSignInAction }}
           </button>
         </div>
 
@@ -1196,12 +1281,12 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Profile ID</th>
-                  <th>Track / Legal</th>
-                  <th>District (No Street PII)</th>
-                  <th>Completeness</th>
-                  <th>Version</th>
-                  <th>Action</th>
+                  <th>{{ t.advisor.colProfileId }}</th>
+                  <th>{{ t.advisor.colTrackLegal }}</th>
+                  <th>{{ t.advisor.colDistrict }}</th>
+                  <th>{{ t.advisor.colCompleteness }}</th>
+                  <th>{{ t.advisor.colVersion }}</th>
+                  <th>{{ t.advisor.colAction }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1213,7 +1298,7 @@ onMounted(() => {
                   <td>v{{ p.version }}</td>
                   <td>
                     <button type="button" class="genie-chip" @click="inspectAdvisorProfile(p.profile_id)">
-                      Inspect
+                      {{ t.advisor.inspectBtn }}
                     </button>
                   </td>
                 </tr>
@@ -1355,7 +1440,7 @@ onMounted(() => {
 }
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 12px;
   margin-top: 12px;
 }
@@ -1460,7 +1545,7 @@ onMounted(() => {
 }
 .scenario-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 14px;
 }
 .scenario-card h3 {
@@ -1519,10 +1604,47 @@ onMounted(() => {
   padding-top: 10px;
   border-top: 1px solid var(--genie-border);
 }
+.hb-box {
+  margin-top: 10px;
+  padding: 9px 10px;
+  background: var(--genie-surface-alt);
+  border: 1px solid var(--genie-border);
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+.hb-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0;
+}
+.hb-deltas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--genie-text-muted);
+}
+.oidc-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--genie-border);
+}
 @media (max-width: 720px) {
   .tab-btn {
     flex: 1 1 100%;
     text-align: left;
+  }
+  .scenario-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .comfort-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

@@ -1,7 +1,28 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ref } from "vue";
-import type { ChatMetadata, GenieBffClient, SourceDocumentChip } from "./apiClient.ts";
+import { computed, ref } from "vue";
+import type { ChatLabels, ChatMetadata, GenieBffClient, SourceDocumentChip } from "./apiClient.ts";
+
+const DEFAULT_LABELS: ChatLabels = {
+  queryRole: "Query",
+  assistantRole: "GENIE.AI Assistant",
+  grounded: "Grounded",
+  abstained: "Abstained / Clarification",
+  retrieval: "Retrieval",
+  mode: "Mode",
+  translation: "Translation",
+  trace: "Trace",
+  ask: "Ask",
+  retrieving: "Retrieving...",
+  sourceViewerLabel: "Source Evidence Viewer",
+  originalLanguage: "Original language",
+  englishSsot: "English SSOT",
+  original: "Original",
+  close: "Close",
+  bandHigh: "high",
+  bandModerate: "moderate",
+  bandLow: "low",
+};
 
 interface DisplayMessage {
   role: "user" | "assistant";
@@ -20,7 +41,22 @@ const props = defineProps<{
   extraHeaders?: Record<string, string>;
   suggestedPrompts?: string[];
   footerNote?: string;
+  labels?: Partial<ChatLabels>;
 }>();
+
+const ui = computed<ChatLabels>(() => ({
+  ...DEFAULT_LABELS,
+  ...props.labels,
+}));
+
+function retrievalBandLabel(meta: ChatMetadata): string {
+  const band =
+    meta.retrieval_quality_band ??
+    (meta.confidence_score >= 0.72 ? "high" : meta.confidence_score >= 0.45 ? "moderate" : "low");
+  if (band === "high") return ui.value.bandHigh;
+  if (band === "moderate") return ui.value.bandModerate;
+  return ui.value.bandLow;
+}
 
 const input = ref("");
 const busy = ref(false);
@@ -100,24 +136,24 @@ defineExpose({ sendPrompt });
 
     <div class="chat-feed" role="log" aria-live="polite">
       <div v-for="(msg, idx) in messages" :key="idx" class="chat-item" :class="msg.role">
-        <div class="chat-role">{{ msg.role === "user" ? "Query" : "GENIE.AI Assistant" }}</div>
+        <div class="chat-role">{{ msg.role === "user" ? ui.queryRole : ui.assistantRole }}</div>
         <div class="chat-body">{{ msg.content }}</div>
 
         <div v-if="msg.metadata" class="meta-row">
           <span class="genie-badge" :class="msg.metadata.is_grounded ? 'genie-badge-grounded' : 'genie-badge-abstained'">
-            {{ msg.metadata.is_grounded ? "Grounded" : "Abstained / Clarification" }}
+            {{ msg.metadata.is_grounded ? ui.grounded : ui.abstained }}
           </span>
           <span class="meta-item">
-            Retrieval: {{ msg.metadata.retrieval_quality_band ?? (msg.metadata.confidence_score >= 0.65 ? "high" : msg.metadata.confidence_score >= 0.35 ? "moderate" : "low") }}
+            {{ ui.retrieval }}: {{ retrievalBandLabel(msg.metadata) }}
           </span>
-          <span class="meta-item">Mode: {{ msg.metadata.runtime_mode }}</span>
+          <span class="meta-item">{{ ui.mode }}: {{ msg.metadata.runtime_mode }}</span>
           <span
             v-if="msg.metadata.translation_status && msg.metadata.translation_status !== 'ok'"
             class="genie-badge genie-badge-abstained"
           >
-            Translation: {{ msg.metadata.translation_status }}
+            {{ ui.translation }}: {{ msg.metadata.translation_status }}
           </span>
-          <span class="meta-item">Trace: {{ msg.metadata.trace_id.slice(0, 12) }}</span>
+          <span class="meta-item">{{ ui.trace }}: {{ msg.metadata.trace_id.slice(0, 12) }}</span>
         </div>
 
         <div v-if="msg.sources && msg.sources.length" class="sources-row">
@@ -143,26 +179,26 @@ defineExpose({ sendPrompt });
         class="chat-input"
         :placeholder="placeholder ?? 'Ask a grounded municipal question...'"
         :disabled="busy"
-        aria-label="Chat question"
+        :aria-label="ui.queryRole"
       />
       <button type="submit" class="genie-btn" :disabled="busy || !input.trim()">
-        {{ busy ? "Retrieving..." : "Ask" }}
+        {{ busy ? ui.retrieving : ui.ask }}
       </button>
     </form>
 
     <p v-if="footerNote" class="chat-footer-note">{{ footerNote }}</p>
 
-    <div v-if="inspectingSource" class="source-drawer" role="region" aria-label="Source Evidence Viewer">
+    <div v-if="inspectingSource" class="source-drawer" role="region" :aria-label="ui.sourceViewerLabel">
       <div class="source-drawer-head">
         <strong>{{ inspectingSource.document_name }}</strong>
-        <span>Original language: {{ inspectingSource.original_language }}</span>
-        <button type="button" class="genie-btn-secondary" @click="inspectingSource = null">Close</button>
+        <span>{{ ui.originalLanguage }}: {{ inspectingSource.original_language }}</span>
+        <button type="button" class="genie-btn-secondary" @click="inspectingSource = null">{{ ui.close }}</button>
       </div>
       <div v-for="chunk in inspectingSource.chunks" :key="chunk.locator" class="source-chunk">
         <div class="chunk-locator">{{ chunk.locator }}</div>
-        <p><strong>English SSOT:</strong> {{ chunk.text }}</p>
+        <p><strong>{{ ui.englishSsot }}:</strong> {{ chunk.text }}</p>
         <p v-if="chunk.original_text !== chunk.text">
-          <strong>Original ({{ inspectingSource.original_language }}):</strong> {{ chunk.original_text }}
+          <strong>{{ ui.original }} ({{ inspectingSource.original_language }}):</strong> {{ chunk.original_text }}
         </p>
       </div>
     </div>
@@ -221,10 +257,12 @@ defineExpose({ sendPrompt });
 }
 .chat-form {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .chat-input {
-  flex: 1;
+  flex: 1 1 200px;
+  min-width: 0;
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--genie-border);
