@@ -64,6 +64,12 @@ if (existsSync(join(ROOT, ".github/workflows/ci.yml"))) {
   cpSync(join(ROOT, ".github/workflows/ci.yml"), join(outDir, ".github/workflows/ci.yml"));
 }
 
+mkdirSync(join(outDir, "scripts"), { recursive: true });
+for (const scriptFile of ["start-city.ts", "audit-licenses.ts"]) {
+  const full = join(ROOT, "scripts", scriptFile);
+  if (existsSync(full)) cpSync(full, join(outDir, "scripts", scriptFile));
+}
+
 // Copy shared dependency closure (strictly single-city: excludes the other 2 cities!).
 for (const rel of [
   "packages/genie-overlay",

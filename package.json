@@ -18,6 +18,7 @@
     "audit:licenses": "bun scripts/audit-licenses.ts",
     "audit:submissions": "bun scripts/audit-submissions.ts",
     "export:city": "bun scripts/export-city.ts",
+    "start:city": "bun scripts/start-city.ts",
     "verify:all": "bun scripts/verify-all.ts"
   },
   "devDependencies": {
