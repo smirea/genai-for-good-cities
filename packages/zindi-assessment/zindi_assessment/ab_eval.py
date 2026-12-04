@@ -9,14 +9,21 @@ Promote Profile B over Profile A ONLY if:
 """
 from __future__ import annotations
 
+import csv
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from zindi_assessment.budget import GenerationGateway
 from zindi_assessment.pipeline import run_zindi_pipeline
-from zindi_assessment.submission import aggregate_domain_scores
+from zindi_assessment.submission import (
+    aggregate_case_domain_scores,
+    aggregate_domain_scores,
+    parse_submission_entries,
+    score_prediction_against_gold,
+)
 
 
 @dataclass(frozen=True)
@@ -58,13 +65,36 @@ def decide_promotion(
     )
 
 
+def score_submission_against_train_csv(submission_md: Path, train_csv: Path) -> dict[str, float]:
+    """Score a generated Markdown submission against Train.csv gold answers using case-macro domain scoring."""
+    parsed = parse_submission_entries(submission_md.read_text(encoding="utf-8"))
+    case_rows: list[tuple[str, str, float]] = []
+    with train_csv.open("r", encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            qid = (row.get("ID") or row.get("question_id") or "").strip()
+            if not qid:
+                continue
+            domain = (row.get("domain") or row.get("Domain") or "general").strip().lower()
+            case_id = (row.get("case_id") or row.get("CaseID") or qid).strip()
+            gold = (row.get("answer") or row.get("Answer") or row.get("gold_answer") or "").strip()
+            raw_srcs = row.get("source_ids") or row.get("sources") or ""
+            gold_srcs = [s.strip() for s in re.split(r"[;,|]", raw_srcs) if s.strip()]
+            pred_ans, pred_ev = parsed.get(qid, ("", ""))
+            sc = score_prediction_against_gold(pred_ans, pred_ev, gold, gold_srcs)
+            case_rows.append((domain, case_id, sc))
+    return aggregate_case_domain_scores(case_rows)
+
+
 def run_ab_comparison(
     *,
     train_csv: Path,
     manifest_csv: Path,
     sources_dir: Path,
     work_dir: Path,
-    scorer_fn: Any,
+    scorer_fn: Any | None = None,
+    invoker_a: Any | None = None,
+    invoker_b: Any | None = None,
+    sample_submission_md: Path | None = None,
 ) -> dict[str, Any]:
     work_dir.mkdir(parents=True, exist_ok=True)
     out_a = work_dir / "submission_A_qwen3_1_7b.md"
@@ -80,6 +110,8 @@ def run_ab_comparison(
         output_md=out_a,
         gateway=gw_a,
         split="train",
+        model_invoke_fn=invoker_a,
+        sample_submission_md=sample_submission_md,
     )
     rep_b = run_zindi_pipeline(
         questions_csv=train_csv,
@@ -88,10 +120,17 @@ def run_ab_comparison(
         output_md=out_b,
         gateway=gw_b,
         split="train",
+        model_invoke_fn=invoker_b,
+        sample_submission_md=sample_submission_md,
     )
 
-    scores_a = aggregate_domain_scores(scorer_fn(out_a))
-    scores_b = aggregate_domain_scores(scorer_fn(out_b))
+    if scorer_fn is not None:
+        scores_a = aggregate_domain_scores(scorer_fn(out_a))
+        scores_b = aggregate_domain_scores(scorer_fn(out_b))
+    else:
+        scores_a = score_submission_against_train_csv(out_a, train_csv)
+        scores_b = score_submission_against_train_csv(out_b, train_csv)
+
     decision = decide_promotion(scores_a, scores_b)
 
     payload = {

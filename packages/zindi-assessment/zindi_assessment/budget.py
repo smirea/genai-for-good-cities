@@ -121,6 +121,14 @@ class GenerationGateway:
         if spec.license_spdx != "Apache-2.0":
             raise ModelPolicyError(f"Model '{model_id}' license '{spec.license_spdx}' is not Apache-2.0.")
 
+        if max_calls <= 0 or max_calls > MAX_CALLS_PER_QUESTION:
+            raise ModelPolicyError(
+                f"max_calls={max_calls} violates Zindi policy (must be 1..{MAX_CALLS_PER_QUESTION})."
+            )
+        if max_generated_tokens <= 0 or max_generated_tokens > MAX_GENERATED_TOKENS_PER_QUESTION:
+            raise ModelPolicyError(
+                f"max_generated_tokens={max_generated_tokens} violates Zindi policy (must be 1..{MAX_GENERATED_TOKENS_PER_QUESTION})."
+            )
         self.spec = spec
         self.max_calls = max_calls
         self.max_generated_tokens = max_generated_tokens

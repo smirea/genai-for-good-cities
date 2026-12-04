@@ -13,7 +13,6 @@ OUT_NB = ROOT / "notebooks" / "ZindiSubmission.ipynb"
 
 
 def _strip_package_imports(source: str) -> str:
-    # Remove multiline `from zindi_assessment... import (...)` blocks first.
     cleaned = re.sub(r"(?m)^\s*from\s+zindi_assessment(?:\.[\w.]+)?\s+import\s*\([\s\S]*?\)\s*\n?", "", source)
     lines = []
     for line in cleaned.splitlines():
@@ -41,11 +40,43 @@ def build_notebook(output_path: Path = OUT_NB) -> Path:
 - **Single Generative Model (<= 3.0B parameters, Apache-2.0, ungated):**
   - Default baseline: `Qwen/Qwen3-1.7B` (2,031,739,904 params, Apache-2.0)
   - Pre-run alternative: `ibm-granite/granite-3.3-2b-instruct` (2,533,539,840 params, Apache-2.0)
-  - Opt-in multimodal candidate: `Qwen/Qwen3.5-2B` (2,274,069,824 params, Apache-2.0; promote only after A/B check on `Train.csv`)
-- **Hard Per-Question Budget Guard:** Maximum **15 model calls** and **12,000 generated tokens** per question (pre-inference reservation + post-inference reconciliation including thinking tokens, retries, and self-checks). Thinking mode is explicitly disabled by default (`enable_thinking=False`) and any `<think>` blocks are stripped before writing answers.
-- **Non-Generative Analytical Tools Only:** `pypdf`, `pdfplumber`, `openpyxl`, `pyproj` (location-aware metric CRS projection), streaming CityJSON / CityJSONSeq reader, AST-safe calculator, optional Tesseract CTC OCR. No SmolDocling, TrOCR, or TableFormer.
+  - Opt-in multimodal candidate: `Qwen/Qwen3.5-2B` (2,274,069,824 params, Apache-2.0; loads via `AutoModelForImageTextToText` + `AutoProcessor`, promote only after A/B check on `Train.csv`)
+- **Hard Per-Question Budget Guard:** Maximum **15 model calls** and **12,000 generated tokens** per question (clamped at initialization, pre-inference reservation + post-inference reconciliation including thinking tokens, tool-use steps, and self-checks). Thinking mode is disabled by default (`enable_thinking=False`) and `<think>` blocks are stripped before writing answers.
+- **Non-Generative Analytical Tools Only:** `pdfplumber`, `pypdfium2` + optional Tesseract CTC OCR, `python-docx`, all-sheet `openpyxl`, in-memory read-only SQLite `TabularSQLWorkspace` (CSV/GTFS/XLSX SQL with `__row_num__` receipts), `pyproj` metric GeoJSON analyzer (LineString/Polygon/buffer), streaming CityJSON/CityJSONSeq (`GroundSurface` footprint), manifest-wide BM25 retriever, AST-safe calculator. Zero GPL rasterizers; no SmolDocling, TrOCR, or TableFormer.
 - **Strict Train/Test Separation:** Test questions and sources are strictly inference-only.
-- **Submission:** Reads `SampleSubmission.md` when present, validates CSV schemas at startup, and generates validated `Submission.md`; review locally before uploading manually to Zindi.
+- **Safe Submission Guard:** Running on `Test.csv` without `ZINDI_USE_LIVE_MODEL=1` redirects `Submission.md` to `Submission.offline_smoke.md` so stub excerpts can never be uploaded by mistake.
+"""
+        )
+    )
+
+    cells.append(
+        nbf.v4.new_code_cell(
+            """# Cell 0: Dependency Installation (run once on a fresh GPU notebook kernel when ZINDI_AUTO_INSTALL=1)
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+REQUIRED_PYPI_PACKAGES = [
+    "pdfplumber>=0.11.5,<0.12",
+    "pypdfium2>=4.30.0,<5.0",
+    "python-docx>=1.1.2,<2.0",
+    "openpyxl>=3.1.5,<4.0",
+    "pyproj>=3.7.1,<4.0",
+    "pillow>=10.4.0,<12.0",
+]
+LIVE_MODEL_PACKAGES = [
+    "torch>=2.4.0,<3.0",
+    "transformers>=4.51.0,<5.0",
+    "accelerate>=1.0.0,<2.0",
+]
+
+if os.getenv("ZINDI_AUTO_INSTALL", "0") == "1":
+    pkgs = list(REQUIRED_PYPI_PACKAGES)
+    if os.getenv("ZINDI_USE_LIVE_MODEL", "0") == "1":
+        pkgs.extend(LIVE_MODEL_PACKAGES)
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *pkgs])
 """
         )
     )
@@ -53,9 +84,6 @@ def build_notebook(output_path: Path = OUT_NB) -> Path:
     cells.append(
         nbf.v4.new_code_cell(
             """# Cell 1: Configuration & Reproducibility Seeds (Edit paths when dropping official Zindi files)
-from __future__ import annotations
-
-import os
 import random
 from pathlib import Path
 
@@ -66,6 +94,8 @@ random.seed(SEED)
 MODEL_ID = os.getenv("ZINDI_MODEL_ID", "Qwen/Qwen3-1.7B")
 ENABLE_THINKING_ON_MATH = os.getenv("ZINDI_ENABLE_THINKING", "0") == "1"
 USE_LIVE_HF_MODEL = os.getenv("ZINDI_USE_LIVE_MODEL", "0") == "1"
+ALLOW_OFFLINE_SMOKE = os.getenv("ZINDI_ALLOW_OFFLINE_SMOKE", "0") == "1"
+RESUME_CHECKPOINT = os.getenv("ZINDI_RESUME_CHECKPOINT", "1") == "1"
 
 DATA_DIR = Path(os.getenv("ZINDI_DATA_DIR", "./data/raw"))
 SOURCES_DIR = DATA_DIR / "sources"
@@ -74,28 +104,95 @@ MANIFEST_CSV = DATA_DIR / "SourceManifest.csv"
 SAMPLE_SUBMISSION_MD = DATA_DIR / "SampleSubmission.md"
 OUTPUT_MD = Path(os.getenv("ZINDI_OUTPUT_MD", "./outputs/Submission.md"))
 
-print(f"Configured model={MODEL_ID} | live_hf={USE_LIVE_HF_MODEL} | thinking={ENABLE_THINKING_ON_MATH} | seed={SEED}")
+print(
+    f"Configured model={MODEL_ID} | live_hf={USE_LIVE_HF_MODEL} | thinking={ENABLE_THINKING_ON_MATH} "
+    f"| resume={RESUME_CHECKPOINT} | seed={SEED}"
+)
 """
         )
     )
 
     for title, fname in [
         ("Cell 2: Verified <=3B Model Registry & Pre-Inference GenerationGateway", "budget.py"),
-        ("Cell 3: Non-Generative Analytical Tools (CSV, XLSX, PDF, GeoJSON, CityJSON 3D BAG)", "tools.py"),
-        ("Cell 4: SampleSubmission.md Renderer, Validator & Rubric Scorer", "submission.py"),
-        ("Cell 5: End-to-End Inference-Only Zindi Pipeline", "pipeline.py"),
+        ("Cell 3: Non-Generative Analytical Tools (SQLite, OCR, DOCX, XLSX, PDF, GeoJSON, CityJSON, BM25)", "tools.py"),
+        ("Cell 4: SampleSubmission.md Renderer, Validator & Case-Macro Rubric Scorer", "submission.py"),
+        ("Cell 5: End-to-End Inference-Only Zindi Pipeline with Bounded Tool Loop & Checkpointing", "pipeline.py"),
     ]:
         src = _strip_package_imports((SRC_DIR / fname).read_text(encoding="utf-8"))
         cells.append(nbf.v4.new_code_cell(f"# {title}\n{src}"))
 
     cells.append(
         nbf.v4.new_code_cell(
-            """# Cell 6: Live Open-Source HuggingFace Transformers Loader (activated when ZINDI_USE_LIVE_MODEL=1)
+            """# Cell 6: Live Open-Source HuggingFace Transformers Loader (text + multimodal VLM support)
 def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENABLE_THINKING_ON_MATH):
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    spec = APPROVED_ZINDI_MODELS.get(model_id)
+    if spec is None:
+        raise ModelPolicyError(f"Unapproved model '{model_id}'.")
 
     torch.manual_seed(seed)
+    system_msg = (
+        "You answer municipal questions concisely in natural English using ONLY verified facts "
+        "from the provided tool output and excerpts. Always include exact units and geographic scope. "
+        "When exact tabular counts, sums, joins, arithmetic, or geometry calculations are needed, emit a "
+        "single `TOOL_CALL: ...` line before answering. Never invent facts or contradict verified evidence."
+    )
+
+    if spec.supports_vision:
+        from transformers import AutoModelForImageTextToText, AutoProcessor
+
+        processor = AutoProcessor.from_pretrained(model_id)
+        model = AutoModelForImageTextToText.from_pretrained(
+            model_id,
+            torch_dtype="auto",
+            device_map="auto",
+        )
+        model.eval()
+        tokenizer = getattr(processor, "tokenizer", processor)
+
+        def _invoke_vlm(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
+            torch.manual_seed(call_seed)
+            messages = [
+                {"role": "system", "content": [{"type": "text", "text": system_msg}]},
+                {"role": "user", "content": [{"type": "text", "text": prompt}]},
+            ]
+            try:
+                rendered = processor.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    enable_thinking=enable_thinking,
+                )
+            except TypeError:
+                rendered = processor.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                )
+            inputs = processor(text=[rendered], return_tensors="pt").to(model.device)
+            with torch.no_grad():
+                output_ids = model.generate(
+                    **inputs,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=False,
+                )
+            new_ids = output_ids[0][inputs["input_ids"].shape[1] :]
+            raw_text = tokenizer.decode(new_ids, skip_special_tokens=True).strip()
+            clean_text, thought_text = strip_thinking_blocks(raw_text)
+            total_tokens = int(new_ids.shape[0])
+            thinking_tokens = len(tokenizer.encode(thought_text, add_special_tokens=False)) if thought_text else 0
+            answer_tokens = max(0, total_tokens - thinking_tokens)
+            return RawModelOutput(
+                text=clean_text,
+                generated_token_count=answer_tokens,
+                thinking_token_count=thinking_tokens,
+            )
+
+        return _invoke_vlm
+
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
@@ -104,17 +201,10 @@ def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENAB
     )
     model.eval()
 
-    def _invoke(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
+    def _invoke_text(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
         torch.manual_seed(call_seed)
         messages = [
-            {
-                "role": "system",
-                "content": (
-                    "You answer municipal questions concisely in natural English using ONLY verified facts "
-                    "from the provided tool output and excerpts. Always include exact units and geographic scope. "
-                    "Never invent facts or contradict verified evidence."
-                ),
-            },
+            {"role": "system", "content": system_msg},
             {"role": "user", "content": prompt},
         ]
         try:
@@ -149,7 +239,7 @@ def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENAB
             thinking_token_count=thinking_tokens,
         )
 
-    return _invoke
+    return _invoke_text
 
 
 def run_submission():
@@ -175,7 +265,14 @@ def run_submission():
         model_invoke_fn=invoker,
         sample_submission_md=SAMPLE_SUBMISSION_MD if SAMPLE_SUBMISSION_MD.exists() else None,
         enable_thinking=ENABLE_THINKING_ON_MATH,
+        allow_offline_test_output=ALLOW_OFFLINE_SMOKE,
+        resume_from_checkpoint=RESUME_CHECKPOINT,
     )
+    if report.get("offline_smoke_redirect"):
+        print(
+            "WARNING: ZINDI_USE_LIVE_MODEL=0 diverted test output to "
+            f"{report['output_path']} so offline stub excerpts are never uploaded as Submission.md."
+        )
     print("Submission generated & validated:", report)
     return report
 

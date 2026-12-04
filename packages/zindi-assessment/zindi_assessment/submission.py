@@ -145,3 +145,69 @@ def aggregate_domain_scores(question_scores: list[tuple[str, float]]) -> dict[st
     domain_means = {d: round(sum(vals) / len(vals), 6) for d, vals in by_domain.items() if vals}
     overall = round(sum(domain_means.values()) / len(domain_means), 6) if domain_means else 0.0
     return {**domain_means, "overall": overall}
+
+
+def aggregate_case_domain_scores(question_case_scores: list[tuple[str, str, float]]) -> dict[str, float]:
+    """Official Zindi hierarchy: question -> case mean -> domain mean -> equal-weight domain overall."""
+    by_domain_case: dict[str, dict[str, list[float]]] = {}
+    for domain, case_id, score in question_case_scores:
+        by_domain_case.setdefault(domain, {}).setdefault(case_id, []).append(score)
+    domain_means: dict[str, float] = {}
+    for domain, cases in by_domain_case.items():
+        case_means = [sum(vals) / len(vals) for vals in cases.values() if vals]
+        if case_means:
+            domain_means[domain] = round(sum(case_means) / len(case_means), 6)
+    overall = round(sum(domain_means.values()) / len(domain_means), 6) if domain_means else 0.0
+    return {**domain_means, "overall": overall}
+
+
+def parse_submission_entries(markdown: str) -> dict[str, tuple[str, str]]:
+    """Parse a rendered Submission.md back into `{question_id: (answer_text, evidence_text)}`."""
+    out: dict[str, tuple[str, str]] = {}
+    sections = re.split(r"^##\s+", markdown, flags=re.MULTILINE)
+    for raw in sections[1:]:
+        lines = raw.splitlines()
+        if not lines:
+            continue
+        qid = lines[0].strip()
+        body = "\n".join(lines[1:])
+        m_ans = re.search(r"^###\s+[^\n]*answer[^\n]*\n([\s\S]*?)(?=^###\s+|\Z)", body, flags=re.IGNORECASE | re.MULTILINE)
+        m_ev = re.search(r"^###\s+[^\n]*evidence[^\n]*\n([\s\S]*?)\Z", body, flags=re.IGNORECASE | re.MULTILINE)
+        out[qid] = ((m_ans.group(1).strip() if m_ans else ""), (m_ev.group(1).strip() if m_ev else ""))
+    return out
+
+
+def score_prediction_against_gold(
+    predicted_answer: str,
+    predicted_evidence: str,
+    gold_answer: str,
+    gold_sources: list[str] | None = None,
+) -> float:
+    """Deterministic Train.csv local proxy for Zindi's 0.8*correctness + 0.2*correctness*evidence rubric."""
+    pred_low = predicted_answer.lower()
+    gold_low = gold_answer.lower()
+    gold_nums = re.findall(r"-?\d+(?:\.\d+)?", gold_low)
+    pred_nums = re.findall(r"-?\d+(?:\.\d+)?", pred_low)
+    gold_toks = {t for t in re.findall(r"[a-z0-9]{3,}", gold_low)}
+    pred_toks = {t for t in re.findall(r"[a-z0-9]{3,}", pred_low)}
+
+    if gold_nums:
+        matched_nums = 0
+        for gn in gold_nums:
+            gv = float(gn)
+            if any(abs(float(pn) - gv) <= max(1e-2, abs(gv) * 0.01) for pn in pred_nums):
+                matched_nums += 1
+        num_ratio = matched_nums / len(gold_nums)
+        correctness = 1.0 if num_ratio >= 0.99 else (0.5 if num_ratio >= 0.5 else 0.0)
+    else:
+        overlap = len(gold_toks & pred_toks) / max(1, len(gold_toks))
+        correctness = 1.0 if overlap >= 0.6 else (0.5 if overlap >= 0.3 else 0.0)
+
+    ev_low = predicted_evidence.lower()
+    if gold_sources:
+        ev_hits = sum(1 for s in gold_sources if s.lower() in ev_low)
+        ev_support = 1.0 if ev_hits == len(gold_sources) else (0.5 if ev_hits > 0 else 0.0)
+    else:
+        ev_support = 1.0 if ev_low and "no supporting evidence" not in ev_low else 0.0
+
+    return score_element(correctness, ev_support)

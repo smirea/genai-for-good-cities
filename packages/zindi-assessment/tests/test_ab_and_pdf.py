@@ -44,3 +44,46 @@ def test_pdf_table_and_footnote_extraction_preserves_exclusion_clause() -> None:
         assert len(pages[0]["tables"]) >= 1
         flat = " ".join(str(cell) for row in pages[0]["tables"][0] for cell in row if cell)
         assert "Multi-apartment OSBB" in flat and "70%" in flat
+
+
+def test_ab_comparison_uses_distinct_invokers_and_case_macro_train_scoring() -> None:
+    import csv
+
+    from zindi_assessment.ab_eval import run_ab_comparison
+    from zindi_assessment.budget import RawModelOutput
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        sources = root / "sources"
+        sources.mkdir()
+        (sources / "facts.txt").write_text("Subsidy cap is 70% for OSBB and route length is 12.5 km.", encoding="utf-8")
+
+        manifest = root / "SourceManifest.csv"
+        manifest.write_text("source_id,filename\nS1,facts.txt\n", encoding="utf-8")
+        train_csv = root / "Train.csv"
+        with train_csv.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["ID", "domain", "case_id", "question", "context", "source_ids", "answer"])
+            w.writerow(["T1", "buildings", "C1", "What is the OSBB subsidy cap?", "", "S1", "70%"])
+            w.writerow(["T2", "transport", "C2", "What is the route length?", "", "S1", "12.5 km"])
+
+        def weak_a(_p: str, _m: int, _s: int) -> RawModelOutput:
+            return RawModelOutput(text="Unknown value.", generated_token_count=4)
+
+        def strong_b(prompt: str, _m: int, _s: int) -> RawModelOutput:
+            if "T1" in prompt:
+                return RawModelOutput(text="The OSBB subsidy cap is 70%.", generated_token_count=8)
+            return RawModelOutput(text="The route length is 12.5 km.", generated_token_count=8)
+
+        res = run_ab_comparison(
+            train_csv=train_csv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            work_dir=root / "ab_out",
+            invoker_a=weak_a,
+            invoker_b=strong_b,
+        )
+        assert res["profile_a"]["scores"]["overall"] == 0.0
+        assert res["profile_b"]["scores"]["overall"] == 1.0
+        assert res["promote_b"] is True
+

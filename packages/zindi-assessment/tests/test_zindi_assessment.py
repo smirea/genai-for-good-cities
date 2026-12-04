@@ -221,10 +221,14 @@ def test_end_to_end_synthetic_multi_domain_case_pack_and_standalone_notebook() -
             split="test",
         )
         assert report["questions_answered"] == 7
+        assert report["offline_smoke_redirect"] is True
+        smoke_md = Path(report["output_path"])
+        assert smoke_md.name == "Submission.offline_smoke.md"
+        assert not out_md.exists()
         assert report["budget_summary"]["max_calls_observed"] <= 15
         assert report["budget_summary"]["max_tokens_observed"] <= 12_000
 
-        md = out_md.read_text(encoding="utf-8")
+        md = smoke_md.read_text(encoding="utf-8")
         assert validate_submission_markdown(md, ["Q_TR_1", "Q_TR_2", "Q_TR_3", "Q_EN_1", "Q_EN_2", "Q_GR_1", "Q_GR_2"]) == []
         assert "30.0 minutes" in md  # 07:00, 07:15, 07:30, 08:00, 09:00 -> gaps [15,15,30,60] -> mean 30.0
         assert "2 stops lie within 400 m" in md
@@ -438,6 +442,7 @@ def test_csv_header_validation_and_sample_submission_template() -> None:
             output_md=out_md,
             gateway=gw,
             sample_submission_md=sample_md,
+            allow_offline_test_output=True,
         )
         rendered = out_md.read_text(encoding="utf-8")
         assert rendered.index("## Q_B") < rendered.index("## Q_A")
@@ -570,3 +575,198 @@ def test_streaming_cityjson_and_cityjsonseq_without_full_json_load(monkeypatch: 
         info_seq = inspect_cityjson_building(jsonl_path, "NL.IMBAG.Pand.SEQ_1")
         assert info_seq["height_m"] == 14.0
         assert info_seq["footprint_area_m2"] == 200.0
+
+
+def test_gateway_clamps_budget_above_official_zindi_limits() -> None:
+    with pytest.raises(ModelPolicyError):
+        GenerationGateway("Qwen/Qwen3-1.7B", max_calls=16)
+    with pytest.raises(ModelPolicyError):
+        GenerationGateway("Qwen/Qwen3-1.7B", max_generated_tokens=12_001)
+    with pytest.raises(ModelPolicyError):
+        GenerationGateway("Qwen/Qwen3-1.7B", max_calls=0)
+
+
+def test_cityjson_prefers_ground_surface_over_larger_overhanging_roof() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        # GroundSurface is 10m x 10m = 100 m2 at z=0; RoofSurface overhangs to 15m x 15m = 225 m2 at z=10.
+        cj = root / "tile_42.city.json"
+        cj.write_text(
+            json.dumps(
+                {
+                    "type": "CityJSON",
+                    "version": "1.1",
+                    "metadata": {"referenceSystem": "EPSG:28992"},
+                    "transform": {"scale": [1.0, 1.0, 1.0], "translate": [121000.0, 487000.0, 0.0]},
+                    "vertices": [
+                        [0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0],
+                        [0, 0, 10], [15, 0, 10], [15, 15, 10], [0, 15, 10],
+                    ],
+                    "CityObjects": {
+                        "NL.IMBAG.Pand.ROOF_TRAP": {
+                            "type": "Building",
+                            "attributes": {"b3_h_maaiveld": 0.0, "b3_h_dak_max": 10.0},
+                            "geometry": [
+                                {
+                                    "type": "MultiSurface",
+                                    "lod": "2.2",
+                                    "boundaries": [[[0, 1, 2, 3]], [[4, 5, 6, 7]]],
+                                    "semantics": {
+                                        "surfaces": [{"type": "GroundSurface"}, {"type": "RoofSurface"}],
+                                        "values": [0, 1],
+                                    },
+                                }
+                            ],
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        info = inspect_cityjson_building(cj, "NL.IMBAG.Pand.ROOF_TRAP")
+        assert info["footprint_source"] == "GroundSurface"
+        assert info["footprint_area_m2"] == 100.0
+        assert info["height_m"] == 10.0
+
+
+def test_pipeline_generalizes_to_missing_source_ids_sql_sheet2_docx_image_geojson_and_error_isolation() -> None:
+    import docx
+    from PIL import Image
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        sources = root / "sources"
+        (sources / "nested").mkdir(parents=True)
+
+        # 1. 600-row CSV where the 50 matching rows live at rows 551-600 (past any naive row truncation).
+        with (sources / "nested" / "permits.csv").open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["permit_id", "district", "status"])
+            for i in range(1, 551):
+                w.writerow([f"P{i:04d}", "South", "closed"])
+            for i in range(551, 601):
+                w.writerow([f"P{i:04d}", "North", "approved"])
+
+        # 2. Multi-sheet XLSX where the answer lives on Sheet 2 ("Tariffs"), NOT Sheet 1 ("Intro").
+        wb = openpyxl.Workbook()
+        ws1 = wb.active
+        ws1.title = "Intro"
+        ws1.append(["Note"])
+        ws1.append(["Cover page only"])
+        ws2 = wb.create_sheet("Tariffs")
+        ws2.append(["zone", "heating_tariff_uah_per_gcal"])
+        ws2.append(["ZoneA", 1985])
+        wb.save(sources / "tariffs.xlsx")
+        wb.close()
+
+        # 3. DOCX specification document.
+        doc = docx.Document()
+        doc.add_paragraph("Municipal park irrigation budget for District 7 is 42000 EUR.")
+        doc.save(sources / "park_policy.docx")
+
+        # 4. Scanned PNG image (must never leak raw PNG binary bytes into prompt).
+        img = Image.new("RGB", (120, 40), color=(255, 255, 255))
+        img.save(sources / "scan.png")
+
+        # 5. GeoJSON LineString route (1 km east along EPSG:28992).
+        from pyproj import Transformer
+
+        to_wgs = Transformer.from_crs("EPSG:28992", "EPSG:4326", always_xy=True)
+        p0 = list(to_wgs.transform(121000.0, 487000.0))
+        p1 = list(to_wgs.transform(122000.0, 487000.0))
+        (sources / "corridor.geojson").write_text(
+            json.dumps(
+                {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {"type": "Feature", "id": "LINE_9", "properties": {"route": "9"}, "geometry": {"type": "LineString", "coordinates": [p0, p1]}}
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # 6. Malformed headway CSV missing `departure_time` (must NOT crash the run with KeyError).
+        (sources / "bad_headway.csv").write_text("route_id,stop_id,notes\nR4,S10,no_times\n", encoding="utf-8")
+
+        manifest = root / "SourceManifest.csv"
+        with manifest.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["source_id", "filename"])
+            w.writerow(["S_PERMITS", "nested/permits.csv"])
+            w.writerow(["S_TARIFF", "tariffs.xlsx"])
+            w.writerow(["S_DOCX", "park_policy.docx"])
+            w.writerow(["S_IMG", "scan.png"])
+            w.writerow(["S_ROUTE", "corridor.geojson"])
+            w.writerow(["S_BAD_HW", "bad_headway.csv"])
+
+        # Deliberately OMIT `source_ids` column from Test.csv!
+        qcsv = root / "Test.csv"
+        with qcsv.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["ID", "domain", "question", "context"])
+            w.writerow(["Q_SQL", "greenery", "How many approved permits are in district North?", ""])
+            w.writerow(["Q_XLSX", "buildings", "What is the heating tariff in ZoneA?", ""])
+            w.writerow(["Q_DOCX", "greenery", "What is the park irrigation budget for District 7?", ""])
+            w.writerow(["Q_IMG", "buildings", "What does scan.png say?", ""])
+            w.writerow(["Q_GEO", "transport", "What is the total length in km of corridor LINE_9?", ""])
+            w.writerow(["Q_HW", "transport", "What is the headway for route R4 at stop S10 from 07:00 to 09:00?", ""])
+            w.writerow(["Q_CRASH", "transport", "Trigger simulated model failure on this question", ""])
+
+        prompts_seen: dict[str, list[str]] = {}
+
+        def smart_mock_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
+            _ = (max_new_tokens, seed)
+            m_id = re.search(r"Question ID:\s*(\S+)", prompt)
+            qid = m_id.group(1) if m_id else "UNKNOWN"
+            prompts_seen.setdefault(qid, []).append(prompt)
+
+            if qid == "Q_CRASH":
+                raise RuntimeError("Simulated per-question failure")
+            if qid == "Q_SQL":
+                if "TOOL_OBSERVATION[SQL_QUERY]:" not in prompt:
+                    return RawModelOutput(
+                        text="TOOL_CALL: SQL_QUERY SELECT COUNT(*) AS cnt FROM permits WHERE district = 'North' AND status = 'approved'",
+                        generated_token_count=20,
+                    )
+                assert '"cnt": 50' in prompt
+                return RawModelOutput(text="FINAL_ANSWER: There are 50 approved permits in district North.", generated_token_count=12)
+            if qid == "Q_XLSX":
+                assert "1985" in prompt
+                return RawModelOutput(text="The ZoneA heating tariff is 1985 UAH/Gcal.", generated_token_count=10)
+            if qid == "Q_DOCX":
+                assert "42000 EUR" in prompt
+                return RawModelOutput(text="The District 7 park irrigation budget is 42000 EUR.", generated_token_count=12)
+            if qid == "Q_IMG":
+                assert "\x89PNG" not in prompt
+                return RawModelOutput(text="Insufficient evidence in the provided source files.", generated_token_count=8)
+            if qid == "Q_GEO":
+                assert "1000.0 m" in prompt or "1.0 km" in prompt
+                return RawModelOutput(text="Total route length is 1.0 km (1000.0 m).", generated_token_count=10)
+            return RawModelOutput(text="Insufficient evidence in the provided source files.", generated_token_count=8)
+
+        import re
+
+        out_md = root / "Submission.md"
+        gw = GenerationGateway("Qwen/Qwen3-1.7B", seed=42)
+        report = run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=out_md,
+            gateway=gw,
+            split="test",
+            model_invoke_fn=smart_mock_invoker,
+        )
+        assert report["questions_answered"] == 7
+        assert report["offline_smoke_redirect"] is False
+        assert "Q_CRASH" in report["question_errors"]
+        assert out_md.exists()
+        md = out_md.read_text(encoding="utf-8")
+        assert validate_submission_markdown(md, ["Q_SQL", "Q_XLSX", "Q_DOCX", "Q_IMG", "Q_GEO", "Q_HW", "Q_CRASH"]) == []
+        assert "50 approved permits" in md
+        assert "1985 UAH/Gcal" in md
+        assert "42000 EUR" in md
+        assert "1.0 km" in md
+        assert gw.ledger("Q_SQL").calls_used == 2
+
