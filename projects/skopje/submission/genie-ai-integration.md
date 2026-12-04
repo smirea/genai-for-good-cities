@@ -80,7 +80,7 @@ Shared Bun BFF (port 3103, city.manifest.json: access_mode=staff_only)
 | Observability | VictoriaMetrics + VictoriaTraces + Grafana (AGPL) | `otel-collector-contrib` + `victoriametrics` + `victoriatraces` (Grafana external/optional only) | Apache 2.0 |
 | Document & GIS parsers | `pypdf` | `pypdf` (BSD-3), `pdfplumber` (MIT), `python-docx` (MIT), `openpyxl` (MIT), `ezdxf` (MIT), `pyproj` (MIT), pure-Python `genie_overlay.geo` (zero LGPL `shapely`) | Permissive OSI |
 
-**Verification honesty note:** Local zero-GPU execution (`GENIE_RUNTIME_MODE=local`) implements the exact OPEA REST/SSE wire contracts, JWT auth, label carrier, and W3C `traceparent` spans and is verified end-to-end on macOS (`PROVEN`). Full GPU vLLM + ArangoDB 3.11 container orchestration requires a Linux GPU host and was not booted locally (`PHASE2_DATA` / Phase 3 target).
+**Verification honesty note:** Local zero-GPU execution (`GENIE_RUNTIME_MODE=local`) implements the exact OPEA REST/SSE wire contracts, JWT auth, label carrier, and W3C `traceparent` spans and is verified end-to-end on a local developer workstation (`PROVEN`). Full GPU vLLM + ArangoDB 3.11 container orchestration requires a Linux GPU host and was not booted locally (`PHASE2_DATA` / Phase 3 target).
 
 ## 5. Authentication, RBAC, and telemetry (`PROVEN`)
 

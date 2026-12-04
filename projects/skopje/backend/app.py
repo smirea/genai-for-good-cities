@@ -151,7 +151,20 @@ def build_app(
                 method_raw = str(body.get("extraction_method_override") or "text_layer")
                 method = method_raw if method_raw in {"text_layer", "ocr", "table", "dxf"} else "text_layer"
                 try:
-                    conf = float(body.get("ocr_confidence_override")) if body.get("ocr_confidence_override") is not None else (0.58 if method == "ocr" else 0.93)
+                    raw_override = body.get("ocr_confidence_override")
+                    if raw_override is not None:
+                        conf = float(raw_override)
+                        if not (0.0 <= conf <= 1.0):
+                            raise DomainValidationError("INVALID_CONFIDENCE", "ocr_confidence_override must be in [0.0, 1.0].")
+                        if method == "ocr" and conf >= 0.75:
+                            raise DomainValidationError(
+                                "OCR_CONFIDENCE_CANNOT_BYPASS_REVIEW",
+                                "Client-supplied OCR confidence overrides cannot reach >= 0.75 to bypass mandatory OCR verification.",
+                            )
+                    else:
+                        conf = 0.58 if method == "ocr" else 0.93
+                except DomainValidationError:
+                    raise
                 except (TypeError, ValueError) as exc:
                     raise DomainValidationError("INVALID_CONFIDENCE", f"Invalid ocr_confidence_override: {exc}") from exc
                 flags = ["experimental_cad_requires_representative_validation"] if method == "dxf" else []

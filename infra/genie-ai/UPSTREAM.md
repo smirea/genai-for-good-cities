@@ -9,8 +9,8 @@
 Rather than forking GENIE.AI, each city deployment layers three additive extensions on top of the upstream GENIE.AI Docker Compose stack:
 
 1. **Multilingual Registry Extension (`language_registry.json`):** Adds the four missing pilot languages (`sq` Albanian, `sr` Serbian, `uk` Ukrainian, `mk` Macedonian) to upstream's 41-language registry (`components/gov-chat-backend/services/translation/language-maps/language-registry.json` and `genie-ai-overlay/chatqna/language-registry.json`).
-2. **Entity-Safe English SSOT (`EntityGlossary`):** Runs city-scoped canonical entity & identifier protection before query translation so street/neighborhood aliases, transit line numbers, Ukrainian standards (`DBN V.2.6-31:2021`), and Skopje cadastral parcel keys (`КО`, `КП`) are never mangled by MT, while preserving upstream's `RETRIEVER_HYBRID_BM25_ANALYZER=text_en` invariant.
-3. **Typed City Domain Router (`/api/domain/<city>/*`) + Manifest-Driven BFF:** Attaches deterministic municipal engines (route flagging, DBN energy calculation & PDF report export, permit extraction & Green Cadastre approval workflow) alongside unchanged `/v1/chatqna` and `/v1/dataprep/*` OPEA endpoints.
+2. **Entity-Safe English SSOT (`EntityGlossary`):** Runs city-scoped canonical entity & identifier protection before query translation so local neighborhood aliases, transit line IDs, building codes, and cadastral parcel keys are never mangled by MT, while preserving upstream's `RETRIEVER_HYBRID_BM25_ANALYZER=text_en` invariant.
+3. **Typed City Domain Router (`/api/domain/<city>/*`) + Manifest-Driven BFF:** Attaches deterministic municipal domain endpoints alongside unchanged `/v1/chatqna` and `/v1/dataprep/*` OPEA endpoints.
 
 ## OSI-Permissive Default Profile (Challenge Official Rules §9)
 
@@ -25,4 +25,4 @@ Our `docker-compose.override.yaml` intentionally resolves upstream third-party l
 | PDF Extraction | `pypdf` (BSD-3-Clause, upstream issue #2241) | `pypdf` (BSD-3-Clause) + `pdfplumber` (MIT) + optional Tesseract (Apache-2.0) | Zero AGPL/LGPL extractors |
 | Observability | VictoriaMetrics + VictoriaTraces (Apache-2.0) + Grafana (AGPL-3.0) | VictoriaMetrics + VictoriaTraces + OTel Collector (Apache-2.0); Grafana marked optional external UI | Avoids bundling AGPL-3.0 inside the submission stack |
 
-> **Honest verification note:** Full GPU vLLM + ArangoDB Compose orchestration requires a Linux GPU host and was not booted on this local macOS machine without Docker daemon / NVIDIA GPU. Local zero-GPU development mode (`GENIE_RUNTIME_MODE=local`) implements the exact same OPEA wire contracts, SSE stream, JWKS/JWT auth, and W3C `traceparent` spans and is verified end-to-end on this machine.
+> **Honest verification note:** Full GPU vLLM + ArangoDB Compose orchestration requires a Linux GPU host and was not booted on a local developer workstation without a Docker daemon / GPU. Local zero-GPU development mode (`GENIE_RUNTIME_MODE=local`) implements the exact same OPEA wire contracts, SSE stream, JWKS/JWT auth, and W3C `traceparent` spans and is verified end-to-end locally.

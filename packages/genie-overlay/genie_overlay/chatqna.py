@@ -50,7 +50,7 @@ def detect_simple_language(text: str) -> str:
     if any(ch in lower for ch in "ëç"):
         return "sq"
     if any("\u0400" <= ch <= "\u04ff" for ch in text):
-        return "mk"
+        return "cyrl_ambiguous"
     return "en"
 
 
@@ -113,8 +113,15 @@ class ChatQnAOrchestrator:
                 return code, False
             return "en", True
         detected = detect_simple_language(query_text)
+        if detected == "cyrl_ambiguous":
+            for cand in ("uk", "sr", "mk"):
+                if cand in self.allowed_languages:
+                    return cand, False
+            return "en", False
         if detected in self.allowed_languages:
             return detected, False
+        if detected == "ru":
+            return "en", True
         return "en", False
 
     def run(
@@ -135,6 +142,25 @@ class ChatQnAOrchestrator:
             {"rag.query_chars": len(query_text)},
         ) as root_span:
             resolved_lang, lang_refused = self._resolve_language(req, query_text)
+            if lang_refused:
+                allowed_list = ", ".join(sorted(self.allowed_languages))
+                return ChatQnAResponse(
+                    text=(
+                        f"Language not enabled for this municipal assistant. "
+                        f"Please ask in one of the supported languages: {allowed_list}."
+                    ),
+                    source_documents=[],
+                    metadata=ChatResponseMetadata(
+                        retrieval_confidence_score=0.0,
+                        confidence_score=0.0,
+                        is_grounded=False,
+                        query_translation_status="passthrough_unknown_language",
+                        translation_status="refused",
+                        runtime_mode="vllm-openai" if self.llm.vllm_endpoint else "local-grounded",
+                        trace_id=trace_id,
+                        source_documents=[],
+                    ),
+                )
             protected = self.glossary.protect(query_text)
 
             # Ambiguous municipal alias -> ask for clarification rather than silently returning wrong entity.

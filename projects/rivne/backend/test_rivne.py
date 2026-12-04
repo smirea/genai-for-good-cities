@@ -416,3 +416,9 @@ def test_fable_r3_regressions_patch_validation_unit_bound_traceability_sme_grant
     assert "[Numeric traceability check" in wrong_denom
     assert "1913 UAH/kWh" in wrong_denom
     assert "4.32 UAH/m²" in wrong_denom
+
+    # Council R1: language="auto" with Russian query explicitly refuses instead of falling back silently.
+    ru_auto = client.post("/v1/chatqna", json={"messages": "Какова стоимость утепления стен и объёмы?", "language": "auto", "stream": False})
+    assert ru_auto.status_code == 200
+    assert ru_auto.json()["metadata"]["translation_status"] == "refused"
+    assert ru_auto.json()["metadata"]["is_grounded"] is False

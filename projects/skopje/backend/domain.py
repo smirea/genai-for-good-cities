@@ -643,61 +643,133 @@ def redact_investor_pii(text: str) -> tuple[str, list[dict[str, str]]]:
     return out, redactions
 
 
-def _run_optional_tesseract_ocr(pdf_bytes: bytes) -> tuple[list[ExtractedUnit], float, list[str]]:
-    """Optional Apache-2.0 Tesseract OCR hook for scanned PDFs when tesseract & pdftoppm exist."""
+def _available_tesseract_langs(tesseract_bin: str) -> set[str]:
+    try:
+        res = subprocess.run([tesseract_bin, "--list-langs"], check=False, capture_output=True, text=True, timeout=10)
+        lines = (res.stdout or "").splitlines()
+        return {line.strip() for line in lines[1:] if line.strip()}
+    except Exception:
+        return set()
+
+
+def _ocr_image_with_tsv_confidence(
+    tesseract_bin: str,
+    image_path: Path,
+    langs: str,
+) -> tuple[str, float | None]:
+    """Run Apache-2.0 Tesseract OCR returning (extracted_text, mean_word_confidence_0_to_1)."""
+    res = subprocess.run(
+        [tesseract_bin, str(image_path), "stdout", "-l", langs, "tsv"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    words: list[str] = []
+    confs: list[float] = []
+    for idx, line in enumerate((res.stdout or "").splitlines()):
+        if idx == 0:
+            continue
+        cols = line.split("\t")
+        if len(cols) < 12:
+            continue
+        word = cols[11].strip()
+        if not word:
+            continue
+        words.append(word)
+        try:
+            c = float(cols[10])
+            if c >= 0:
+                confs.append(c / 100.0)
+        except ValueError:
+            pass
+    mean_conf = round(sum(confs) / len(confs), 3) if confs else None
+    return " ".join(words).strip(), mean_conf
+
+
+def _run_optional_tesseract_ocr(
+    data: bytes,
+    *,
+    is_image: bool = False,
+    page_indices: list[int] | None = None,
+) -> tuple[list[ExtractedUnit], float, list[str]]:
+    """Permissive Apache-2.0 pypdfium2 + Tesseract OCR hook (zero copyleft rasterizer)."""
     tesseract_bin = shutil.which("tesseract")
-    pdftoppm_bin = shutil.which("pdftoppm")
-    if not tesseract_bin or not pdftoppm_bin:
+    if not tesseract_bin:
         return (
-            [
-                ExtractedUnit(
-                    locator="page:1#ocr",
-                    text="",
-                    metadata={"page": 1, "ocr_available": False},
-                )
-            ],
+            [ExtractedUnit(locator="page:1#ocr", text="", metadata={"page": 1, "ocr_available": False})],
             0.35,
             ["low_confidence_ocr", "ocr_unavailable_manual_entry_required"],
         )
 
+    installed = _available_tesseract_langs(tesseract_bin)
+    wanted = ["mkd", "sqi", "eng"]
+    present = [lang for lang in wanted if lang in installed]
+    missing_pilot_langs = any(lang not in installed for lang in ("mkd", "sqi"))
+    lang_arg = "+".join(present) if present else "eng"
+
     units: list[ExtractedUnit] = []
+    page_confs: list[float] = []
+    extra_flags: list[str] = []
+    if missing_pilot_langs:
+        extra_flags.append("ocr_missing_mkd_sqi_traineddata")
+
     with tempfile.TemporaryDirectory() as tmpdir:
-        pdf_path = Path(tmpdir) / "scan.pdf"
-        pdf_path.write_bytes(pdf_bytes)
-        img_prefix = Path(tmpdir) / "page"
         try:
-            subprocess.run(
-                [pdftoppm_bin, "-png", "-r", "200", str(pdf_path), str(img_prefix)],
-                check=True,
-                capture_output=True,
-                timeout=30,
-            )
-            images = sorted(Path(tmpdir).glob("page-*.png"))
-            for idx, img in enumerate(images, start=1):
-                res = subprocess.run(
-                    [tesseract_bin, str(img), "stdout", "-l", "mkd+sqi+eng"],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                )
-                txt = (res.stdout or "").strip()
+            image_entries: list[tuple[int, Path]] = []
+            if is_image:
+                img_path = Path(tmpdir) / "scan_img.png"
+                img_path.write_bytes(data)
+                image_entries.append((1, img_path))
+            else:
+                import pypdfium2 as pdfium
+
+                pdf_doc = pdfium.PdfDocument(data)
+                target_pages = page_indices if page_indices is not None else list(range(len(pdf_doc)))
+                for zero_idx in target_pages:
+                    if zero_idx < 0 or zero_idx >= len(pdf_doc):
+                        continue
+                    page = pdf_doc[zero_idx]
+                    bitmap = page.render(scale=2.0)
+                    pil_img = bitmap.to_pil()
+                    out_png = Path(tmpdir) / f"page-{zero_idx + 1}.png"
+                    pil_img.save(out_png)
+                    image_entries.append((zero_idx + 1, out_png))
+                pdf_doc.close()
+
+            for page_num, img_path in image_entries:
+                txt, mean_conf = _ocr_image_with_tsv_confidence(tesseract_bin, img_path, lang_arg)
                 if txt:
-                    units.append(ExtractedUnit(locator=f"page:{idx}#ocr", text=txt, metadata={"page": idx, "ocr": True}))
+                    units.append(
+                        ExtractedUnit(
+                            locator=f"page:{page_num}#ocr",
+                            text=txt,
+                            metadata={"page": page_num, "ocr": True, "ocr_langs": lang_arg, "ocr_confidence": mean_conf},
+                        )
+                    )
+                    if mean_conf is not None:
+                        page_confs.append(mean_conf)
         except Exception:
             return (
                 [ExtractedUnit(locator="page:1#ocr", text="", metadata={"page": 1, "ocr_error": True})],
                 0.35,
-                ["low_confidence_ocr", "ocr_failed_manual_entry_required"],
+                ["low_confidence_ocr", "ocr_failed_manual_entry_required", *extra_flags],
             )
 
     if not units:
         return (
             [ExtractedUnit(locator="page:1#ocr", text="", metadata={"page": 1, "ocr_empty": True})],
             0.35,
-            ["low_confidence_ocr", "ocr_empty_manual_entry_required"],
+            ["low_confidence_ocr", "ocr_empty_manual_entry_required", *extra_flags],
         )
-    return units, 0.62, ["low_confidence_ocr"]
+
+    observed_conf = round(sum(page_confs) / len(page_confs), 3) if page_confs else 0.62
+    if missing_pilot_langs:
+        # Without mkd/sqi traineddata, cap confidence below manual verification threshold.
+        observed_conf = min(observed_conf, 0.68)
+    if observed_conf < LOW_OCR_CONFIDENCE_THRESHOLD and "low_confidence_ocr" not in extra_flags:
+        extra_flags.insert(0, "low_confidence_ocr")
+    return units, observed_conf, extra_flags
 
 
 def extract_units_from_upload(
@@ -717,14 +789,20 @@ def extract_units_from_upload(
             {"filename": filename, "supported_formats": [".pdf", ".docx", ".xlsx", ".dxf", ".geojson", ".csv", ".txt"]},
         )
 
+    if suffix in {".png", ".jpg", ".jpeg", ".tif", ".tiff"}:
+        ocr_units, ocr_conf, ocr_flags = _run_optional_tesseract_ocr(data, is_image=True)
+        return ocr_units, "ocr", ocr_flags, ocr_conf
+
     if suffix == ".pdf":
         try:
             units = extract_pdf_bytes(data)
         except MalformedDocumentError as exc:
             raise DomainValidationError("MALFORMED_FILE", str(exc), {"filename": filename}) from exc
         table_units: list[ExtractedUnit] = []
+        total_pages = 0
         try:
             with pdfplumber.open(io.BytesIO(data)) as pdf:
+                total_pages = len(pdf.pages)
                 for p_idx, page in enumerate(pdf.pages, start=1):
                     tables = page.extract_tables() or []
                     for t_idx, table in enumerate(tables, start=1):
@@ -744,10 +822,20 @@ def extract_units_from_upload(
         except Exception:
             table_units = []
 
+        # Per-page OCR fallback for mixed PDFs (searchable cover + scanned attachment pages).
+        text_pages = {int(u.metadata.get("page", 0)) for u in units if len(u.text.strip()) >= 25}
+        table_pages = {int(u.metadata.get("page", 0)) for u in table_units}
+        covered_pages = text_pages | table_pages
+        scan_zero_indices = [p - 1 for p in range(1, total_pages + 1) if p not in covered_pages]
+
         combined = [*units, *table_units]
-        if combined:
+        if combined and not scan_zero_indices:
             method: Literal["text_layer", "ocr", "table", "dxf"] = "table" if table_units and not units else "text_layer"
             return combined, method, [], 0.92
+        if combined and scan_zero_indices:
+            ocr_units, ocr_conf, ocr_flags = _run_optional_tesseract_ocr(data, page_indices=scan_zero_indices)
+            non_empty_ocr = [u for u in ocr_units if u.text.strip()]
+            return [*combined, *non_empty_ocr], "ocr", ocr_flags, min(0.85, ocr_conf)
         ocr_units, ocr_conf, ocr_flags = _run_optional_tesseract_ocr(data)
         return ocr_units, "ocr", ocr_flags, ocr_conf
 

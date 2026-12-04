@@ -4,22 +4,24 @@ import { join, resolve } from "node:path";
 import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
-const KNOWN_CITIES = ["pristina", "rivne", "skopje"] as const;
+const STRICT_FINAL = Bun.argv.includes("--strict-final");
 
-function detectCities(): Array<(typeof KNOWN_CITIES)[number]> {
+function detectCities(): string[] {
   const argIdx = Bun.argv.indexOf("--city");
   if (argIdx >= 0 && Bun.argv[argIdx + 1]) {
     const requested = Bun.argv[argIdx + 1]!;
-    if (!KNOWN_CITIES.includes(requested as (typeof KNOWN_CITIES)[number])) {
-      console.error(`Unknown city '${requested}'. Expected one of: ${KNOWN_CITIES.join(", ")}`);
+    if (!existsSync(join(ROOT, "projects", requested))) {
+      console.error(`Unknown city '${requested}': projects/${requested} does not exist.`);
       process.exit(1);
     }
-    return [requested as (typeof KNOWN_CITIES)[number]];
+    return [requested];
   }
   const projectsDir = join(ROOT, "projects");
-  if (!existsSync(projectsDir)) return [...KNOWN_CITIES];
-  const present = KNOWN_CITIES.filter((c) => existsSync(join(projectsDir, c)));
-  return present.length > 0 ? present : [...KNOWN_CITIES];
+  if (!existsSync(projectsDir)) return [];
+  return readdirSync(projectsDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith("__") && existsSync(join(projectsDir, e.name, "city.manifest.json")))
+    .map((e) => e.name)
+    .sort();
 }
 
 const CITIES = detectCities();
@@ -33,7 +35,7 @@ const REQUIRED_DOSSIER_FILES = [
   "submission-checklist.md",
 ];
 
-// Automated denylist for major proprietary cloud/API vendors (not an exhaustive trademark clearance).
+// Automated denylist for major proprietary cloud/API/OS vendors (not an exhaustive trademark clearance).
 const FORBIDDEN_COMMERCIAL_VENDORS = [
   /\bAWS\b/,
   /\bAmazon Web Services\b/i,
@@ -41,6 +43,7 @@ const FORBIDDEN_COMMERCIAL_VENDORS = [
   /\bAzure\b/,
   /\bOpenAI API\b/i,
   /\bAnthropic\b/i,
+  /\bmacOS\b/,
 ];
 // Automated check for non-placeholder email addresses in submission docs (Rules §16B).
 const REAL_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|gov)|placeholder\.invalid)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
@@ -110,6 +113,9 @@ for (const city of CITIES) {
     const emails = text.match(REAL_EMAIL_RE);
     if (emails) {
       failures.push(`${city}: submission/${doc} contains potential real PII email(s): ${emails.join(", ")} (Rules §16B)`);
+    }
+    if (STRICT_FINAL && text.includes("[FILL_IN")) {
+      failures.push(`${city}: submission/${doc} still contains [FILL_IN placeholder (--strict-final enabled)`);
     }
     if (city === "pristina") {
       if (!text.includes("1244")) {

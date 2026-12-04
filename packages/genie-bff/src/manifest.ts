@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export type CityId = "pristina" | "rivne" | "skopje" | "reference";
+export type CityId = string;
 export type AccessMode = "staff_only" | "public_with_staff_mode";
 export type OkfMode = "legacy" | "hybrid" | "okf_only";
 

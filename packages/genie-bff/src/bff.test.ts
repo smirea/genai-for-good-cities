@@ -5,9 +5,9 @@ import type { CityManifest } from "./manifest.ts";
 import { createBffHandler } from "./server.ts";
 
 const staffManifest: CityManifest = {
-  city_id: "skopje",
-  display_name: "Skopje Green Infrastructure AI Assistant",
-  subtitle: "Internal PE Parks and Greenery Portal",
+  city_id: "alpha_staff_city",
+  display_name: "Alpha Staff Municipal AI Assistant",
+  subtitle: "Internal Municipal Staff Portal",
   access_mode: "staff_only",
   supported_languages: ["mk", "sq", "en"],
   default_language: "mk",
@@ -15,7 +15,7 @@ const staffManifest: CityManifest = {
   okf: {
     mode: "okf_only",
     default_graph: "GRAPH",
-    authorized_graphs: ["OKF_skopje_v1"],
+    authorized_graphs: ["OKF_alpha_v1"],
     required_chat_labels: ["review_status_approved"],
   },
   roles: [
@@ -35,12 +35,12 @@ const staffManifest: CityManifest = {
 
 const publicManifest: CityManifest = {
   ...staffManifest,
-  city_id: "rivne",
-  display_name: "Rivne Energy Advisory",
+  city_id: "beta_public_city",
+  display_name: "Beta Public Advisory",
   access_mode: "public_with_staff_mode",
   supported_languages: ["uk", "en"],
   default_language: "uk",
-  okf: { mode: "hybrid", default_graph: "GRAPH", authorized_graphs: ["OKF_rivne_v1"] },
+  okf: { mode: "hybrid", default_graph: "GRAPH", authorized_graphs: ["OKF_beta_v1"] },
   roles: [{ id: "energy_advisor", label: "Advisor", description: "Municipal advisor", can_write: true }],
 };
 
@@ -129,7 +129,7 @@ describe("genie-bff contracts", () => {
     const ctx = (capturedBody as Record<string, unknown> | null)?.context as Record<string, unknown>;
     expect(ctx.categoryLabels).toEqual(["review_status_approved"]);
     expect(ctx.exclude_legacy).toBe(true);
-    expect(ctx.authorized_graph_names).toEqual(["OKF_skopje_v1"]);
+    expect(ctx.authorized_graph_names).toEqual(["OKF_alpha_v1"]);
   });
 
   test("public_with_staff_mode city allows anonymous chat and rejects unsupported ru locale with 400", async () => {

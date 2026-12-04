@@ -28,16 +28,16 @@ def test_label_contract_roundtrips_commas_colons_percents_and_all_four_segments(
     encoded = encode_search_start(
         base_mode="chunk",
         labels=["Births, Deaths and Marriages", "50% Discount", "Scope:Alpha"],
-        graphs=["GRAPH", "OKF_pristina_v1"],
+        graphs=["GRAPH", "OKF_metro_v1"],
         no_legacy=True,
-        sticky=["OKF_pristina_v1"],
+        sticky=["OKF_metro_v1"],
     )
     decoded = decode_search_start(encoded)
     assert decoded.base_mode == "chunk"
     assert decoded.labels == ["Births, Deaths and Marriages", "50% Discount", "Scope:Alpha"]
-    assert decoded.graphs == ["GRAPH", "OKF_pristina_v1"]
+    assert decoded.graphs == ["GRAPH", "OKF_metro_v1"]
     assert decoded.no_legacy is True
-    assert decoded.sticky == ["OKF_pristina_v1"]
+    assert decoded.sticky == ["OKF_metro_v1"]
 
 
 def test_patched_language_registry_adds_all_four_pilot_languages() -> None:
@@ -113,14 +113,14 @@ def test_store_ingest_retrieve_cite_and_retract_obeys_no_legacy_and_labels() -> 
         document_id="doc-okf",
         document_name="Approved Permit",
         url="/v1/documents/doc-okf/source",
-        graph_name="OKF_skopje_v1",
+        graph_name="OKF_cadastre_v1",
         language="mk",
         category_labels=["review_status_approved"],
         service_labels=[],
         units=[("page:2", "Approved removal of 3 Tilia trees on KP 1234/1.", "orig", {})],
     )
 
-    ss = encode_search_start("chunk", labels=["review_status_approved"], graphs=["OKF_skopje_v1"], no_legacy=True)
+    ss = encode_search_start("chunk", labels=["review_status_approved"], graphs=["OKF_cadastre_v1"], no_legacy=True)
     hits = store.hybrid_search("Tilia trees KP 1234/1", search_start=ss)
     assert [h.document_id for h in hits] == ["doc-okf"]
 
@@ -139,7 +139,7 @@ def test_reranker_rank_decay_confidence_and_abstention_on_unrelated_query() -> N
     store = SQLiteHybridStore(":memory:")
     store.ingest_chunks(
         document_id="doc-1",
-        document_name="Rivne Energy Note",
+        document_name="Municipal Energy Note",
         url="/v1/documents/doc-1/source",
         graph_name="GRAPH",
         language="en",
@@ -174,7 +174,7 @@ def test_reranker_rank_decay_confidence_and_abstention_on_unrelated_query() -> N
 def test_genie_fastapi_enforces_auth_propagates_traceparent_and_streams_sse() -> None:
     store = SQLiteHybridStore(":memory:")
     app = create_genie_app(
-        city_id="pristina",
+        city_id="metro_alpha",
         title="Test Genie",
         store=store,
         allow_anonymous_chat=False,
@@ -200,7 +200,7 @@ def test_genie_fastapi_enforces_auth_propagates_traceparent_and_streams_sse() ->
     assert client.post("/v1/chatqna", headers={"Authorization": f"Bearer {no_scope_tok}"}, json={"messages": "hi"}).status_code == 403
 
     # Non-dataprep_admin staff role cannot ingest documents (403).
-    planner_tok = mint_dev_token(sub="gent-1", name="Gent", roles=["mobility_planner"], city_scope="pristina")
+    planner_tok = mint_dev_token(sub="planner-1", name="Planner", roles=["mobility_planner"], city_scope="metro_alpha")
     r_forbid_ingest = client.post(
         "/v1/dataprep/ingest_document",
         headers={"Authorization": f"Bearer {planner_tok}"},
@@ -210,7 +210,7 @@ def test_genie_fastapi_enforces_auth_propagates_traceparent_and_streams_sse() ->
 
     # Even dataprep_admin cannot forge a reserved label directly (403).
     admin_tok = mint_dev_token(
-        sub="admin-1", name="Admin", roles=["mobility_planner", "dataprep_admin"], city_scope="pristina"
+        sub="admin-1", name="Admin", roles=["mobility_planner", "dataprep_admin"], city_scope="metro_alpha"
     )
     headers = {
         "Authorization": f"Bearer {admin_tok}",
@@ -314,7 +314,7 @@ def test_offline_translation_reports_offline_passthrough_instead_of_ok() -> None
 
 
 def test_pure_python_geo_helpers_compute_metric_distance_containment_and_area() -> None:
-    # Skopje Macedonia Square (~21.4314, 41.9959) to City Park (~21.4200, 42.0050) is ~1.38 km.
+    # Central Square (~21.4314, 41.9959) to City Park (~21.4200, 42.0050) is ~1.38 km.
     d = haversine_m(21.4314, 41.9959, 21.4200, 42.0050)
     assert 1250.0 < d < 1550.0
 

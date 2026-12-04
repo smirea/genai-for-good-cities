@@ -50,18 +50,28 @@ for (const city of cities) {
       }
     }
 
-    // Verify no cross-city leakage in compose, .env.example, pyproject.toml, or Keycloak realm.
+    // Verify ZERO cross-city leakage anywhere in the entire exported repository tree!
     const otherCities = ALL_CITIES.filter((c) => c !== city);
-    for (const rel of [
-      "infra/genie-ai/docker-compose.override.yaml",
-      "infra/genie-ai/.env.example",
-      "pyproject.toml",
-      "infra/keycloak/realm-cities-template.json",
-    ]) {
-      const txt = readFileSync(join(tmp, rel), "utf8").toLowerCase();
+    const TEXT_EXTS = new Set([".md", ".ts", ".js", ".py", ".vue", ".json", ".yaml", ".yml", ".toml", ".txt", ".html", ".css", ".ipynb", ".example"]);
+    function walkTextFiles(dir: string): string[] {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === "node_modules" || entry.name === ".venv" || entry.name === "__pycache__" || entry.name === "dist" || entry.name === ".git") continue;
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTextFiles(full));
+        else {
+          const dot = entry.name.lastIndexOf(".");
+          const ext = dot >= 0 ? entry.name.slice(dot).toLowerCase() : "";
+          if (TEXT_EXTS.has(ext) || entry.name === "LICENSE" || entry.name === "NOTICE") out.push(full);
+        }
+      }
+      return out;
+    }
+    for (const fpath of walkTextFiles(tmp)) {
+      const txt = readFileSync(fpath, "utf8").toLowerCase();
       for (const other of otherCities) {
-        if (txt.includes(other)) {
-          throw new Error(`Cross-city leakage in ${city} export: '${rel}' still mentions '${other}'`);
+        if (new RegExp(`\\b${other}\\b`, "i").test(txt)) {
+          throw new Error(`Cross-city leakage in ${city} export: '${fpath.slice(tmp.length + 1)}' mentions '${other}'`);
         }
       }
     }

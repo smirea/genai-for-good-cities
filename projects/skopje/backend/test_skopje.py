@@ -767,3 +767,19 @@ def test_fable_r3_regressions_multi_obligation_lifecycle_pii_dedup_typed_edits_a
     assert r_empty_xlsx.json()["base_confidence"] <= 0.55
     assert "no_structured_items_extracted_manual_review_required" in r_empty_xlsx.json()["extraction_flags"]
 
+    # Council R1: Reviewer cannot spoof ocr_confidence_override >= 0.75 to bypass manual OCR review (422), and zero GPL pdftoppm exists.
+    r_spoof = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-OCR-SPOOF-1",
+            "text": "Одобрение за сеча на 1 дрво липа на КО Карпош 1, КП 1234/1.",
+            "extraction_method_override": "ocr",
+            "ocr_confidence_override": 0.99,
+        },
+    )
+    assert r_spoof.status_code == 422
+    from pathlib import Path
+
+    assert "pdftoppm" not in Path(__file__).with_name("domain.py").read_text(encoding="utf-8")
+

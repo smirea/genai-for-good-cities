@@ -36,6 +36,16 @@ function copyFiltered(src: string, dst: string) {
     recursive: true,
     filter: (p) => {
       const norm = p.replaceAll("\\", "/");
+      const base = norm.split("/").pop() ?? "";
+      if (
+        base.endsWith(".sqlite3") ||
+        base.endsWith(".db") ||
+        base === ".env" ||
+        base === ".env.local" ||
+        base === ".DS_Store"
+      ) {
+        return false;
+      }
       return (
         !norm.includes("/node_modules") &&
         !norm.includes("/__pycache__") &&
@@ -43,6 +53,7 @@ function copyFiltered(src: string, dst: string) {
         !norm.includes("/.venv") &&
         !norm.includes("/dist") &&
         !norm.includes("/.audit") &&
+        !norm.includes("/exports") &&
         !norm.includes("/packages/zindi-assessment/data/raw") &&
         !norm.includes("/packages/zindi-assessment/outputs")
       );
@@ -72,10 +83,133 @@ if (existsSync(join(ROOT, ".github/workflows/ci.yml"))) {
 }
 
 mkdirSync(join(outDir, "scripts"), { recursive: true });
-for (const scriptFile of ["start-city.ts", "audit-licenses.ts", "audit-submissions.ts"]) {
+for (const scriptFile of ["audit-licenses.ts"]) {
   const full = join(ROOT, "scripts", scriptFile);
   if (existsSync(full)) cpSync(full, join(outDir, "scripts", scriptFile));
 }
+
+// Emit single-city scripts/start-city.ts with zero sibling-city references.
+const singleStartCity = `// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
+
+const ROOT = resolve(import.meta.dir, "..");
+const city = "${city}";
+const manifestPath = join(ROOT, "projects", city, "city.manifest.json");
+if (!existsSync(manifestPath)) {
+  console.error(\`City manifest not found: \${manifestPath}\`);
+  process.exit(1);
+}
+const manifest = loadCityManifest(manifestPath);
+const { opea, bff, frontend } = manifest.ports;
+console.log(\`Starting \${manifest.display_name} — OPEA :\${opea} | BFF :\${bff} | UI :\${frontend}\`);
+const devEnv = {
+  ...process.env,
+  GENIE_AUTH_MODE: process.env.GENIE_AUTH_MODE ?? "dev",
+  BFF_HOST: process.env.BFF_HOST ?? "127.0.0.1",
+};
+const procs = [
+  Bun.spawn(["uv", "run", "uvicorn", \`projects.\${city}.backend.app:app\`, "--host", "127.0.0.1", "--port", String(opea)], {
+    cwd: ROOT,
+    env: devEnv,
+    stdout: "inherit",
+    stderr: "inherit",
+  }),
+  Bun.spawn(["bun", "packages/genie-bff/src/cli.ts", "--manifest", manifestPath], {
+    cwd: ROOT,
+    env: devEnv,
+    stdout: "inherit",
+    stderr: "inherit",
+  }),
+  Bun.spawn(["bun", "run", "--cwd", join(ROOT, "projects", city, "frontend"), "dev", "--", "--port", String(frontend)], {
+    cwd: ROOT,
+    env: devEnv,
+    stdout: "inherit",
+    stderr: "inherit",
+  }),
+];
+function shutdown() {
+  for (const p of procs) {
+    try {
+      p.kill();
+    } catch {
+      // ignore
+    }
+  }
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+await Promise.race(procs.map((p) => p.exited));
+shutdown();
+`;
+writeFileSync(join(outDir, "scripts", "start-city.ts"), singleStartCity, "utf8");
+
+// Emit single-city scripts/audit-submissions.ts containing ONLY this city's compliance checks.
+const cityGuardBlock =
+  city === "pristina"
+    ? `  if (!m.footnote || !m.footnote.includes("1244")) failures.push("${city}: manifest footnote must include UNSCR 1244 (1999)");`
+    : city === "rivne"
+      ? `  if (m.supported_languages.includes("ru")) failures.push("${city}: manifest must not enable 'ru' locale");`
+      : `  if (m.access_mode !== "staff_only") failures.push("${city}: access_mode must be staff_only in v1");
+  if (!m.okf.required_chat_labels?.includes("review_status_approved")) failures.push("${city}: okf.required_chat_labels must enforce review_status_approved");`;
+
+const cityDocGuardBlock =
+  city === "pristina"
+    ? `  if (!text.includes("1244")) failures.push("${city}: submission/" + doc + " missing UNSCR 1244 (1999) footnote");
+  if (/\\bKosovo\\s+is\\s+a\\s+country\\b/i.test(text)) failures.push("${city}: submission/" + doc + " calls Kosovo a country");`
+    : "";
+
+const singleAuditScript = `// SPDX-License-Identifier: Apache-2.0
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
+
+const ROOT = resolve(import.meta.dir, "..");
+const CITY = "${city}";
+const STRICT_FINAL = Bun.argv.includes("--strict-final");
+const REQUIRED_DOSSIER_FILES = [
+  "narrative-proposal.md",
+  "responsible-ai-ethics.md",
+  "genie-ai-integration.md",
+  "pilot-and-budget-plan.md",
+  "pitch-deck.md",
+  "submission-checklist.md",
+];
+const FORBIDDEN_COMMERCIAL_VENDORS = [/\\bAWS\\b/, /\\bAmazon Web Services\\b/i, /\\bGoogle Cloud\\b/i, /\\bAzure\\b/, /\\bOpenAI API\\b/i, /\\bAnthropic\\b/i, /\\bmacOS\\b/];
+const REAL_EMAIL_RE = /\\b[A-Za-z0-9._%+-]+@(?!example\\.(?:com|org|gov)|placeholder\\.invalid)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b/g;
+
+const failures: string[] = [];
+const cityDir = join(ROOT, "projects", CITY);
+const m = loadCityManifest(join(cityDir, "city.manifest.json"));
+if (m.city_id !== CITY) failures.push(\`city_id mismatch: \${m.city_id}\`);
+${cityGuardBlock}
+
+for (const doc of REQUIRED_DOSSIER_FILES) {
+  const p = join(cityDir, "submission", doc);
+  if (!existsSync(p)) {
+    failures.push(\`missing submission/\${doc}\`);
+    continue;
+  }
+  const text = readFileSync(p, "utf8");
+  if (text.trim().length < 400) failures.push(\`submission/\${doc} unexpectedly short\`);
+  for (const pat of FORBIDDEN_COMMERCIAL_VENDORS) {
+    if (pat.test(text)) failures.push(\`submission/\${doc} matches vendor denylist \${pat}\`);
+  }
+  const emails = text.match(REAL_EMAIL_RE);
+  if (emails) failures.push(\`submission/\${doc} contains non-placeholder email(s): \${emails.join(", ")}\`);
+  if (STRICT_FINAL && text.includes("[FILL_IN")) failures.push(\`submission/\${doc} still has [FILL_IN placeholder\`);
+${cityDocGuardBlock}
+}
+
+if (failures.length > 0) {
+  console.error("SUBMISSION AUDIT FAILED:\\n" + failures.map((f) => "  - " + f).join("\\n"));
+  process.exit(1);
+}
+console.log(\`SUBMISSION CHECKS PASSED (\${CITY}): verified manifest schema, 6-doc dossier completeness, vendor denylist, PII email scan, and city guardrails.\`);
+`;
+writeFileSync(join(outDir, "scripts", "audit-submissions.ts"), singleAuditScript, "utf8");
 
 // Copy shared dependency closure (strictly single-city: excludes the other 2 cities!).
 for (const rel of [
@@ -183,6 +317,24 @@ writeFileSync(join(outDir, "pyproject.toml"), exportedPy, "utf8");
 const cityReadme = join(srcCityDir, "README.md");
 if (existsSync(cityReadme)) {
   cpSync(cityReadme, join(outDir, "README.md"));
+}
+
+// Scrub sibling-city & multi-city monorepo references inside the exported submission-checklist.md
+// so the standalone repository is 100% single-city clean (Official Rules §7 & §16).
+const exportedChecklist = join(outDir, "projects", city, "submission", "submission-checklist.md");
+if (existsSync(exportedChecklist)) {
+  const otherCities = ["pristina", "rivne", "skopje"].filter((c) => c !== city);
+  let cl = readFileSync(exportedChecklist, "utf8");
+  cl = cl
+    .replaceAll("3-city development monorepo", "standalone single-city repository")
+    .replaceAll("(Pristina, Rivne, OR Skopje)", `(${manifest.display_name})`)
+    .replaceAll("with zero files from Pristina or Rivne:", "containing only this single city track:")
+    .replaceAll("with zero files from Pristina or Skopje:", "containing only this single city track:")
+    .replaceAll("with zero files from Rivne or Skopje:", "containing only this single city track:");
+  for (const other of otherCities) {
+    cl = cl.replace(new RegExp(`\\b${other}\\b`, "gi"), "other cities");
+  }
+  writeFileSync(exportedChecklist, cl, "utf8");
 }
 
 // Ensure projects/__init__.py exists for clean Python module resolution in standalone export.
