@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -752,6 +753,8 @@ def _execute_model_tool_call(
         fpath = files_by_sid.get(sid)
         if fpath is None:
             raise ValueError(f"Unknown GeoJSON source_id '{sid}'. Available: {sorted(files_by_sid)}")
+        if fpath.stat().st_size > 50 * 1024 * 1024:
+            raise ValueError(f"GeoJSON file '{fpath.name}' exceeds 50 MB in-memory analysis cap.")
         pfilter: dict[str, str] = {}
         for tok in parts[1:]:
             if "=" in tok:
@@ -782,7 +785,38 @@ def _execute_model_tool_call(
     raise ValueError(f"Unsupported tool '{tool_name}'")
 
 
-def _load_checkpoint(checkpoint_path: Path) -> dict[str, SubmissionEntry]:
+def _compute_run_fingerprint(
+    *,
+    model_id: str,
+    model_revision: str,
+    runtime_mode: str,
+    split: str,
+    enable_thinking: bool,
+    max_tool_steps: int,
+    max_calls: int,
+    max_tokens: int,
+    questions_csv: Path,
+    manifest_csv: Path,
+) -> str:
+    h = hashlib.sha256()
+    meta = {
+        "model_id": model_id,
+        "model_revision": model_revision,
+        "runtime_mode": runtime_mode,
+        "split": split,
+        "enable_thinking": enable_thinking,
+        "max_tool_steps": max_tool_steps,
+        "max_calls": max_calls,
+        "max_tokens": max_tokens,
+    }
+    h.update(json.dumps(meta, sort_keys=True).encode("utf-8"))
+    for path in (questions_csv, manifest_csv):
+        if path.exists():
+            h.update(path.read_bytes())
+    return h.hexdigest()[:24]
+
+
+def _load_checkpoint(checkpoint_path: Path, *, expected_fingerprint: str) -> dict[str, SubmissionEntry]:
     loaded: dict[str, SubmissionEntry] = {}
     if not checkpoint_path.exists():
         return loaded
@@ -792,6 +826,10 @@ def _load_checkpoint(checkpoint_path: Path) -> dict[str, SubmissionEntry]:
             continue
         try:
             rec = json.loads(line)
+            if rec.get("run_fingerprint") != expected_fingerprint:
+                continue
+            if rec.get("status") != "ok":
+                continue
             qid = str(rec["question_id"])
             loaded[qid] = SubmissionEntry(
                 question_id=qid,
@@ -803,7 +841,13 @@ def _load_checkpoint(checkpoint_path: Path) -> dict[str, SubmissionEntry]:
     return loaded
 
 
-def _append_checkpoint(checkpoint_path: Path, entry: SubmissionEntry) -> None:
+def _append_checkpoint(
+    checkpoint_path: Path,
+    entry: SubmissionEntry,
+    *,
+    status: str,
+    run_fingerprint: str,
+) -> None:
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     with checkpoint_path.open("a", encoding="utf-8") as fh:
         fh.write(
@@ -812,6 +856,8 @@ def _append_checkpoint(checkpoint_path: Path, entry: SubmissionEntry) -> None:
                     "question_id": entry.question_id,
                     "answer": entry.answer,
                     "evidence": entry.evidence,
+                    "status": status,
+                    "run_fingerprint": run_fingerprint,
                 },
                 ensure_ascii=False,
             )
@@ -833,6 +879,7 @@ def run_zindi_pipeline(
     max_tool_steps: int = 4,
     allow_offline_test_output: bool = False,
     resume_from_checkpoint: bool = False,
+    model_revision: str = "main",
 ) -> dict[str, Any]:
     questions = load_questions_csv(questions_csv, split=split)
     manifest = _merge_allowed_datasets(load_source_manifest(manifest_csv), manifest_csv, sources_dir)
@@ -862,7 +909,8 @@ def run_zindi_pipeline(
         effective_output_md = output_md.with_name(f"{output_md.stem}.offline_smoke{output_md.suffix}")
         offline_smoke_redirect = True
 
-    # Build a lazy manifest-wide BM25 index ONLY if any question omits/misses source_ids.
+    # Build a lazy manifest-wide BM25 index restricted strictly to manifest-listed official sources
+    # (only falling back to directory scan if the manifest itself resolved zero files).
     all_manifest_files: list[tuple[str, Path]] = []
     seen_paths: set[Path] = set()
     for sid, meta in manifest.items():
@@ -870,10 +918,11 @@ def run_zindi_pipeline(
         if fp is not None:
             all_manifest_files.append((sid, fp))
             seen_paths.add(fp.resolve())
-    for fp in by_rel.values():
-        if fp.resolve() not in seen_paths:
-            all_manifest_files.append((fp.stem, fp))
-            seen_paths.add(fp.resolve())
+    if not all_manifest_files:
+        for fp in by_rel.values():
+            if fp.resolve() not in seen_paths:
+                all_manifest_files.append((fp.stem, fp))
+                seen_paths.add(fp.resolve())
 
     bm25_index: ManifestBM25Index | None = None
 
@@ -889,7 +938,7 @@ def run_zindi_pipeline(
         if m_tool:
             ans = m_tool.group(1).strip()
         else:
-            m_ex = re.search(r"SOURCE_EXCERPTS:\n([\s\S]+?)\n(?:TABULAR_SCHEMA:|TOOLS:|Write a concise)", prompt)
+            m_ex = re.search(r"SOURCE_EXCERPTS:\n([\s\S]+?)\n(?:TABULAR_SCHEMA:|TOOLS:|FINAL STEP:|Write a concise)", prompt)
             if m_ex:
                 excerpt_text = m_ex.group(1).strip()
                 ans = f"Source excerpt retrieved (run with ZINDI_USE_LIVE_MODEL=1 for synthesis): {excerpt_text[:400]}"
@@ -899,8 +948,24 @@ def run_zindi_pipeline(
         return RawModelOutput(text=ans, generated_token_count=approx_tokens, thinking_token_count=0)
 
     invoker = model_invoke_fn or _default_offline_invoker
+    run_fingerprint = _compute_run_fingerprint(
+        model_id=gateway.spec.model_id,
+        model_revision=model_revision,
+        runtime_mode="live" if model_invoke_fn is not None else "offline_stub",
+        split=split.lower(),
+        enable_thinking=enable_thinking,
+        max_tool_steps=max_tool_steps,
+        max_calls=gateway.max_calls,
+        max_tokens=gateway.max_generated_tokens,
+        questions_csv=questions_csv,
+        manifest_csv=manifest_csv,
+    )
     checkpoint_path = effective_output_md.with_suffix(".checkpoint.jsonl")
-    prior_entries = _load_checkpoint(checkpoint_path) if resume_from_checkpoint else {}
+    if not resume_from_checkpoint and checkpoint_path.exists():
+        checkpoint_path.unlink()
+    prior_entries = (
+        _load_checkpoint(checkpoint_path, expected_fingerprint=run_fingerprint) if resume_from_checkpoint else {}
+    )
 
     entries: list[SubmissionEntry] = []
     question_errors: dict[str, str] = {}
@@ -912,6 +977,7 @@ def run_zindi_pipeline(
             continue
 
         sql_ws = TabularSQLWorkspace()
+        row_status = "ok"
         try:
             resolved_files: list[tuple[str, Path]] = []
             for sid in row.source_ids:
@@ -961,7 +1027,7 @@ def run_zindi_pipeline(
                 files_by_sid = {sid: fp for sid, fp in resolved_files}
                 for sid, fp in resolved_files:
                     sql_ws.load_file(sid, fp)
-                schema_block = sql_ws.schema_summary(max_chars=2400)
+                schema_block = sql_ws.schema_summary(max_chars=6000)
 
                 if excerpts:
                     joined_excerpts = "\n\n".join(excerpts)[:7000]
@@ -984,13 +1050,19 @@ def run_zindi_pipeline(
                 final_answer = "Insufficient evidence in the provided source files."
 
                 for step in range(max_tool_steps + 1):
+                    is_final_step = step == max_tool_steps or gateway.remaining_calls(row.question_id) <= 1
                     history_block = ("\n".join(scratch_history) + "\n") if scratch_history else ""
+                    active_tools_block = (
+                        "FINAL STEP: Do NOT emit TOOL_CALL. Output your concise natural English final answer now.\n"
+                        if is_final_step
+                        else tools_block
+                    )
                     prompt = (
                         f"Question ID: {row.question_id}\n"
                         f"Context: {row.context}\n"
                         f"Question: {row.question}\n"
                         f"{evidence_block}"
-                        f"{tools_block}"
+                        f"{active_tools_block}"
                         f"{history_block}"
                         "Write a concise natural English answer containing only verified elements, exact units, and scope. "
                         "If the provided evidence does not answer the question, state Insufficient evidence."
@@ -1004,7 +1076,7 @@ def run_zindi_pipeline(
                         enable_thinking=enable_thinking,
                     )
                     clean_out, _ = strip_thinking_blocks(raw_out)
-                    parsed_call = _parse_tool_call(clean_out) if step < max_tool_steps else None
+                    parsed_call = _parse_tool_call(clean_out) if not is_final_step else None
                     if parsed_call is not None and gateway.remaining_calls(row.question_id) >= 1:
                         t_name, t_arg = parsed_call
                         try:
@@ -1018,7 +1090,12 @@ def run_zindi_pipeline(
                         except Exception as tool_exc:
                             scratch_history.append(f"TOOL_ERROR[{t_name}]: {tool_exc}")
                         continue
-                    final_answer = _extract_final_answer(clean_out) or "Insufficient evidence in the provided source files."
+                    extracted = _extract_final_answer(clean_out)
+                    # Never ship a raw TOOL_CALL line as the final submission answer.
+                    if not extracted or _parse_tool_call(extracted) is not None or re.match(r"^\s*TOOL_CALL\s*:", extracted, re.IGNORECASE):
+                        final_answer = "Insufficient evidence in the provided source files."
+                    else:
+                        final_answer = extracted
                     break
 
                 # Optional bounded numeric consistency repair if tool results produced numbers absent from final answer.
@@ -1045,13 +1122,15 @@ def run_zindi_pipeline(
                         enable_thinking=False,
                     )
                     clean_rep, _ = strip_thinking_blocks(repaired)
-                    if clean_rep:
-                        final_answer = _extract_final_answer(clean_rep)
+                    rep_extracted = _extract_final_answer(clean_rep) if clean_rep else ""
+                    if rep_extracted and _parse_tool_call(rep_extracted) is None:
+                        final_answer = rep_extracted
 
             entry = SubmissionEntry(question_id=row.question_id, answer=final_answer, evidence=evidence)
         except TrainTestLeakageError:
             raise
         except Exception as exc:
+            row_status = "error"
             question_errors[row.question_id] = f"{type(exc).__name__}: {exc}"
             entry = SubmissionEntry(
                 question_id=row.question_id,
@@ -1062,7 +1141,7 @@ def run_zindi_pipeline(
             sql_ws.close()
 
         entries.append(entry)
-        _append_checkpoint(checkpoint_path, entry)
+        _append_checkpoint(checkpoint_path, entry, status=row_status, run_fingerprint=run_fingerprint)
 
     md = render_submission_markdown(entries, template=template)
     expected_ids = template.question_ids if (template and template.question_ids) else [q.question_id for q in questions]
@@ -1072,10 +1151,19 @@ def run_zindi_pipeline(
 
     effective_output_md.parent.mkdir(parents=True, exist_ok=True)
     effective_output_md.write_text(md, encoding="utf-8")
+    upload_ready = (
+        split.lower() == "test"
+        and model_invoke_fn is not None
+        and not offline_smoke_redirect
+        and len(question_errors) == 0
+        and len(validation_errors) == 0
+    )
     return {
         "questions_answered": len(entries),
         "output_path": str(effective_output_md),
         "offline_smoke_redirect": offline_smoke_redirect,
+        "upload_ready": upload_ready,
+        "run_fingerprint": run_fingerprint,
         "checkpoint_path": str(checkpoint_path),
         "question_errors": question_errors,
         "validation_errors": validation_errors,

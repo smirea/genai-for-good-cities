@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Pinned OSI-permissive dependencies for ZindiSubmission.ipynb (Profile A: Qwen/Qwen3-1.7B)
+# Non-generative analytical tools (all Apache-2.0 / MIT / BSD):
+pdfplumber>=0.11.5,<0.12
+pypdfium2>=4.30.0,<5.0
+python-docx>=1.1.2,<2.0
+openpyxl>=3.1.5,<4.0
+pyproj>=3.7.1,<4.0
+pillow>=10.4.0,<12.0
+# Live <=3B HuggingFace inference (Profile A: Qwen/Qwen3-1.7B; Profile B Qwen/Qwen3.5-2B requires transformers>=5.2.0):
+torch>=2.4.0,<3.0
+transformers>=4.51.0,<5.0
+accelerate>=1.0.0,<2.0

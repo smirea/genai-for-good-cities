@@ -131,11 +131,27 @@ def run_ab_comparison(
         scores_a = score_submission_against_train_csv(out_a, train_csv)
         scores_b = score_submission_against_train_csv(out_b, train_csv)
 
-    decision = decide_promotion(scores_a, scores_b)
+    if invoker_a is None or invoker_b is None:
+        decision = PromotionDecision(
+            promote_b=False,
+            reason="Promotion requires two verified live model invokers (invoker_a and invoker_b); offline stubs cannot promote Profile B.",
+            score_a=scores_a,
+            score_b=scores_b,
+        )
+    elif rep_b.get("question_errors"):
+        decision = PromotionDecision(
+            promote_b=False,
+            reason=f"Profile B had {len(rep_b['question_errors'])} unresolved processing error(s); keeping Profile A.",
+            score_a=scores_a,
+            score_b=scores_b,
+        )
+    else:
+        decision = decide_promotion(scores_a, scores_b)
 
     payload = {
         "profile_a": {"model": "Qwen/Qwen3-1.7B", "scores": scores_a, "budget": rep_a["budget_summary"]},
         "profile_b": {"model": "Qwen/Qwen3.5-2B", "scores": scores_b, "budget": rep_b["budget_summary"]},
+        "live_verified": invoker_a is not None and invoker_b is not None,
         "promote_b": decision.promote_b,
         "reason": decision.reason,
     }

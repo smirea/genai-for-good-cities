@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -837,9 +838,28 @@ def _sanitize_sql_ident(name: str, fallback: str = "col") -> str:
     return cleaned[:60]
 
 
-def _coerce_sql_value(raw: Any) -> int | float | str | None:
+_IDENTIFIER_COL_RE = re.compile(
+    r"(?:^|_)(?:id|code|zip|postal|phone|gtfs|stop|route|trip|shape|service|parcel|permit|key|ref)(?:$|_)",
+    re.IGNORECASE,
+)
+_NUMERIC_METRIC_COL_RE = re.compile(
+    r"(?:^|_)(?:count|cnt|num|total|sum|avg|mean|min|max|qty|quantity|km|m|m2|ha|pct|percent|rate|cost|price|fee|kwh|mwh|gcal|minutes|seconds|hours|year|age|dbh|height|area|length|lat|lon|latitude|longitude)(?:$|_)",
+    re.IGNORECASE,
+)
+
+
+def _is_identifier_column(col_name: str) -> bool:
+    if _NUMERIC_METRIC_COL_RE.search(col_name):
+        return False
+    return bool(_IDENTIFIER_COL_RE.search(col_name))
+
+
+def _coerce_sql_value(raw: Any, *, force_text: bool = False) -> int | float | str | None:
     if raw is None:
         return None
+    if force_text:
+        s = str(raw).strip()
+        return s if s != "" else None
     if isinstance(raw, bool):
         return int(raw)
     if isinstance(raw, int | float):
@@ -847,6 +867,9 @@ def _coerce_sql_value(raw: Any) -> int | float | str | None:
     s = str(raw).strip()
     if s == "":
         return None
+    # Preserve leading-zero numeric identifiers (e.g. GTFS stop/route IDs like "00123") as TEXT.
+    if re.fullmatch(r"0\d+", s):
+        return s
     if re.fullmatch(r"-?\d+", s):
         try:
             return int(s)
@@ -919,16 +942,30 @@ class TabularSQLWorkspace:
             col_names.append(cand)
 
         col_types: list[str] = []
-        sample_rows = [r for _, r in data_rows[:200]]
-        for c_idx in range(len(col_names)):
-            vals = [_coerce_sql_value(r[c_idx]) if c_idx < len(r) else None for r in sample_rows]
-            non_null = [v for v in vals if v is not None]
-            if non_null and all(isinstance(v, int) for v in non_null):
-                col_types.append("INTEGER")
-            elif non_null and all(isinstance(v, int | float) for v in non_null):
+        for c_idx, cname in enumerate(col_names):
+            if _is_identifier_column(cname):
+                col_types.append("TEXT")
+                continue
+            saw_int = False
+            saw_float = False
+            saw_text = False
+            for _, r in data_rows:
+                val = _coerce_sql_value(r[c_idx]) if c_idx < len(r) else None
+                if val is None:
+                    continue
+                if isinstance(val, int) and not isinstance(val, bool):
+                    saw_int = True
+                elif isinstance(val, float):
+                    saw_float = True
+                else:
+                    saw_text = True
+                    break
+            if saw_text or (not saw_int and not saw_float):
+                col_types.append("TEXT")
+            elif saw_float:
                 col_types.append("REAL")
             else:
-                col_types.append("TEXT")
+                col_types.append("INTEGER")
 
         col_defs = ['"__row_num__" INTEGER'] + [
             f'"{cname}" {ctype}' for cname, ctype in zip(col_names, col_types, strict=True)
@@ -942,7 +979,7 @@ class TabularSQLWorkspace:
             row_tuple: list[Any] = [row_num]
             for c_idx, ctype in enumerate(col_types):
                 raw_val = vals[c_idx] if c_idx < len(vals) else None
-                coerced = _coerce_sql_value(raw_val)
+                coerced = _coerce_sql_value(raw_val, force_text=(ctype == "TEXT"))
                 if ctype == "TEXT" and coerced is not None:
                     coerced = str(coerced)
                 elif ctype in {"INTEGER", "REAL"} and isinstance(coerced, str):
@@ -1006,7 +1043,7 @@ class TabularSQLWorkspace:
                     loaded.append(tname)
         return loaded
 
-    def schema_summary(self, *, max_chars: int = 2500) -> str:
+    def schema_summary(self, *, max_chars: int = 6000) -> str:
         if not self.tables:
             return ""
         parts: list[str] = []
@@ -1032,6 +1069,8 @@ class TabularSQLWorkspace:
             sqlite3.SQLITE_READ,
             sqlite3.SQLITE_FUNCTION,
         }
+        if hasattr(sqlite3, "SQLITE_RECURSIVE"):
+            allowed_actions.add(sqlite3.SQLITE_RECURSIVE)
 
         def _authorizer(action: int, _arg1: Any, _arg2: Any, _db: Any, _trigger: Any) -> int:
             return sqlite3.SQLITE_OK if action in allowed_actions else sqlite3.SQLITE_DENY
@@ -1064,11 +1103,18 @@ class IndexedChunk:
 
 
 def _tokenize_bm25(text: str) -> list[str]:
-    return [
-        tok
-        for tok in re.findall(r"[a-z0-9_]{2,}", text.lower())
-        if tok not in _BM25_STOPWORDS
-    ]
+    """Unicode-aware BM25 tokenizer preserving Cyrillic/diacritics plus ASCII-folded forms."""
+    out: list[str] = []
+    for raw_tok in re.findall(r"[^\W_]{2,}", text.casefold(), flags=re.UNICODE):
+        if raw_tok in _BM25_STOPWORDS:
+            continue
+        out.append(raw_tok)
+        folded = "".join(
+            ch for ch in unicodedata.normalize("NFKD", raw_tok) if not unicodedata.combining(ch)
+        )
+        if folded and folded != raw_tok and len(folded) >= 2 and folded not in _BM25_STOPWORDS:
+            out.append(folded)
+    return out
 
 
 class ManifestBM25Index:

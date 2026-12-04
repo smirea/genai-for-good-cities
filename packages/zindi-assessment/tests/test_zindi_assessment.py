@@ -770,3 +770,141 @@ def test_pipeline_generalizes_to_missing_source_ids_sql_sheet2_docx_image_geojso
         assert "1.0 km" in md
         assert gw.ledger("Q_SQL").calls_used == 2
 
+
+def test_zindi_unicode_bm25_sql_typing_recursive_cte_fingerprinted_checkpoints_and_tool_call_guard() -> None:
+    import re
+
+    from zindi_assessment.ab_eval import run_ab_comparison
+    from zindi_assessment.tools import ManifestBM25Index, TabularSQLWorkspace
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        sources = root / "sources"
+        sources.mkdir()
+
+        # 1. Unicode BM25 matches Cyrillic and Albanian/accented Latin tokens.
+        uni_txt = sources / "regional_note.txt"
+        uni_txt.write_text("Община Пловдив: насадени 14 липи во центарот. Prishtinë corridor 7C.", encoding="utf-8")
+        bm25 = ManifestBM25Index.build_from_files([("S_UNI", uni_txt)])
+        assert [c.source_id for _, c in bm25.search("липи центарот", top_k=2)] == ["S_UNI"]
+        assert [c.source_id for _, c in bm25.search("Prishtine", top_k=2)] == ["S_UNI"]
+
+        # 2. SQL workspace preserves leading-zero GTFS IDs, scans past row 200 for types, and allows WITH RECURSIVE.
+        gtfs_csv = sources / "stops.csv"
+        with gtfs_csv.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["stop_id", "zone_code", "fare_val"])
+            for i in range(1, 210):
+                w.writerow([f"00{i:03d}", f"0{i % 9}", str(i)])
+            w.writerow(["00999", "09", "FREE_PASS"])
+        ws = TabularSQLWorkspace()
+        ws.load_file("S_GTFS", gtfs_csv)
+        try:
+            r_id = ws.execute_readonly_sql("SELECT stop_id, fare_val FROM stops WHERE stop_id = '00999'")
+            assert r_id["rows"] == [{"stop_id": "00999", "fare_val": "FREE_PASS"}]
+            r_rec = ws.execute_readonly_sql(
+                "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 3) SELECT SUM(x) AS s FROM cnt"
+            )
+            assert r_rec["rows"] == [{"s": 6}]
+        finally:
+            ws.close()
+
+        # 3. Fingerprinted checkpointing retries errors, rejects cross-model reuse, and guards trailing TOOL_CALL leaks.
+        manifest = root / "SourceManifest.csv"
+        with manifest.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["source_id", "filename"])
+            w.writerow(["S_UNI", "regional_note.txt"])
+            w.writerow(["S_GTFS", "stops.csv"])
+
+        qcsv = root / "Test.csv"
+        with qcsv.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["ID", "domain", "question", "context", "source_ids"])
+            w.writerow(["Q1", "transport", "What does regional_note say?", "", "S_UNI"])
+            w.writerow(["Q2", "transport", "Count stops in stops.csv", "", "S_GTFS"])
+
+        attempt = {"q1_calls": 0}
+
+        def flaky_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
+            _ = (max_new_tokens, seed)
+            m = re.search(r"Question ID:\s*(\S+)", prompt)
+            qid = m.group(1) if m else ""
+            if qid == "Q1":
+                attempt["q1_calls"] += 1
+                if attempt["q1_calls"] == 1:
+                    raise RuntimeError("Transient Q1 failure")
+                return RawModelOutput(text="14 linden trees planted in center.", generated_token_count=8)
+            # Always emit a raw TOOL_CALL even on final step -> must NEVER leak into Submission.md.
+            return RawModelOutput(text="TOOL_CALL: SQL_QUERY SELECT COUNT(*) FROM stops", generated_token_count=10)
+
+        out_md = root / "Submission.md"
+        rep1 = run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=out_md,
+            gateway=GenerationGateway("Qwen/Qwen3-1.7B", seed=42),
+            split="test",
+            model_invoke_fn=flaky_invoker,
+            max_tool_steps=1,
+            resume_from_checkpoint=False,
+        )
+        assert rep1["upload_ready"] is False
+        assert "Q1" in rep1["question_errors"]
+        assert "TOOL_CALL:" not in out_md.read_text(encoding="utf-8")
+
+        # Resume with SAME model retries Q1 (status=="error") and marks upload_ready=True.
+        rep2 = run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=out_md,
+            gateway=GenerationGateway("Qwen/Qwen3-1.7B", seed=42),
+            split="test",
+            model_invoke_fn=flaky_invoker,
+            max_tool_steps=1,
+            resume_from_checkpoint=True,
+        )
+        assert rep2["upload_ready"] is True
+        assert rep2["question_errors"] == {}
+        assert "14 linden trees" in out_md.read_text(encoding="utf-8")
+
+        # Switching model invalidates checkpoint fingerprint -> Q1 is NOT reused from Qwen3-1.7B!
+        calls_other_model: list[str] = []
+
+        def other_model_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
+            _ = (max_new_tokens, seed)
+            m = re.search(r"Question ID:\s*(\S+)", prompt)
+            if m:
+                calls_other_model.append(m.group(1))
+            return RawModelOutput(text="Fresh granite model answer.", generated_token_count=6)
+
+        run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=out_md,
+            gateway=GenerationGateway("ibm-granite/granite-3.3-2b-instruct", seed=42),
+            split="test",
+            model_invoke_fn=other_model_invoker,
+            max_tool_steps=1,
+            resume_from_checkpoint=True,
+        )
+        assert "Q1" in calls_other_model and "Q2" in calls_other_model
+
+        # 4. A/B runner never promotes Profile B without two verified live invokers.
+        train_csv = root / "Train.csv"
+        with train_csv.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["ID", "domain", "question", "context", "source_ids", "answer"])
+            w.writerow(["TR1", "transport", "Note check", "", "S_UNI", "14 linden trees"])
+        ab = run_ab_comparison(
+            train_csv=train_csv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            work_dir=root / "ab_offline",
+        )
+        assert ab["live_verified"] is False
+        assert ab["promote_b"] is False
+

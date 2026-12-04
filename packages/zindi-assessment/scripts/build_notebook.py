@@ -38,13 +38,17 @@ def build_notebook(output_path: Path = OUT_NB) -> Path:
 
 ## Compliance Guarantees
 - **Single Generative Model (<= 3.0B parameters, Apache-2.0, ungated):**
-  - Default baseline: `Qwen/Qwen3-1.7B` (2,031,739,904 params, Apache-2.0)
+  - Default primary baseline (**Profile A**): `Qwen/Qwen3-1.7B` (2,031,739,904 params, Apache-2.0, `transformers>=4.51.0,<5.0`)
   - Pre-run alternative: `ibm-granite/granite-3.3-2b-instruct` (2,533,539,840 params, Apache-2.0)
-  - Opt-in multimodal candidate: `Qwen/Qwen3.5-2B` (2,274,069,824 params, Apache-2.0; loads via `AutoModelForImageTextToText` + `AutoProcessor`, promote only after A/B check on `Train.csv`)
+  - Experimental Profile B (kept out of primary submission until live A/B passes): `Qwen/Qwen3.5-2B` (2,274,069,824 params, Apache-2.0; requires `transformers>=5.2.0`; text-only invocation in this notebook unless vision tensors are explicitly enabled)
+- **Live Profile A Run Command (fresh output directory, upload generated `Submission.md`, NOT `SampleSubmission.md`):**
+  ```bash
+  ZINDI_USE_LIVE_MODEL=1 ZINDI_MODEL_ID=Qwen/Qwen3-1.7B ZINDI_DATA_DIR=./data/raw \
+    ZINDI_OUTPUT_MD=./outputs/live_profile_a/Submission.md python run_zindi_notebook.py
+  ```
 - **Hard Per-Question Budget Guard:** Maximum **15 model calls** and **12,000 generated tokens** per question (clamped at initialization, pre-inference reservation + post-inference reconciliation including thinking tokens, tool-use steps, and self-checks). Thinking mode is disabled by default (`enable_thinking=False`) and `<think>` blocks are stripped before writing answers.
-- **Non-Generative Analytical Tools Only:** `pdfplumber`, `pypdfium2` + optional Tesseract CTC OCR, `python-docx`, all-sheet `openpyxl`, in-memory read-only SQLite `TabularSQLWorkspace` (CSV/GTFS/XLSX SQL with `__row_num__` receipts), `pyproj` metric GeoJSON analyzer (LineString/Polygon/buffer), streaming CityJSON/CityJSONSeq (`GroundSurface` footprint), manifest-wide BM25 retriever, AST-safe calculator. Zero GPL rasterizers; no SmolDocling, TrOCR, or TableFormer.
-- **Strict Train/Test Separation:** Test questions and sources are strictly inference-only.
-- **Safe Submission Guard:** Running on `Test.csv` without `ZINDI_USE_LIVE_MODEL=1` redirects `Submission.md` to `Submission.offline_smoke.md` so stub excerpts can never be uploaded by mistake.
+- **Non-Generative Analytical Tools Only:** `pdfplumber`, `pypdfium2` + optional Tesseract CTC OCR, `python-docx`, all-sheet `openpyxl`, in-memory read-only SQLite `TabularSQLWorkspace` (full-scan typing preserving leading-zero GTFS IDs, `WITH RECURSIVE`, `__row_num__` receipts), `pyproj` metric GeoJSON analyzer (LineString/Polygon/buffer), streaming CityJSON/CityJSONSeq (`GroundSurface` footprint), Unicode-aware manifest-only BM25 retriever, AST-safe calculator. Zero GPL rasterizers; no SmolDocling, TrOCR, or TableFormer.
+- **Strict Train/Test Separation & Fingerprinted Checkpointing:** Test questions and sources are strictly inference-only. Checkpoints fingerprint `(model_id, model_revision, runtime_mode, data hashes, settings)` and automatically retry error rows. Running on `Test.csv` without `ZINDI_USE_LIVE_MODEL=1` redirects `Submission.md` to `Submission.offline_smoke.md` so stub excerpts can never be uploaded by mistake.
 """
         )
     )
@@ -92,10 +96,12 @@ random.seed(SEED)
 
 # Freeze ONE model per run (never switch mid-run):
 MODEL_ID = os.getenv("ZINDI_MODEL_ID", "Qwen/Qwen3-1.7B")
+MODEL_REVISION = os.getenv("ZINDI_MODEL_REVISION", "main")
 ENABLE_THINKING_ON_MATH = os.getenv("ZINDI_ENABLE_THINKING", "0") == "1"
 USE_LIVE_HF_MODEL = os.getenv("ZINDI_USE_LIVE_MODEL", "0") == "1"
 ALLOW_OFFLINE_SMOKE = os.getenv("ZINDI_ALLOW_OFFLINE_SMOKE", "0") == "1"
-RESUME_CHECKPOINT = os.getenv("ZINDI_RESUME_CHECKPOINT", "1") == "1"
+# Default to fresh runs (0); enable fingerprinted resume (1) only when continuing an interrupted run.
+RESUME_CHECKPOINT = os.getenv("ZINDI_RESUME_CHECKPOINT", "0") == "1"
 
 DATA_DIR = Path(os.getenv("ZINDI_DATA_DIR", "./data/raw"))
 SOURCES_DIR = DATA_DIR / "sources"
@@ -105,8 +111,8 @@ SAMPLE_SUBMISSION_MD = DATA_DIR / "SampleSubmission.md"
 OUTPUT_MD = Path(os.getenv("ZINDI_OUTPUT_MD", "./outputs/Submission.md"))
 
 print(
-    f"Configured model={MODEL_ID} | live_hf={USE_LIVE_HF_MODEL} | thinking={ENABLE_THINKING_ON_MATH} "
-    f"| resume={RESUME_CHECKPOINT} | seed={SEED}"
+    f"Configured model={MODEL_ID}@{MODEL_REVISION} | live_hf={USE_LIVE_HF_MODEL} "
+    f"| thinking={ENABLE_THINKING_ON_MATH} | resume={RESUME_CHECKPOINT} | seed={SEED}"
 )
 """
         )
@@ -124,7 +130,12 @@ print(
     cells.append(
         nbf.v4.new_code_cell(
             """# Cell 6: Live Open-Source HuggingFace Transformers Loader (text + multimodal VLM support)
-def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENABLE_THINKING_ON_MATH):
+def build_hf_invoker(
+    model_id: str,
+    seed: int = 42,
+    enable_thinking: bool = ENABLE_THINKING_ON_MATH,
+    revision: str = MODEL_REVISION,
+):
     import torch
 
     spec = APPROVED_ZINDI_MODELS.get(model_id)
@@ -140,11 +151,13 @@ def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENAB
     )
 
     if spec.supports_vision:
+        # Experimental Profile B (requires transformers>=5.2.0 for qwen3_5; text-only prompt path).
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
-        processor = AutoProcessor.from_pretrained(model_id)
+        processor = AutoProcessor.from_pretrained(model_id, revision=revision)
         model = AutoModelForImageTextToText.from_pretrained(
             model_id,
+            revision=revision,
             torch_dtype="auto",
             device_map="auto",
         )
@@ -193,9 +206,10 @@ def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENAB
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_id)
+    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
+        revision=revision,
         torch_dtype="auto",
         device_map="auto",
     )
@@ -245,7 +259,7 @@ def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENAB
 def run_submission():
     gateway = GenerationGateway(model_id=MODEL_ID, seed=SEED)
     invoker = (
-        build_hf_invoker(MODEL_ID, seed=SEED, enable_thinking=ENABLE_THINKING_ON_MATH)
+        build_hf_invoker(MODEL_ID, seed=SEED, enable_thinking=ENABLE_THINKING_ON_MATH, revision=MODEL_REVISION)
         if USE_LIVE_HF_MODEL
         else None
     )
@@ -267,11 +281,17 @@ def run_submission():
         enable_thinking=ENABLE_THINKING_ON_MATH,
         allow_offline_test_output=ALLOW_OFFLINE_SMOKE,
         resume_from_checkpoint=RESUME_CHECKPOINT,
+        model_revision=MODEL_REVISION,
     )
     if report.get("offline_smoke_redirect"):
         print(
-            "WARNING: ZINDI_USE_LIVE_MODEL=0 diverted test output to "
+            "DO NOT UPLOAD: ZINDI_USE_LIVE_MODEL=0 diverted test output to "
             f"{report['output_path']} so offline stub excerpts are never uploaded as Submission.md."
+        )
+    elif not report.get("upload_ready"):
+        print(
+            f"DO NOT UPLOAD: unresolved question_errors={len(report.get('question_errors', {}))}. "
+            "Fix errors and rerun with ZINDI_RESUME_CHECKPOINT=1 to retry failed rows."
         )
     print("Submission generated & validated:", report)
     return report
