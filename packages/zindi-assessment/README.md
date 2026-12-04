@@ -1,0 +1,34 @@
+# Phase 1 Step 1 — Zindi Technical Assessment Pipeline
+
+Shared open-source (Apache-2.0) technical assessment harness for the [IEEE HT × UNDP GenAI for Good Challenge: Cities Edition on Zindi](https://zindi.world/competitions/GenAI-for-Good-Challenge).
+
+## Why This Matters First
+- Zindi filters the **top 100 provisional teams** before the expert panel reads any city narrative proposal.
+- Zindi allows **1 submission/day** and **20 submissions total** before **2026-12-14T04:59:00Z** (13 December 2026, 23:59 EST).
+- Top-100 teams have **48 hours** to submit reproducible code that passes model, budget, and Train/Test separation audits.
+
+## Hard Rule Compliance Built Into Code
+1. **One Generative Model <= 3,000,000,000 Parameters (`budget.py`):**
+   - Verified directly against HuggingFace `safetensors.total` (2026-12-04):
+     - Default text baseline: `Qwen/Qwen3-1.7B` (2,031,739,904 params, Apache-2.0, ungated)
+     - Pre-run alternative: `ibm-granite/granite-3.3-2b-instruct` (2,533,539,840 params, Apache-2.0, ungated)
+     - Opt-in multimodal candidate: `Qwen/Qwen3.5-2B` (2,274,069,824 params, Apache-2.0, ungated, `image-text-to-text`)
+   - Explicitly blocks models > 3.0B (`Qwen2.5-3B-Instruct` 3.086B, `Llama-3.2-3B` 3.213B, `SmolLM3-3B` 3.075B, `granite-4.0-micro` 3.403B).
+2. **Pre-Inference Budget Reservation (`GenerationGateway`):**
+   - Reserves 1 call + `max_new_tokens` BEFORE invoking the model, reconciles raw generated tokens (including thinking tokens, retries, self-checks), and hard-fails before exceeding **15 calls** or **12,000 generated tokens per question**.
+3. **Non-Generative Analytical Tools Only (`tools.py`):**
+   - `pypdf` (BSD-3-Clause), `pdfplumber` (MIT), `openpyxl` (MIT), `pyproj` (MIT — metric CRS reprojection before buffers/areas), streaming 3D BAG CityJSON inspector (`EPSG:28992`), AST-safe math evaluator, unit conversions (`1 Gcal = 1.163 MWh`, `m³ -> kWh`, `C/pi -> DBH`, `m² -> ha`).
+   - Strictly excludes generative helpers (no SmolDocling, TrOCR, TableFormer, or secondary generative translator).
+4. **Zero Custom Packages in Submission Notebook (`notebooks/ZindiSubmission.ipynb`):**
+   - Compiled directly from `zindi_assessment/*.py` via `uv run python packages/zindi-assessment/scripts/build_notebook.py` with zero `zindi_assessment` or `genie_overlay` imports.
+
+## How to Run with Real Zindi Data (Manual Upload Only)
+1. Log in to Zindi with your team account, join the challenge, and download `Train.csv`, `Test.csv`, `SourceManifest.csv`, `AllowedDatasets.csv`, `SampleSubmission.md`, and `SourceMaterials.zip` into `packages/zindi-assessment/data/raw/` (extract `SourceMaterials.zip` into `packages/zindi-assessment/data/raw/sources/`).
+2. Run A/B model comparison on `Train.csv`:
+   - Profile A: `ZINDI_MODEL_ID=Qwen/Qwen3-1.7B` + deterministic tools + optional Tesseract (Apache-2.0) OCR.
+   - Profile B: `ZINDI_MODEL_ID=Qwen/Qwen3.5-2B` (promote B only if overall Train score >= A, no domain regresses > 2 points, and clean-kernel execution succeeds on pinned public wheels).
+3. Generate `outputs/Submission.md` using `notebooks/ZindiSubmission.ipynb` with `ZINDI_USE_LIVE_MODEL=1`, inspect the validation report, and upload manually on Zindi.
+
+## Verification Status
+- `BUILT_SYNTHETIC`: Verified end-to-end on synthetic multi-domain fixtures (transport headway & metric buffer, 3D BAG CityJSON EPSG:28992 height/footprint, gas m³->kWh + VAT payback, *Tilia* DBH `C/pi`, snapshot precedence, abstention) and verified standalone execution of `notebooks/ZindiSubmission.ipynb` from an empty temporary directory.
+- `REQUIRES_OFFICIAL_ZINDI_DATA`: Real `Train.csv`/`Test.csv`/`SampleSubmission.md` compatibility and leaderboard score require downloading the authenticated Zindi files locally.

@@ -48,57 +48,11 @@ This document tracks the architectural and submission design tree across single-
 
 ---
 
-## Frontier 2 — `[FRONTIER]` (Grill Round 2 — Opus)
+## Frontier 2 — `[SETTLED]` (Grilled by Opus, 2026-12-04)
 
-### D5. Pristina, Kosovo¹ — Transit Route Planning AI Assistant `[FRONTIER]`
-- **Proposed domain endpoints vs. shared chat:**
-  - Shared `/api/chat` (GENIE.AI ChatQnA) handles natural-language multilingual (`sq`/`sr`/`en`) evidence synthesis & Q&A with clickable source attribution.
-  - Typed domain endpoints (`/api/domain/pristina/*`):
-    - `GET /routes` & `GET /routes/{route_id}/evidence` — structured route profile pulling Trafiku Urban schedules, GPS headway/delay metrics, IoT traffic speeds, and neighborhood complaints.
-    - `POST /flags/evaluate` & `GET /flags` — deterministic **Route Review Flagging** engine evaluating explicit planner-configured thresholds (e.g., peak headway variance >25%, average delay >8 min, complaint density >15/month in underserved edge neighborhood) and returning strictly preparatory flags with evidence links.
-    - `POST /flags/{flag_id}/review` — Human-in-the-Loop planner disposition (`acknowledged`, `scheduled_for_review`, `dismissed`, `needs_field_check`) by `mobility_planner` role with audit log.
-    - `GET /feedback/dashboard` (optional feature tab) — structured neighborhood complaint theme counts + labelled synthetic social-media sentiment aggregates.
-    - `GET /cross-department` (optional toggle) — opt-in retrieval scope adding urban development/permitting records via GENIE.AI `::labels:` filter (strictly excluded from default MVP scope per brief!).
-- **Proposed non-recommendation guardrail:**
-  - Both prompt policy (`CHATQNA_SYSTEM_PROMPT`) AND output validator (`enforce_preparatory_only`) check that outputs flag evidence/gaps without issuing operational directives ("reroute Line 3", "cancel stop X") — and UI displays a persistent "Preparatory Evidence Only — Municipal Planner Review Required" badge + mandatory UNSCR 1244 (1999) footnote.
-- **Proposed entity glossary & collision demo:**
-  - Trilingual alias table mapping Albanian / Serbian / English names for key routes & neighborhoods (`Bregu i Diellit` / `Sunčani Breg` / `Sunny Hill`, `Matiqan` / `Matičane`, `Veternik`, `Kalabria` / `Emshir`, `Fushë Kosovë` / `Kosovo Polje`, `Gërmia`, `Trafiku Urban` Lines `1`, `1A`, `3`, `3B`, `3C`, `4`, `7C`).
-  - Collision test case: `Line 3` vs `Line 3B` / `Line 3C` and `Bregu i Diellit` (Albanian) vs `Sunčani Breg` (Serbian) query resolution!
+All Frontier 2 specifications are frozen in `docs/architecture.md`, `docs/specs/pristina.md`, `docs/specs/rivne.md`, and `docs/specs/skopje.md`. Key Opus-driven settlements:
+- **D5 Pristina `[SETTLED]`:** Added `demand_mismatch` coverage-gap flag family (Fatlume's underserved edge neighborhood), added `GET /flags/{id}/brief?format=md|pdf` (Gent's evidence brief), cut `GET /cross-department` into a chat `::labels:permitting` toggle, dual-pass English + `sq`/`sr` directive validator, Serbian Latin+Cyrillic first-class, `insufficient_evidence` on stale GPS, small-count suppression (`k>=5`), UNSCR 1244 footnote on every surface, municipal scope notice on Fushë Kosovë.
+- **D6 Rivne `[SETTLED]`:** Public anonymous profile + capability token (NO Keycloak login for residents!) + authenticated `energy_advisor` mode appending `advisor_verified` without overwriting `user_reported`; immutable `scenario_run` with `inputs_hash` + `catalogue_version` + `GET /scenario-runs/{run_id}/report?format=pdf|md|json` (409 on stale edit); BOTH owner (subsidized tariff) & municipal fiscal (actual cost) payback perspectives with low/mid/high ranges; `1 Gcal = 1.163 MWh`, SME critical-load kW boundary rejecting production-process audits (422); NO `ru` locale (400); no brand/bank/contractor names; wartime OPSEC (optional fictional address, no location-linked resilience aggregates, never modify municipal `ЦТП`).
+- **D7 Skopje `[SETTLED]`:** Separate `obligations` register (`planned -> executed -> verified`) from official `cadastre` (anti-greenwashing!); chat gated to `::labels:review_status_approved`; added `GET /spatial/near?lon&lat&r` and `GET /obligations`; merged review/approve into `POST /proposals/{id}/decision` with manifest-driven `approver_roles` and strict 403/409/422 gates leaving Cadastre byte-identical; all 10 Skopje municipalities (`mk-Cyrl`/`mk-Latn`/`sq`), `(КО, КП)` parcel key, botanical genus discipline (`липа` -> *Tilia spp.*, `платан` -> *Platanus spp.*), `DBH = C/pi`, permit deduplication, investor PII redaction, dynamic CRS reading, DXF experimental (DWG unsupported due to GPL LibreDWG).
+- **D8 Dossiers & Claims Honesty `[SETTLED]`:** Locked 4 strict claim tags (`PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DATA`, `PHASE4_PILOT`), Rules §7 single-city standalone export requirement (`scripts/export-city.ts`), Rules §16(E) zero third-party cloud/bank/supplier brands, zero invented impact percentages, Roboto 2.x Apache-2.0 verified TTFs.
 
-### D6. Rivne, Ukraine — Energy Advisory AI Assistant `[FRONTIER]`
-- **Proposed domain endpoints vs. shared chat:**
-  - Shared `/api/chat` (GENIE.AI ChatQnA) handles plain-language Ukrainian (`uk`) / English (`en`) explanations of Ukrainian standards (`DBN V.2.6-31`, `DSTU`), modernization options, and financing programs (Energodim, Ukrainian Decarbonization Fund), grounded in ingested reference documents.
-  - Typed domain endpoints (`/api/domain/rivne/*`):
-    - `POST /profiles` / `GET /profiles/{id}` / `PATCH /profiles/{id}` — Guided Building Profile supporting 3 tracks (`residential_hoa` MVP, `sme_premises` optional — explicitly rejecting industrial/production process audit inputs!, `municipal_building` optional) with completeness score, missing-field flags, and **4-tier provenance tagging** (`verified_municipal_record`, `user_reported`, `dated_reference_assumption`, `deterministic_calculation`).
-    - `POST /profiles/{id}/scenarios` — **100% deterministic calculation engine** (Python, zero LLM math!) based on dated Ukrainian **DBN V.2.6-31** climate zone & thermal resistance benchmarks + curated dated measure catalogue (wall/roof insulation, windows, Individual Heating Substation / ITP, solar PV + LFP battery resilience replacing diesel generator for SMEs). Computes UAH & USD indicative capex ranges (low/mid/high), kWh/Gcal savings, CO₂ reduction, outage autonomy hours, simple payback, and Energodim up-to-70% reimbursement impact — ALWAYS stamped `preliminary_not_an_energy_audit: true` with explicit source dates & uncertainty ranges.
-    - `GET /profiles/{id}/report.pdf` & `GET /profiles/{id}/report.md` — real downloadable PDF (generated via BSD-3-Clause `reportlab` with Cyrillic-capable Apache/SIL font!) and Markdown/JSON report containing profile, provenance table, completeness gaps, scenario comparison, financing routes, and consultation checklist.
-    - `GET /financing` — dated financing catalogue (Energodim Package A/B, Ukrainian Decarbonization Fund, municipal co-financing, bank green loans).
-    - `POST /profiles/{id}/advisor-verify` (optional Assisted-Use Mode) — `energy_advisor` role (Olena) verifies/annotates fields without overwriting original user input.
-    - `GET /overview/citywide` (optional) — anonymised aggregate demand stats with explicit sample size & representativeness warning.
-- **Proposed entity glossary & collision demo:**
-  - Ukrainian/English canonical codes: `DBN V.2.6-31` (`ДБН В.2.6-31`), `DSTU 9190` (`ДСТУ 9190`), `OSBB` (`ОСББ` — HOA), `ITP` (`ІТП` — Individual Heating Substation), `Energodim` (`Енергодім`), Rivne districts (`Pivnichnyi`, `Yuvileinyi`, `Tsentr`, `Boierka`).
-  - Collision test case: Residential district-heating tariff subsidy vs. actual municipal cost (Olena's fiscal incentive!) and SME premises retrofit vs. disallowed bakery oven industrial process audit (Iryna!).
-
-### D7. Skopje, North Macedonia — Green Infrastructure AI Assistant `[FRONTIER]`
-- **Proposed domain endpoints vs. shared chat:**
-  - **Internal staff-only posture (NO public-facing app in v1):** BFF requires authenticated staff role (`cadastre_reviewer`, `cadastre_approver`, `gis_planner`).
-  - Shared `/api/chat` handles plain-language Macedonian (`mk`), Albanian (`sq`), and English (`en`) queries across Green Cadastre + reviewed permit documents with clickable evidence links.
-  - Typed domain endpoints (`/api/domain/skopje/*`):
-    - `POST /documents/extract` — ingests permit PDF (`pypdf`/`pdfplumber`), DOCX (`python-docx`), BoQ XLSX (`openpyxl`), or experimental CAD DXF (`ezdxf`, clearly flagged `experimental_cad_requires_representative_validation`) -> extracts structured tree inventory, approved removals, mandatory compensatory/replacement planting obligations, species, DBH, and parcel/address references with exact source page/row snippet.
-    - `POST /extractions/{id}/match` — **Location Matching & Proposed GIS Updates** against Skopje Green Cadastre GeoJSON using `shapely` + `pyproj` (EPSG:6316 / WGS84) + parcel/street matcher -> proposes georeferenced GeoJSON Feature diffs (`REMOVE_TREE`, `PLANT_COMPENSATORY`, `UPDATE_GREEN_ZONE`) with explicit `match_confidence`, `uncertainty_reasons` (e.g., partial parcel match, unverified coordinate precision, missing species), and `cadastre_version` (optimistic concurrency lock!).
-    - `POST /proposals/{id}/review` & `POST /proposals/{id}/approve` — **Expert Review Workflow** (Elena at PE Parks and Greenery): edit extracted fields/coordinates, require explicit `cadastre_approver` role + matching `expected_cadastre_version` (rejects unauthorized roles with 403 and stale versions with 409 leaving Cadastre unchanged!). No autonomous permitting or enforcement decisions ever executed.
-    - `GET /cadastre/export.geojson` — exports approved Green Cadastre GeoJSON + audit trail.
-    - `GET /analytics/cumulative-impact` & `GET /analytics/priority-greening` (optional tabs) — joins Green Cadastre + Urban Heat Island (UHI °C anomaly) + Biotope sensitivity layers across Skopje municipalities (`Centar`, `Karpoš`, `Aerodrom`, `Kisela Voda`, `Čair`, `Gazi Baba`) to flag net canopy deficit and priority planting zones.
-- **Proposed entity glossary & collision demo:**
-  - Macedonian Cyrillic / Latin / Albanian / botanical species lookup: `Зелен катастар` (`Green Cadastre`), `ЈП Паркови и зеленило` (`PE Parks and Greenery`), `КП` (`KP` cadastral parcel), municipalities (`Центар`/`Centar`/`Qendër`, `Чаир`/`Čair`/`Çair`, `Карпош`/`Karpoš`), species (`Platanus orientalis` / `Чинар`, `Tilia tomentosa` / `Сребрена липа`).
-  - Collision test case: Same street name across two Skopje municipalities (e.g. parcel/street near Centar–Karpoš boundary) forcing explicit `ambiguous_location` uncertainty flag + human disambiguation before approval!
-
-### D8. Submission Dossier Strategy (95%+ Rubric Target & Claims Honesty) `[FRONTIER]`
-- **Structure for every city (`projects/<city>/submission/`):**
-  1. `narrative-proposal.md` — structured to the exact 4 IEEE Funding Portal rubric groups: Use Case Alignment (20%), Impact Potential (25%), Team Capability (20% with explicit `[FILL_IN: ...]` team member slots, zero fake bios/PII!), Technical Approach (35% with concrete GENIE.AI integration + measured local prototype evidence).
-  2. `responsible-ai-ethics.md` — mapped to all 7 official IEEE/UNDP ethics resources (IEEE AIS/7000, OECD AI, UNESCO Ethics, NIST AI RMF, People-Centered AI, Bias & Remedies, AAAS Decision Tree) + city-specific risk register (wartime OPSEC/critical infrastructure sensitivity for Rivne; non-autonomy & multilingual equity for Pristina; staff-only access & anti-greenwashing auditability for Skopje).
-  3. `genie-ai-integration.md` — exact OPEA DAG, ArangoDB collections, `::labels:` taxonomy, `language-registry.json` extension, Keycloak RBAC, OTel spans, and license compliance table.
-  4. `pilot-and-budget-plan.md` — Phase 2 Sprint → Phase 3 ($10,000 fixed grant) → Phase 4 (up to $30,000 pilot through Dec 31, 2027) line-item budget (zero profit; cloud/GPU, optional city visit, translation/audit validation, workshops) + measurable pilot KPIs.
-  5. `pitch-deck.md` — 10-slide Phase 3 live pitch deck + 3-minute live demo script.
-  6. `submission-checklist.md` — step-by-step "just submit it" guide with explicit Official Rules §7 warning (**pick ONE city only**).
-- **Claims honesty boundary:** Clearly label every metric as `PROVEN_IN_PROTOTYPE` (verified against our runnable stack & synthetic fixtures) vs. `REQUIRES_CITY_SPRINT_DATA` (actual municipal datasets, real staff validation, pilot outcomes).

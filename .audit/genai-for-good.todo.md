@@ -34,19 +34,19 @@ Build an Apache 2.0 monorepo implementing the recommended GENIE.AI + OPEA stack 
 - [x] Create `.audit/` tracking files (`genai-for-good.todo.md`, `genai-for-good.tsv`, `design-tree.md`, `learnings.md`) and `docs/challenge-facts.md`
 
 ### Phase B: Multi-Model Grill & Workflow Design (Adapted `t3-grill`)
-- [ ] Grill Round 1 (Frontier 1: Stack, Monorepo Architecture, GENIE.AI Integration, Zindi ≤3B Strategy, Licensing) with **Fable** (`claude-fable-5-2`) and **Sol** (`gpt-6.2-sol`)
-- [ ] Synthesize Grill Round 1 answers, update `.audit/design-tree.md` and `.audit/genai-for-good.tsv`
-- [ ] Grill Round 2 (Frontier 2: Per-City Domain Invariants, UI/UX, Submission Dossier Rigor, Risk Register) with **Opus** (`claude-opus-5-5`)
-- [ ] Lock final Architecture & Per-City Specs (`docs/architecture.md`, `docs/specs/{pristina,rivne,skopje}.md`) and commit to `master`
+- [x] Grill Round 1 (Frontier 1: Stack, Monorepo Architecture, GENIE.AI Integration, Zindi ≤3B Strategy, Licensing) with **Sol** (`gpt-6.2-sol`)
+- [x] Synthesize Grill Round 1 answers, update `.audit/design-tree.md` and `.audit/genai-for-good.tsv`
+- [x] Grill Round 2 (Frontier 2: Per-City Domain Invariants, UI/UX, Submission Dossier Rigor, Risk Register) with **Opus** (`claude-opus-5-5`)
+- [x] Lock final Architecture & Per-City Specs (`docs/architecture.md`, `docs/specs/{pristina,rivne,skopje}.md`) and commit to `master`
 
 ### Phase C1: Common Infrastructure & Shared Packages (Coordinator on `master`)
-- [ ] Set up monorepo root (`LICENSE` Apache 2.0, `NOTICE`, `package.json` Bun workspaces, `pyproject.toml` uv workspace, `.oxlintrc.json`, `tsconfig.json`, `lefthook.yml`, `.bun-version`)
-- [ ] Build `packages/genie-overlay` (Python OPEA microservices core, `genieai_api_protocol`, `label_contract`, `tracing`, `keycloak_token_validator`, patched `language-registry.json` with `sq`/`sr`/`uk`/`mk`, non-copyleft `dataprep`, hybrid BM25+vector+graph `retriever`, calibrated `reranker`, `chatqna` orchestrator with SSE + abstention + LLM/translation adapters) + `pytest` logic suite
-- [ ] Build `packages/genie-sdk` (TypeScript/Bun BFF helper library, SSE client/proxy, Keycloak JWT/dev auth middleware, W3C `traceparent`, Vue 3 shared GENIE.AI components/composable styles) + `bun test` logic suite
-- [ ] Build `infra/` (GENIE.AI Docker Compose override, Keycloak realm template, VictoriaMetrics/Grafana dashboard JSON, `document-translation` offline CLI for `sq`/`sr`/`uk`/`mk` -> `en`)
-- [ ] Build `packages/zindi-assessment` (complete ≤3B pipeline with hard 15-call / 12k-token guard, PDF/table/GeoJSON/map tools, `SampleSubmission.md` generator + validator + rubric scorer, `ZindiSubmission.ipynb`, synthetic multi-domain verification run)
-- [ ] Build `scripts/` verification levers (`audit-licenses.ts`, `audit-submissions.ts`, `verify-all.ts`)
-- [ ] Verify all common infra checks green & commit cleanly to `master`
+- [x] Set up monorepo root (`LICENSE` Apache 2.0, `NOTICE`, `package.json` Bun workspaces, `pyproject.toml` uv workspace, `.oxlintrc.json`, `tsconfig.json`, `lefthook.yml`, `.bun-version`)
+- [x] Build `packages/genie-overlay` (Python OPEA microservices core, `genieai_api_protocol`, `label_contract`, `tracing`, `keycloak_token_validator`, patched `language-registry.json` with `sq`/`sr`/`uk`/`mk`, non-copyleft `dataprep`, hybrid BM25+vector+graph `retriever`, calibrated `reranker`, `chatqna` orchestrator with SSE + abstention + LLM/translation adapters) + `pytest` logic suite
+- [x] Build `packages/genie-bff` + `packages/genie-ui` (single manifest-driven Bun BFF, SSE client/proxy, Keycloak/dev JWT auth middleware, W3C `traceparent`, shared WCAG 2.1 AA Vue 3 `GenieChatPanel`) + `bun test` logic suite
+- [x] Build `infra/` (pinned GENIE.AI Docker Compose override, Keycloak realm template, VictoriaMetrics/VictoriaTraces OTel config, `document-translation` offline CLI)
+- [x] Build `packages/zindi-assessment` (complete ≤3B pipeline with hard 15-call / 12k-token guard, PDF/table/GeoJSON/CityJSON 3D BAG tools, `SampleSubmission.md` generator + validator + rubric scorer, zero-custom-packages `ZindiSubmission.ipynb`, synthetic multi-domain empty-dir verification run)
+- [x] Build `scripts/` verification levers (`audit-licenses.ts`, `audit-submissions.ts`, `export-city.ts`, `verify-all.ts`, `smoke-reference-slice.ts`)
+- [x] Verify all common infra checks + live OPEA+BFF reference slice green & commit cleanly to `master`
 
 ### Phase C2: Dedicated Implementation Neon Subagents (Parallel Worktrees)
 - [ ] Dispatch `neon-pristina` (`antigravity/gemini-4-neon`, `isolation: "worktree"`) for `projects/pristina`
