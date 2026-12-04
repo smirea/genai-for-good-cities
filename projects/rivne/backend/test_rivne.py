@@ -312,3 +312,89 @@ def test_ru_locale_strictly_disabled_in_manifest_chat_and_report() -> None:
         headers=h_cap,
     )
     assert bad_report_lang.status_code == 400
+
+
+def test_fable_r3_regressions_patch_validation_unit_bound_traceability_sme_grant_label_and_superseded_note() -> None:
+    client = _client()
+    created = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "sme_premises",
+            "legal_form": "SME",
+            "building_type": "bakery_premises",
+            "construction_year": 1988,
+            "floors": 1,
+            "floor_area_m2": 180,
+            "heating_system": "electric",
+            "critical_load_kw": 12.0,
+            "outage_hours_per_day": 6.0,
+            "diesel_generator_litres_per_month": 420.0,
+        },
+    ).json()
+    pid = created["profile"]["profile_id"]
+    h_cap = {"x-capability-token": created["capability_token"]}
+
+    # 3.1: Invalid PATCH payloads are rejected with 422 (never accepted into profile).
+    for bad_updates in [
+        {"floor_area_m2": -5400},
+        {"floor_area_m2": "abc"},
+        {"floor_area_m2": 1e12},
+        {"floors": 0},
+        {"heating_system": "nuclear"},
+        {"unknown_field": 123},
+    ]:
+        resp = client.patch(f"/api/domain/rivne/profiles/{pid}", headers=h_cap, json={"updates": bad_updates})
+        assert resp.status_code == 422, f"Expected 422 for {bad_updates}, got {resp.status_code}"
+
+    # 3.3: When include_grant_cofinancing=false, SME basis labels do NOT claim "15% support".
+    no_grant_run = client.post(
+        f"/api/domain/rivne/profiles/{pid}/scenarios",
+        headers=h_cap,
+        json={"include_grant_cofinancing": False},
+    ).json()
+    for sc in no_grant_run["scenarios"]:
+        assert sc["indicative_grant_share"] == 0.0
+        assert "15%" not in sc["owner_payback_after_grant_years"]["basis"]
+        assert "no grant" in sc["owner_payback_after_grant_years"]["basis"].lower()
+
+    # 3.4: Owner edit after advisor verification clears/supersedes the advisor note in exported reports.
+    adv_patch = client.patch(
+        f"/api/domain/rivne/profiles/{pid}",
+        headers=_advisor_headers(),
+        json={"updates": {"floor_area_m2": 200.0}, "note": "checked cadastral blueprint"},
+    )
+    assert adv_patch.status_code == 200
+    owner_patch = client.patch(
+        f"/api/domain/rivne/profiles/{pid}",
+        headers=h_cap,
+        json={"updates": {"floor_area_m2": 240.0}},
+    )
+    assert owner_patch.status_code == 200
+    area_rec = owner_patch.json()["fields"]["floor_area_m2"]
+    assert area_rec["provenance"] == "user_reported"
+    assert area_rec["advisor_verification_superseded"] is True
+    assert area_rec["advisor_note"] is None
+
+    run_after = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+    md_report = client.get(
+        f"/api/domain/rivne/scenario-runs/{run_after['run_id']}/report?format=md",
+        headers=h_cap,
+    ).text
+    assert "checked cadastral blueprint" not in md_report
+    assert "Superseded by owner edit" in md_report
+
+    # 3.2: Unit-bound numeric traceability catches fabricated numbers, cross-unit tricks, prefix UAH, commas, and word numbers.
+    fresh_cat = build_catalogue(as_of="2026-10-01")
+    for fabricated in [
+        "This retrofit pays back in 10 years and cuts heating by 40 %.",
+        "Total cost is 4200 UAH and saves 3850 kWh every winter.",
+        "Cost is UAH 9,999,999 with payback in seven years and 85 percent reduction.",
+        "Окупність становить 3,7 років.",
+    ]:
+        checked = enforce_numeric_traceability(
+            fabricated, source_texts=[], catalogue=fresh_cat, scenario_runs=[]
+        )
+        assert "[Numeric traceability check" in checked, f"Fabricated figure escaped validator: {fabricated}"
+    assert "3,7 років" in enforce_numeric_traceability(
+        "Окупність становить 3,7 років.", source_texts=[], catalogue=fresh_cat, scenario_runs=[]
+    )

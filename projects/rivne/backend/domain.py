@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 import genie_overlay
 from genie_overlay.entity_glossary import EntityEntry, EntityGlossary
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -44,9 +44,9 @@ PRELIMINARY_DISCLAIMER_UK = (
     "які потребують валідації Офісу з енергоефективності Рівного."
 )
 CTP_SCOPE_NOTICE = (
-    "Municipal Central Heating Substations (CTP) are municipal utility infrastructure outside building-owner "
+    "Municipal Central Heating Substations (ЦТП / CTP) are municipal utility infrastructure outside building-owner "
     "modification scope and subject to wartime infrastructure OPSEC. Advisory measures apply strictly to "
-    "building-owned Individual Heating Substations (ITP)."
+    "building-owned Individual Heating Substations (ІТП / ITP)."
 )
 ZHBK_SCOPE_NOTICE = (
     "Housing cooperatives (ZhBK) do not automatically qualify for Energy Efficiency Fund Energodim grants, "
@@ -244,16 +244,66 @@ class ProfileFieldRecord(BaseModel):
     user_reported_value: Any = None
     advisor_verified_value: Any = None
     advisor_note: str | None = None
+    advisor_verification_superseded: bool = False
     verified_by: str | None = None
     verified_at: str | None = None
+
+
+def _reject_bool_for_number(v: Any) -> Any:
+    if isinstance(v, bool):
+        raise ValueError("Boolean is not a valid numeric value.")
+    return v
+
+
+class ProfileUpdatesModel(BaseModel):
+    """Strict typed validation model for PATCH /profiles/{id} updates and verified municipal fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    legal_form: Literal["OSBB", "ZhBK", "SME", "municipal", "unregistered_hoa"] | None = None
+    district: str | None = Field(default=None, max_length=120)
+    optional_address: str | None = Field(default=None, max_length=240)
+    building_type: str | None = Field(default=None, max_length=120)
+    construction_year: int | None = Field(default=None, ge=1850, le=2030)
+    floors: int | None = Field(default=None, ge=1, le=60)
+    floor_area_m2: float | None = Field(default=None, gt=0, le=500000)
+    apartments_count: int | None = Field(default=None, ge=1, le=5000)
+    heating_system: Literal["district_heating", "individual_gas", "electric", "solid_fuel", "heat_pump"] | None = None
+    has_building_itp: bool | None = None
+    connected_to_municipal_ctp: bool | None = None
+    annual_heating_gcal: float | None = Field(default=None, ge=0, le=100000)
+    annual_gas_m3: float | None = Field(default=None, ge=0, le=10000000)
+    annual_electricity_kwh: float | None = Field(default=None, ge=0, le=50000000)
+    heating_season_days_observed: int | None = Field(default=None, ge=30, le=240)
+    critical_load_kw: float | None = Field(default=None, ge=0, le=2000)
+    outage_hours_per_day: float | None = Field(default=None, ge=0, le=24)
+    diesel_generator_litres_per_month: float | None = Field(default=None, ge=0, le=50000)
+
+    @field_validator(
+        "construction_year",
+        "floors",
+        "floor_area_m2",
+        "apartments_count",
+        "annual_heating_gcal",
+        "annual_gas_m3",
+        "annual_electricity_kwh",
+        "heating_season_days_observed",
+        "critical_load_kw",
+        "outage_hours_per_day",
+        "diesel_generator_litres_per_month",
+        mode="before",
+    )
+    @classmethod
+    def _no_bool_numbers(cls, v: Any) -> Any:
+        return _reject_bool_for_number(v)
 
 
 class ProfileCreateRequest(BaseModel):
     track: TrackType = "residential_hoa"
     legal_form: Literal["OSBB", "ZhBK", "SME", "municipal", "unregistered_hoa"] | None = None
-    district: str | None = None
-    optional_address: str | None = None
-    building_type: str | None = None
+    district: str | None = Field(default=None, max_length=120)
+    optional_address: str | None = Field(default=None, max_length=240)
+    building_type: str | None = Field(default=None, max_length=120)
     construction_year: int | None = Field(default=None, ge=1850, le=2030)
     floors: int | None = Field(default=None, ge=1, le=60)
     floor_area_m2: float | None = Field(default=None, gt=0, le=500000)
@@ -273,13 +323,42 @@ class ProfileCreateRequest(BaseModel):
     process_audit_notes: str | None = None
     verified_municipal_fields: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("verified_municipal_fields")
+    @classmethod
+    def _validate_verified_fields(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if not value:
+            return {}
+        validated = ProfileUpdatesModel.model_validate(value)
+        return validated.model_dump(exclude_unset=True)
+
 
 class ProfilePatchRequest(BaseModel):
     updates: dict[str, Any] = Field(default_factory=dict)
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=1000)
     comfort_concerns: list[str] | None = None
     include_industrial_process_audit: bool = False
     process_audit_notes: str | None = None
+
+    @field_validator("updates")
+    @classmethod
+    def _validate_updates(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if not value:
+            return {}
+        # Separate SME scope guard keys from profile data fields so validate_sme_scope still raises 422 clearly.
+        scope_keys = {"include_industrial_process_audit", "process_audit_notes"}
+        data_updates = {k: v for k, v in value.items() if k not in scope_keys}
+        if data_updates:
+            validated = ProfileUpdatesModel.model_validate(data_updates)
+            cleaned = validated.model_dump(exclude_unset=True)
+            for k in ("floor_area_m2", "floors", "heating_system"):
+                if k in cleaned and cleaned[k] is None:
+                    raise ValueError(f"Field '{k}' cannot be set to null.")
+        else:
+            cleaned = {}
+        for sk in scope_keys:
+            if sk in value:
+                cleaned[sk] = value[sk]
+        return cleaned
 
 
 class ScenarioRunRequest(BaseModel):
@@ -759,11 +838,24 @@ def apply_profile_updates(
     actor_name: str,
     now_iso: str,
 ) -> dict[str, dict[str, Any]]:
-    """Apply field updates. Advisors append `advisor_verified` WITHOUT overwriting `user_reported_value`."""
+    """Apply validated field updates.
+
+    Advisors append `advisor_verified` WITHOUT overwriting `user_reported_value`.
+    When a public owner edits a previously advisor-verified field to a different value,
+    the old advisor verification note is explicitly marked superseded so reports never
+    display an advisor note next to an unverified owner value.
+    """
+    data_updates = {k: v for k, v in updates.items() if k in _PROFILE_DATA_FIELDS}
+    if data_updates:
+        try:
+            validated = ProfileUpdatesModel.model_validate(data_updates).model_dump(exclude_unset=True)
+        except ValidationError as exc:
+            raise ValueError(str(exc)) from exc
+    else:
+        validated = {}
+
     updated = {k: dict(v) for k, v in fields.items()}
-    for key, new_val in updates.items():
-        if key not in _PROFILE_DATA_FIELDS:
-            continue
+    for key, new_val in validated.items():
         existing = updated.get(key)
         if is_advisor:
             preserved_user_val = existing.get("user_reported_value") if existing else None
@@ -773,18 +865,22 @@ def apply_profile_updates(
                 user_reported_value=preserved_user_val,
                 advisor_verified_value=new_val,
                 advisor_note=note or "Verified during assisted municipal consultation",
+                advisor_verification_superseded=False,
                 verified_by=actor_name,
                 verified_at=now_iso,
             ).model_dump()
         else:
+            prev_verified = existing.get("advisor_verified_value") if existing else None
+            changed_from_verified = prev_verified is not None and new_val != prev_verified
             updated[key] = ProfileFieldRecord(
                 value=new_val,
                 provenance="user_reported",
                 user_reported_value=new_val,
-                advisor_verified_value=existing.get("advisor_verified_value") if existing else None,
-                advisor_note=existing.get("advisor_note") if existing else None,
-                verified_by=existing.get("verified_by") if existing else None,
-                verified_at=existing.get("verified_at") if existing else None,
+                advisor_verified_value=prev_verified,
+                advisor_note=None if changed_from_verified else (existing.get("advisor_note") if existing else None),
+                advisor_verification_superseded=changed_from_verified,
+                verified_by=None if changed_from_verified else (existing.get("verified_by") if existing else None),
+                verified_at=None if changed_from_verified else (existing.get("verified_at") if existing else None),
             ).model_dump()
     return updated
 
@@ -941,6 +1037,11 @@ def run_deterministic_scenarios(
     def _triple(low: float, mid: float, high: float) -> RangeTriple:
         return RangeTriple(low=round(low, 2), mid=round(mid, 2), high=round(high, 2))
 
+    def _grant_basis(prefix: str, grant_share: float) -> str:
+        if grant_share <= 0:
+            return f"{prefix} (no grant co-financing applied)"
+        return f"{prefix} (after indicative {int(round(grant_share * 100))}% support)"
+
     scenarios: list[dict[str, Any]] = []
 
     if track == "sme_premises":
@@ -1011,7 +1112,7 @@ def run_deterministic_scenarios(
                     s1_capex, s1_save_owner_uah, 25, "Owner commercial tariff (gross, before support)"
                 ).model_dump(),
                 "owner_payback_after_grant_years": compute_payback_range(
-                    s1_net, s1_save_owner_uah, 25, "Owner commercial tariff (after indicative 15% support)"
+                    s1_net, s1_save_owner_uah, 25, _grant_basis("Owner commercial tariff", s1_grant)
                 ).model_dump(),
                 "municipal_fiscal_payback_years": compute_payback_range(
                     s1_capex, s1_save_muni_uah, 25, "Unsubsidized commercial/municipal energy cost basis"
@@ -1084,7 +1185,7 @@ def run_deterministic_scenarios(
                     s2_capex, s2_save_owner_uah, 15, "Displaced diesel fuel + commercial grid offset (gross)"
                 ).model_dump(),
                 "owner_payback_after_grant_years": compute_payback_range(
-                    s2_net, s2_save_owner_uah, 15, "Displaced diesel fuel + grid offset (after indicative 15% support)"
+                    s2_net, s2_save_owner_uah, 15, _grant_basis("Displaced diesel fuel + grid offset", s2_grant)
                 ).model_dump(),
                 "municipal_fiscal_payback_years": compute_payback_range(
                     s2_capex, s2_save_owner_uah, 15, "Systemwide unsubsidized fuel & grid cost avoidance"
@@ -1153,7 +1254,7 @@ def run_deterministic_scenarios(
                     s3_capex, s3_save_owner_uah, 10, "Net diesel-vs-grid fuel spread (gross)"
                 ).model_dump(),
                 "owner_payback_after_grant_years": compute_payback_range(
-                    s3_net, s3_save_owner_uah, 10, "Net diesel-vs-grid fuel spread (after indicative 15% support)"
+                    s3_net, s3_save_owner_uah, 10, _grant_basis("Net diesel-vs-grid fuel spread", s3_grant)
                 ).model_dump(),
                 "municipal_fiscal_payback_years": compute_payback_range(
                     s3_capex, s3_save_owner_uah, 10, "Unsubsidized fuel displacement basis"
@@ -1245,7 +1346,7 @@ def run_deterministic_scenarios(
                     a_capex, a_owner_uah, 15, "Owner regulated tariff (gross, before grant)"
                 ).model_dump(),
                 "owner_payback_after_grant_years": compute_payback_range(
-                    a_net, a_owner_uah, 15, f"Owner regulated tariff (after indicative {int(a_grant * 100)}% support)"
+                    a_net, a_owner_uah, 15, _grant_basis("Owner regulated tariff", a_grant)
                 ).model_dump(),
                 "municipal_fiscal_payback_years": compute_payback_range(
                     a_capex,
@@ -1336,7 +1437,7 @@ def run_deterministic_scenarios(
                     b_capex, b_owner_uah, 25, "Owner regulated tariff (gross, before grant)"
                 ).model_dump(),
                 "owner_payback_after_grant_years": compute_payback_range(
-                    b_net, b_owner_uah, 25, f"Owner regulated tariff (after indicative {int(b_grant * 100)}% support)"
+                    b_net, b_owner_uah, 25, _grant_basis("Owner regulated tariff", b_grant)
                 ).model_dump(),
                 "municipal_fiscal_payback_years": compute_payback_range(
                     b_capex,
@@ -1419,7 +1520,7 @@ def run_deterministic_scenarios(
                     c_capex, c_owner_uah, 15, "Owner regulated tariff (gross; excludes unpriced outage-continuity value)"
                 ).model_dump(),
                 "owner_payback_after_grant_years": compute_payback_range(
-                    c_net, c_owner_uah, 15, f"Owner regulated tariff (after indicative {int(c_grant * 100)}% support)"
+                    c_net, c_owner_uah, 15, _grant_basis("Owner regulated tariff", c_grant)
                 ).model_dump(),
                 "municipal_fiscal_payback_years": compute_payback_range(
                     c_capex,
@@ -1492,7 +1593,7 @@ def run_deterministic_scenarios(
 
 
 # ---------------------------------------------------------------------------
-# Numeric traceability validator for GENIE.AI chat post_processor
+# Unit-bound numeric traceability validator for GENIE.AI chat post_processor
 # ---------------------------------------------------------------------------
 
 _STANDARD_OR_DATE_RE = re.compile(
@@ -1504,57 +1605,221 @@ _STANDARD_OR_DATE_RE = re.compile(
     re.IGNORECASE,
 )
 
-_QUANT_NUMBER_RE = re.compile(
-    r"(?<![A-Za-z0-9_.-])(\d+(?:[ ,]\d{3})*(?:\.\d+)?)\s*"
-    r"(%|UAH|грн|kWh|MWh|Gcal|Гкал|кВт·год|кВт|kW|m2|m²|м²|m3|м³|years|year|yr|років|рік|hours|h|год|L|litres|літрів|tonnes|t\b)",
+_NUM_TOKEN = r"\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?"
+
+_PREFIX_CURRENCY_RE = re.compile(
+    rf"(?<![\w])(?:UAH|грн)\s*({_NUM_TOKEN})(?:\s*/\s*(m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л))?",
+    re.IGNORECASE,
+)
+
+_SUFFIX_QUANT_RE = re.compile(
+    rf"(?<![\w.,])({_NUM_TOKEN})\s*"
+    r"((?:UAH|грн)\s*/\s*(?:m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л)|"
+    r"%|percent|pct|відсотк\w*|UAH|грн|"
+    r"MWh|МВт·год|kWh|кВт·год|кВт\.год|кВт\s+год|Gcal|Гкал|kW|кВт|"
+    r"m2|m²|м2|м²|m3|m³|м3|м³|куб\.м|"
+    r"years|year|yrs|yr|років|роки|рік|"
+    r"hours|hour|hrs|hr|год\b|годин\w*|h\b|"
+    r"litres|liters|літр\w*|L\b|"
+    r"tonnes|tons|тонн\w*|t\b)",
+    re.IGNORECASE,
+)
+
+_WORD_NUMBERS: dict[str, float] = {
+    "zero": 0.0, "one": 1.0, "two": 2.0, "three": 3.0, "four": 4.0, "five": 5.0,
+    "six": 6.0, "seven": 7.0, "eight": 8.0, "nine": 9.0, "ten": 10.0,
+    "eleven": 11.0, "twelve": 12.0, "thirteen": 13.0, "fourteen": 14.0, "fifteen": 15.0,
+    "sixteen": 16.0, "seventeen": 17.0, "eighteen": 18.0, "nineteen": 19.0,
+    "twenty": 20.0, "thirty": 30.0, "forty": 40.0, "fifty": 50.0,
+    "sixty": 60.0, "seventy": 70.0, "eighty": 80.0, "ninety": 90.0, "hundred": 100.0,
+    "один": 1.0, "два": 2.0, "три": 3.0, "чотири": 4.0, "п'ять": 5.0, "шість": 6.0,
+    "сім": 7.0, "вісім": 8.0, "дев'ять": 9.0, "десять": 10.0, "п'ятнадцять": 15.0,
+    "двадцять": 20.0, "тридцять": 30.0, "сорок": 40.0, "п'ятдесят": 50.0,
+}
+
+_WORD_QUANT_RE = re.compile(
+    r"(?<!\w)(" + "|".join(re.escape(w) for w in sorted(_WORD_NUMBERS, key=len, reverse=True)) + r")\s+"
+    r"(%|percent|pct|відсотк\w*|UAH|грн|years|year|yrs|yr|років|роки|рік|hours|hour|год\w*|kWh|MWh|Gcal|Гкал)\b",
     re.IGNORECASE,
 )
 
 
-def _walk_numbers(obj: Any, out: set[float]) -> None:
-    if isinstance(obj, bool):
-        return
-    if isinstance(obj, (int, float)):
-        out.add(float(obj))
-        if 0.0 < float(obj) <= 1.0:
-            out.add(round(float(obj) * 100.0, 4))
-    elif isinstance(obj, dict):
-        for v in obj.values():
-            _walk_numbers(v, out)
-    elif isinstance(obj, (list, tuple)):
-        for item in obj:
-            _walk_numbers(item, out)
-    elif isinstance(obj, str):
-        for m in re.finditer(r"\d+(?:\.\d+)?", obj):
-            out.add(float(m.group(0)))
+def _parse_locale_number(raw: str) -> float:
+    s = raw.strip().replace(" ", "")
+    if "," in s and "." in s:
+        s = s.replace(",", "")
+    elif "," in s:
+        parts = s.split(",")
+        # European decimal comma (e.g. "3,7" or "1,16") vs thousands grouping ("9,999,999").
+        s = s.replace(",", "") if len(parts) > 2 or (len(parts) == 2 and len(parts[1]) == 3) else s.replace(",", ".")
+    return float(s)
 
 
-def extract_quantitative_numbers(text: str) -> list[tuple[str, float]]:
+def _normalize_unit_family(raw_unit: str) -> str:
+    u = re.sub(r"\s+", "", raw_unit).lower()
+    if "/" in u and (u.startswith("uah") or u.startswith("грн")):
+        return "uah_per_unit"
+    if u in {"uah", "грн"}:
+        return "uah"
+    if u in {"%", "percent", "pct"} or u.startswith("відсотк"):
+        return "percent"
+    if u in {"mwh", "мвт·год"}:
+        return "mwh"
+    if u in {"kwh", "квт·год", "квт.год", "квтгод"}:
+        return "kwh"
+    if u in {"gcal", "гкал"}:
+        return "gcal"
+    if u in {"kw", "квт"}:
+        return "kw"
+    if u in {"m2", "m²", "м2", "м²"}:
+        return "m2"
+    if u in {"m3", "m³", "м3", "м³", "куб.м"}:
+        return "m3"
+    if u in {"years", "year", "yrs", "yr", "років", "роки", "рік"}:
+        return "years"
+    if u in {"hours", "hour", "hrs", "hr", "h", "год"} or u.startswith("годин"):
+        return "hours"
+    if u in {"litres", "liters", "l"} or u.startswith("літр"):
+        return "litres"
+    if u in {"tonnes", "tons", "t"} or u.startswith("тонн"):
+        return "tonnes"
+    return u
+
+
+def extract_quantitative_numbers(text: str) -> list[tuple[str, float, str]]:
+    """Extract (display_label, numeric_value, normalized_unit_family) tuples from text."""
     cleaned = _STANDARD_OR_DATE_RE.sub(" ", text)
-    found: list[tuple[str, float]] = []
-    for m in _QUANT_NUMBER_RE.finditer(cleaned):
-        raw_num = m.group(1).replace(" ", "").replace(",", "")
+    found: list[tuple[str, float, str]] = []
+    used_spans: list[tuple[int, int]] = []
+
+    def _overlaps(a: int, b: int) -> bool:
+        return any(not (b <= s or a >= e) for s, e in used_spans)
+
+    for m in _PREFIX_CURRENCY_RE.finditer(cleaned):
+        raw_num = m.group(1)
+        denom = m.group(2)
         try:
-            val = float(raw_num)
+            val = _parse_locale_number(raw_num)
         except ValueError:
             continue
-        found.append((f"{m.group(1)} {m.group(2)}".strip(), val))
+        unit_family = "uah_per_unit" if denom else "uah"
+        label = f"UAH/{denom} {raw_num}" if denom else f"UAH {raw_num}"
+        found.append((label, val, unit_family))
+        used_spans.append(m.span())
+
+    for m in _SUFFIX_QUANT_RE.finditer(cleaned):
+        if _overlaps(*m.span()):
+            continue
+        raw_num = m.group(1)
+        raw_unit = m.group(2)
+        try:
+            val = _parse_locale_number(raw_num)
+        except ValueError:
+            continue
+        unit_family = _normalize_unit_family(raw_unit)
+        found.append((f"{raw_num} {raw_unit}".strip(), val, unit_family))
+        used_spans.append(m.span())
+
+    for m in _WORD_QUANT_RE.finditer(cleaned):
+        if _overlaps(*m.span()):
+            continue
+        word = m.group(1).lower()
+        raw_unit = m.group(2)
+        if word in _WORD_NUMBERS:
+            unit_family = _normalize_unit_family(raw_unit)
+            found.append((f"{m.group(1)} {raw_unit}".strip(), _WORD_NUMBERS[word], unit_family))
+            used_spans.append(m.span())
+
     return found
+
+
+def _collect_allowed_quantities(
+    *,
+    catalogue: dict[str, Any],
+    source_texts: list[str],
+    scenario_runs: list[dict[str, Any]],
+) -> dict[str, set[float]]:
+    allowed: dict[str, set[float]] = {}
+
+    def _add(unit: str, val: Any) -> None:
+        if val is None or isinstance(val, bool):
+            return
+        if isinstance(val, (int, float)):
+            allowed.setdefault(unit, set()).add(float(val))
+
+    def _add_triple(unit: str, triple: dict[str, Any] | None) -> None:
+        if not isinstance(triple, dict):
+            return
+        for k in ("low", "mid", "high"):
+            _add(unit, triple.get(k))
+
+    # 1. Explicit unit-bound constants from the dated Rivne catalogue (never cross-contaminating units).
+    conv = catalogue.get("conversions_and_tariffs") or {}
+    _add("mwh", conv.get("gcal_to_mwh"))
+    _add("kwh", conv.get("gcal_to_kwh"))
+    _add("kwh", conv.get("natural_gas_kwh_per_m3"))
+    _add("kwh", conv.get("diesel_generator_kwh_per_litre"))
+    for _k, tv in (conv.get("tariffs_uah") or {}).items():
+        if isinstance(tv, dict):
+            _add_triple("uah_per_unit", tv)
+        else:
+            _add("uah_per_unit", tv)
+    for m in catalogue.get("measures") or []:
+        _add_triple("uah_per_unit", m.get("unit_cost_uah"))
+
+    # 2. Explicit unit-bound numbers appearing verbatim in retrieved source chunks.
+    for src in source_texts:
+        for _lbl, val, unit_family in extract_quantitative_numbers(src):
+            _add(unit_family, val)
+
+    # 3. Exact unit-bound numbers from the caller's authorized scenario run(s) ONLY.
+    for run in scenario_runs:
+        base = run.get("baseline_summary") or {}
+        _add("m2", base.get("floor_area_m2"))
+        _add("m2", base.get("estimated_facade_m2"))
+        _add("m2", base.get("estimated_roof_m2"))
+        _add("m2", base.get("estimated_common_windows_m2"))
+        _add("kwh", base.get("annual_heating_kwh"))
+        _add("gcal", base.get("annual_heating_gcal"))
+        _add("mwh", base.get("annual_heating_mwh"))
+        _add("litres", base.get("diesel_generator_litres_per_year"))
+        _add("kwh", base.get("diesel_generator_kwh_per_year"))
+        for sc in run.get("scenarios") or []:
+            _add_triple("uah", sc.get("capex_uah"))
+            _add_triple("uah", sc.get("net_capex_after_grant_uah"))
+            _add_triple("kwh", sc.get("annual_energy_savings_kwh"))
+            _add_triple("gcal", sc.get("annual_heating_savings_gcal"))
+            _add_triple("uah", sc.get("annual_owner_savings_uah"))
+            _add_triple("uah", sc.get("annual_municipal_savings_uah"))
+            _add_triple("tonnes", sc.get("annual_co2_reduction_tonnes"))
+            _add_triple("hours", sc.get("outage_autonomy_hours"))
+            gshare = sc.get("indicative_grant_share")
+            if isinstance(gshare, (int, float)):
+                _add("percent", round(float(gshare) * 100.0, 4))
+            for pb_key in (
+                "owner_payback_years",
+                "owner_payback_after_grant_years",
+                "municipal_fiscal_payback_years",
+            ):
+                pb = sc.get(pb_key) or {}
+                for k in ("low_years", "mid_years", "high_years"):
+                    _add("years", pb.get(k))
+
+    return allowed
 
 
 def validate_numeric_traceability(
     text: str,
-    allowed_numbers: set[float],
+    allowed_by_unit: dict[str, set[float]],
     *,
     tolerance_rel: float = 0.02,
 ) -> tuple[bool, list[str]]:
-    """Verify quantitative numbers in chat text trace to allowed catalogue, evidence, or scenario-run bounds."""
+    """Verify every quantitative figure in chat text matches an allowed figure of the SAME unit family."""
     extracted = extract_quantitative_numbers(text)
     unverified: list[str] = []
-    for raw_label, val in extracted:
-        matched = any(
-            abs(val - ref) <= max(0.05, abs(ref) * tolerance_rel) for ref in allowed_numbers
-        )
+    for raw_label, val, unit_family in extracted:
+        refs = allowed_by_unit.get(unit_family, set())
+        matched = any(abs(val - ref) <= max(0.05, abs(ref) * tolerance_rel) for ref in refs)
         if not matched:
             unverified.append(raw_label)
     return (len(unverified) == 0), unverified
@@ -1567,22 +1832,20 @@ def enforce_numeric_traceability(
     catalogue: dict[str, Any],
     scenario_runs: list[dict[str, Any]],
 ) -> str:
-    allowed: set[float] = set()
-    _walk_numbers(catalogue, allowed)
-    for run in scenario_runs:
-        _walk_numbers(run, allowed)
-    for src in source_texts:
-        _walk_numbers(src, allowed)
-
-    ok, unverified = validate_numeric_traceability(answer_text, allowed)
+    allowed_by_unit = _collect_allowed_quantities(
+        catalogue=catalogue,
+        source_texts=source_texts,
+        scenario_runs=scenario_runs,
+    )
+    ok, unverified = validate_numeric_traceability(answer_text, allowed_by_unit)
     if ok:
         return answer_text
     flagged = ", ".join(dict.fromkeys(unverified))
     return (
         f"{answer_text}\n\n"
         f"[Numeric traceability check: unverified figure(s) ({flagged}) do not match the dated Rivne catalogue "
-        f"({catalogue['catalogue_version']}) or an active scenario run. Run a deterministic scenario calculation "
-        "before relying on cost, savings, or payback figures.]"
+        f"({catalogue['catalogue_version']}), retrieved sources, or an authorized scenario run. Run a deterministic "
+        "scenario calculation before relying on cost, savings, or payback figures.]"
     )
 
 
@@ -1661,10 +1924,15 @@ def render_report_markdown(report: dict[str, Any]) -> str:
     for k, rec in sorted(snap["fields"].items()):
         if k == "optional_address":
             continue
+        note_disp = (
+            "Superseded by owner edit (re-verification required)"
+            if rec.get("advisor_verification_superseded")
+            else (rec.get("advisor_note") or "-")
+        )
         lines.append(
             f"| `{k}` | {rec.get('value')} | `{rec.get('provenance')}` | "
             f"{rec.get('user_reported_value') if rec.get('user_reported_value') is not None else '-'} | "
-            f"{rec.get('advisor_note') or '-'} |"
+            f"{note_disp} |"
         )
     lines.append("")
 
@@ -1837,13 +2105,18 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
         if k == "optional_address":
             continue
         uval = "-" if rec.get("user_reported_value") is None else str(rec.get("user_reported_value"))
+        note_disp = (
+            "Superseded by owner edit (re-verification required)"
+            if rec.get("advisor_verification_superseded")
+            else str(rec.get("advisor_note") or "-")
+        )
         prof_rows.append(
             [
                 Paragraph(str(k), cell_style),
                 Paragraph(str(rec.get("value")), cell_style),
                 Paragraph(str(rec.get("provenance")), cell_style),
                 Paragraph(uval, cell_style),
-                Paragraph(str(rec.get("advisor_note") or "-"), cell_style),
+                Paragraph(note_disp, cell_style),
             ]
         )
     prof_tbl = Table(prof_rows, colWidths=[38 * mm, 26 * mm, 42 * mm, 26 * mm, 50 * mm])

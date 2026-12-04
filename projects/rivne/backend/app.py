@@ -16,7 +16,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from genie_overlay.app import create_genie_app
 from genie_overlay.auth import AuthenticatedActor, KeycloakTokenValidator
-from genie_overlay.protocol import SourceDocument
+from genie_overlay.protocol import RequestContext, SourceDocument
 from genie_overlay.store import SQLiteHybridStore
 
 from projects.rivne.backend.domain import (
@@ -330,13 +330,10 @@ def build_app(
     validator = KeycloakTokenValidator(auth_mode=auth_mode, city_id="rivne")
 
     def _try_advisor(request: Request) -> AuthenticatedActor | None:
-        has_auth = bool(request.headers.get("authorization")) or (
-            validator.auth_mode == "dev" and bool(request.headers.get("x-genie-actor-sub"))
-        )
-        if not has_auth:
+        if not request.headers.get("authorization"):
             return None
         actor = validator.authenticate_request(request, allow_anonymous=False)
-        if actor.city_scope and actor.city_scope != "rivne":
+        if actor.city_scope != "rivne":
             raise HTTPException(status_code=403, detail="CITY_SCOPE_MISMATCH")
         if actor.roles & ADVISOR_ROLES:
             return actor
@@ -425,14 +422,17 @@ def build_app(
 
         now_iso = datetime.now(UTC).isoformat()
         actor_name = advisor.name if advisor else "Public Owner"
-        updated_fields = apply_profile_updates(
-            profile["fields"],
-            req.updates,
-            is_advisor=is_advisor,
-            note=req.note,
-            actor_name=actor_name,
-            now_iso=now_iso,
-        )
+        try:
+            updated_fields = apply_profile_updates(
+                profile["fields"],
+                req.updates,
+                is_advisor=is_advisor,
+                note=req.note,
+                actor_name=actor_name,
+                now_iso=now_iso,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         comfort = req.comfort_concerns if req.comfort_concerns is not None else profile["comfort_concerns"]
         advisor_notes = list(profile["advisor_notes"])
         if is_advisor and (req.updates or req.note):
@@ -534,17 +534,39 @@ def build_app(
         validator.require_roles(actor, ADVISOR_ROLES)
         return {"profiles": domain_store.list_advisor_profiles()}
 
-    def numeric_traceability_post_processor(answer_text: str, source_docs: list[SourceDocument]) -> str:
+    def numeric_traceability_context_processor(
+        answer_text: str,
+        source_docs: list[SourceDocument],
+        ctx: RequestContext | None,
+        request_headers: dict[str, str],
+    ) -> str:
         source_texts: list[str] = []
         for doc in source_docs:
             for chunk in store.get_document_chunks(doc.document_id):
                 source_texts.append(chunk["text"])
                 source_texts.append(chunk["original_text"])
+
+        # Strictly scope scenario runs to the caller's authorized profile_id (never leak other profiles' runs).
+        scoped_runs: list[dict[str, Any]] = []
+        target_pid = ctx.profile_id if ctx and ctx.profile_id else None
+        if target_pid:
+            cap_tok = request_headers.get("x-capability-token")
+            auth_hdr = request_headers.get("authorization")
+            authorized = domain_store.verify_capability_token(target_pid, cap_tok)
+            if not authorized and auth_hdr:
+                try:
+                    actor = validator.validate_bearer(auth_hdr)
+                    authorized = bool(actor.roles & ADVISOR_ROLES) and actor.city_scope == "rivne"
+                except HTTPException:
+                    authorized = False
+            if authorized:
+                scoped_runs = domain_store.list_runs_for_profile(target_pid)[:5]
+
         return enforce_numeric_traceability(
             answer_text,
             source_texts=source_texts,
             catalogue=build_catalogue(),
-            scenario_runs=domain_store.list_recent_runs(limit=20),
+            scenario_runs=scoped_runs,
         )
 
     app = create_genie_app(
@@ -555,7 +577,7 @@ def build_app(
         domain_router=router,
         system_prompt=RIVNE_SYSTEM_PROMPT,
         abstention_message=RIVNE_ABSTENTION_MESSAGE,
-        post_processor=numeric_traceability_post_processor,
+        context_post_processor=numeric_traceability_context_processor,
         allow_anonymous_chat=True,
         allowed_languages={"uk", "en"},
         auth_mode=auth_mode,
