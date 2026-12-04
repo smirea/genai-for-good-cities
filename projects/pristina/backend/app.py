@@ -14,7 +14,7 @@ from fastapi.responses import PlainTextResponse, Response
 from genie_overlay.app import create_genie_app
 from genie_overlay.auth import AuthenticatedActor
 from genie_overlay.llm import LLMClient
-from genie_overlay.store import SQLiteHybridStore
+from genie_overlay.store import SQLiteHybridStore, build_knowledge_store
 
 from projects.pristina.backend.domain import (
     ENGINE_VERSION,
@@ -252,8 +252,9 @@ def build_app(
     llm_client: LLMClient | None = None,
 ) -> FastAPI:
     resolved_db = db_path if db_path is not None else os.getenv("PRISTINA_DB_PATH", ":memory:")
-    store = SQLiteHybridStore(db_path=resolved_db)
-    seed_pristina_corpus(store)
+    store = build_knowledge_store(db_path=resolved_db, graph_name="OKF_pristina_v1")
+    if isinstance(store, SQLiteHybridStore):
+        seed_pristina_corpus(store)
     domain_store = PristinaDomainStore(db_path=resolved_db)
 
     snapshots = build_snapshot_routes()

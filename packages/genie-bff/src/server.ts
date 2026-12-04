@@ -334,10 +334,11 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
       return new Response(upResp.body, { status: upResp.status, headers: respHeaders });
     }
 
-    // Proxy documents, dataprep, traces, and typed city domain routes.
+    // Proxy documents, dataprep, traces, markdown translation, and typed city domain routes.
     const proxyMap: Array<[string, string, boolean]> = [
       ["/api/documents", "/v1/dataprep/documents", allowAnon],
       ["/api/dataprep/", "/v1/dataprep/", false],
+      ["/api/translate/markdown", "/v1/translate/markdown", allowAnon],
       ["/api/traces", "/v1/traces", allowAnon],
       ["/api/languages", "/v1/languages", true],
       [`/api/domain/${manifest.city_id}`, `/api/domain/${manifest.city_id}`, allowAnon],

@@ -13,7 +13,7 @@ from fastapi.responses import Response
 from genie_overlay.app import create_genie_app
 from genie_overlay.auth import AuthenticatedActor, KeycloakTokenValidator
 from genie_overlay.dataprep import ExtractedUnit
-from genie_overlay.store import SQLiteHybridStore
+from genie_overlay.store import SQLiteHybridStore, build_knowledge_store
 
 from projects.skopje.backend.domain import (
     OKF_GRAPH_NAME,
@@ -86,9 +86,10 @@ def build_app(
     authorized_graphs = list(manifest.get("okf", {}).get("authorized_graphs") or [OKF_GRAPH_NAME])
 
     # Use AND label filtering so review_status_approved can never be bypassed by OR-ing another label.
-    genie_store = SQLiteHybridStore(db_path=resolved_db, filter_strategy="AND")
+    genie_store = build_knowledge_store(db_path=resolved_db, filter_strategy="AND", graph_name=OKF_GRAPH_NAME)
     domain_store = SkopjeDomainStore(db_path=resolved_db, approver_roles=resolved_approvers)
-    seed_skopje_data(domain_store, genie_store)
+    if isinstance(genie_store, SQLiteHybridStore):
+        seed_skopje_data(domain_store, genie_store)
 
     glossary = build_skopje_glossary()
     validator = KeycloakTokenValidator(auth_mode=auth_mode, city_id="skopje")

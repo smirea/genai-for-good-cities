@@ -17,8 +17,14 @@ from genie_overlay.protocol import (
     ServiceType,
     SourceDocument,
 )
-from genie_overlay.reranker import compute_rank_weighted_confidence, rerank_chunks
-from genie_overlay.store import ArangoHybridStore, SQLiteHybridStore
+from genie_overlay.reranker import TEIRerankerClient, compute_rank_weighted_confidence, rerank_chunks
+from genie_overlay.store import (
+    ArangoHybridStore,
+    KnowledgeStore,
+    SQLiteHybridStore,
+    TEIEmbeddingClient,
+    build_knowledge_store,
+)
 from genie_overlay.tracing import TraceCollector
 
 __all__ = [
@@ -32,6 +38,7 @@ __all__ = [
     "ExtractedUnit",
     "IngestDocumentRequest",
     "KeycloakTokenValidator",
+    "KnowledgeStore",
     "LLMClient",
     "MalformedDocumentError",
     "ProtectedQuery",
@@ -41,8 +48,11 @@ __all__ = [
     "SQLiteHybridStore",
     "ServiceType",
     "SourceDocument",
+    "TEIEmbeddingClient",
+    "TEIRerankerClient",
     "TraceCollector",
     "build_filter_labels",
+    "build_knowledge_store",
     "chunk_plain_text",
     "compute_rank_weighted_confidence",
     "create_genie_app",

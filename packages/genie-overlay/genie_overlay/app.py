@@ -2,6 +2,7 @@
 """Reusable FastAPI app factory exposing GENIE.AI OPEA endpoints + city domain router."""
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -25,7 +26,7 @@ from genie_overlay.protocol import (
     SourceDocument,
 )
 from genie_overlay.reranker import rerank_chunks
-from genie_overlay.store import SQLiteHybridStore
+from genie_overlay.store import KnowledgeStore
 from genie_overlay.tracing import TraceCollector
 
 
@@ -33,7 +34,7 @@ def create_genie_app(
     *,
     city_id: str,
     title: str,
-    store: SQLiteHybridStore,
+    store: KnowledgeStore,
     glossary: EntityGlossary | None = None,
     domain_router: APIRouter | None = None,
     system_prompt: str | None = None,
@@ -83,6 +84,8 @@ def create_genie_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         validator.validate_startup()
+        if os.getenv("GENIE_RUNTIME_MODE", "local").strip().lower() == "opea":
+            store.health_check()
         yield
 
     app = FastAPI(title=title, version="0.1.0", lifespan=lifespan)
@@ -144,12 +147,45 @@ def create_genie_app(
 
     @app.get("/health")
     def health() -> dict[str, Any]:
+        store_backend = getattr(store, "backend_name", "sqlite-fts5")
+        embedding_backend = getattr(store, "embedding_backend", "local-hash-256d")
+        reranker_backend = "tei-cross-encoder" if orchestrator.tei_reranker.enabled else "local-overlap"
+        if store_backend == "arangodb-3.11" and orchestrator.llm.vllm_endpoint:
+            runtime_mode = "opea"
+        elif orchestrator.llm.vllm_endpoint:
+            runtime_mode = "vllm-openai"
+        else:
+            runtime_mode = "local-grounded"
         return {
             "status": "ok",
             "city_id": city_id,
             "service": "genieai-chatqna",
             "documents_indexed": len(store.list_documents()),
-            "runtime_mode": "vllm-openai" if orchestrator.llm.vllm_endpoint else "local-grounded",
+            "runtime_mode": runtime_mode,
+            "store_backend": store_backend,
+            "embedding_backend": embedding_backend,
+            "reranker_backend": reranker_backend,
+            "otlp_export_enabled": trace_collector.otlp_enabled,
+        }
+
+    @app.post("/v1/translate/markdown")
+    def translate_markdown(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        _auth(request, allow_anon=allow_anonymous_chat, roles=allowed_chat_roles)
+        text = str(payload.get("text") or "")
+        src_lang = str(payload.get("source_language") or "en").lower().strip()
+        tgt_lang = str(payload.get("target_language") or "en").lower().strip()
+        if tgt_lang not in orchestrator.allowed_languages and tgt_lang != "en":
+            raise HTTPException(status_code=400, detail=f"UNSUPPORTED_LANGUAGE: '{tgt_lang}'")
+        protected = orchestrator.glossary.protect(text, preserve_surface=True)
+        translated, status = orchestrator.llm.translate(
+            protected.protected_text, source_lang=src_lang, target_lang=tgt_lang
+        )
+        restored = protected.restore(translated)
+        return {
+            "text": restored,
+            "source_language": src_lang,
+            "target_language": tgt_lang,
+            "translation_status": status,
         }
 
     @app.get("/v1/languages")

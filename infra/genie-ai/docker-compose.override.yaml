@@ -98,7 +98,9 @@ services:
       RETRIEVER_HYBRID_RETRIEVAL_ENABLED: "true"
       RETRIEVER_HYBRID_BM25_ANALYZER: text_en
       EMBEDDING_MODEL_ID: ${EMBEDDING_MODEL_ID:-BAAI/bge-large-en-v1.5}
+      TEI_EMBEDDING_ENDPOINT: ${TEI_EMBEDDING_ENDPOINT:-http://tei-embedding:8081}
       RERANKER_MODEL_ID: ${RERANKER_MODEL_ID:-BAAI/bge-reranker-v2-m3}
+      TEI_RERANKER_ENDPOINT: ${TEI_RERANKER_ENDPOINT:-http://tei-reranker:8082}
       # Leave VLLM endpoints empty by default so CPU-only `docker compose up` uses explicit local-grounded fallback.
       # When running with `--profile gpu`, set VLLM_LLM_ENDPOINT=http://vllm:8000 and VLLM_TRANSLATION_ENDPOINT=http://vllm:8000.
       VLLM_LLM_ENDPOINT: ${VLLM_LLM_ENDPOINT:-}

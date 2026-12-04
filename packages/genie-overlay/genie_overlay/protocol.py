@@ -81,18 +81,22 @@ class EntityResolutionInfo(BaseModel):
 class ChatResponseMetadata(BaseModel):
     retrieval_confidence_score: float
     confidence_score: float
+    retrieval_quality_band: Literal["high", "moderate", "low", "none"] | None = None
     is_grounded: bool
     query_translation_status: Literal[
         "translated",
         "passthrough_english",
         "passthrough_unknown_language",
         "offline_passthrough",
+        "offline_entity_canonical",
         "fallback_timeout",
         "fallback_error",
     ]
     translation_status: Literal["ok", "offline_passthrough", "refused", "failed"] | None = None
     self_confidence: float | None = None
     runtime_mode: Literal["local-grounded", "vllm-openai", "opea"]
+    store_backend: str | None = None
+    reranker_backend: str | None = None
     trace_id: str
     source_documents: list[SourceDocument] = Field(default_factory=list)
     entity_resolution: EntityResolutionInfo = Field(default_factory=EntityResolutionInfo)

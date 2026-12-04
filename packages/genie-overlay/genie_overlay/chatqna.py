@@ -19,8 +19,8 @@ from genie_overlay.protocol import (
     RequestContext,
     SourceDocument,
 )
-from genie_overlay.reranker import rerank_chunks
-from genie_overlay.store import SQLiteHybridStore
+from genie_overlay.reranker import TEIRerankerClient, rerank_chunks
+from genie_overlay.store import KnowledgeStore
 from genie_overlay.tracing import TraceCollector
 
 _DATA_DIR = Path(__file__).parent / "data"
@@ -57,10 +57,11 @@ def detect_simple_language(text: str) -> str:
 class ChatQnAOrchestrator:
     def __init__(
         self,
-        store: SQLiteHybridStore,
+        store: KnowledgeStore,
         *,
         glossary: EntityGlossary | None = None,
         llm_client: LLMClient | None = None,
+        tei_reranker: TEIRerankerClient | None = None,
         traces: TraceCollector | None = None,
         system_prompt: str | None = None,
         enforce_abstention: bool = True,
@@ -79,6 +80,7 @@ class ChatQnAOrchestrator:
         self.store = store
         self.glossary = glossary or EntityGlossary()
         self.llm = llm_client or LLMClient()
+        self.tei_reranker = tei_reranker or TEIRerankerClient()
         self.traces = traces or TraceCollector()
         self.system_prompt = os.getenv("CHATQNA_SYSTEM_PROMPT") or system_prompt or DEFAULT_SYSTEM_PROMPT
         self.enforce_abstention = enforce_abstention
@@ -208,14 +210,23 @@ class ChatQnAOrchestrator:
                     protected.protected_text, source_lang=resolved_lang, target_lang="en"
                 )
                 en_query = protected.restore(translated_protected)
-                q_trans_status = status if status in {
-                    "translated",
-                    "passthrough_english",
-                    "passthrough_unknown_language",
-                    "offline_passthrough",
-                    "fallback_timeout",
-                    "fallback_error",
-                } else "offline_passthrough"
+                if status == "offline_passthrough" and protected.matched_entities:
+                    # Enrich offline query with canonical English entity names so English SSOT retrieval succeeds without MT.
+                    canonical_terms = " ".join(
+                        f"{m['canonical_name']} {m['canonical_id']}" for m in protected.matched_entities
+                    )
+                    en_query = f"{en_query} {canonical_terms}".strip()
+                    q_trans_status = "offline_entity_canonical"
+                else:
+                    q_trans_status = status if status in {
+                        "translated",
+                        "passthrough_english",
+                        "passthrough_unknown_language",
+                        "offline_passthrough",
+                        "offline_entity_canonical",
+                        "fallback_timeout",
+                        "fallback_error",
+                    } else "offline_passthrough"
             root_span.attributes["rag.translation.query_status"] = q_trans_status
 
             ctx = req.context
@@ -275,6 +286,7 @@ class ChatQnAOrchestrator:
                     threshold=req.reranking_threshold
                     if req.reranking_threshold is not None
                     else float(os.getenv("RERANKING_THRESHOLD", "0.35")),
+                    tei_reranker=self.tei_reranker,
                 )
 
             source_docs = [
@@ -360,14 +372,22 @@ class ChatQnAOrchestrator:
                 answer_text = self.post_translate_processor(answer_text, resolved_lang, source_docs)
 
             confidence = self_conf if self_conf is not None else reranked.retrieval_confidence_score
+            resolved_runtime_mode = (
+                "opea"
+                if (getattr(self.store, "backend_name", "") == "arangodb-3.11" and self.llm.vllm_endpoint)
+                else runtime_mode
+            )
             metadata = ChatResponseMetadata(
                 retrieval_confidence_score=reranked.retrieval_confidence_score,
                 confidence_score=confidence,
+                retrieval_quality_band=reranked.retrieval_quality_band,
                 is_grounded=reranked.is_grounded,
                 query_translation_status=q_trans_status,  # type: ignore[arg-type]
                 translation_status=translation_status,  # type: ignore[arg-type]
                 self_confidence=self_conf,
-                runtime_mode=runtime_mode,  # type: ignore[arg-type]
+                runtime_mode=resolved_runtime_mode,  # type: ignore[arg-type]
+                store_backend=getattr(self.store, "backend_name", "sqlite-fts5"),
+                reranker_backend=reranked.reranker_backend,
                 trace_id=trace_id,
                 source_documents=source_docs,
                 entity_resolution=EntityResolutionInfo(

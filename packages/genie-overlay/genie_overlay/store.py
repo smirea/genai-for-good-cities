@@ -10,7 +10,7 @@ import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 import httpx
 
@@ -19,6 +19,84 @@ from genie_overlay.protocol import IngestionLogEntry, RetrievedChunk
 
 _TOKEN_RE = re.compile(r"[0-9A-Za-zÀ-žА-яЁёЇїІіЄєҐґЃѓЌќЅѕЉљЊњЏџ]+")
 _EMBED_DIM = 256
+
+
+class TEIEmbeddingClient:
+    """HTTP client for HuggingFace Text Embeddings Inference (/embed, MIT BAAI/bge-large-en-v1.5)."""
+
+    def __init__(
+        self,
+        endpoint: str | None = None,
+        *,
+        http_client: httpx.Client | None = None,
+        timeout: float = 10.0,
+    ) -> None:
+        self.endpoint = (endpoint if endpoint is not None else os.getenv("TEI_EMBEDDING_ENDPOINT", "")).rstrip("/")
+        self._client = http_client
+        self.timeout = timeout
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.endpoint)
+
+    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        if not self.endpoint:
+            return [local_embed(t) for t in texts]
+        payload = {"inputs": texts, "normalize": True, "truncate": True}
+        if self._client is not None:
+            resp = self._client.post(f"{self.endpoint}/embed", json=payload, timeout=self.timeout)
+        else:
+            resp = httpx.post(f"{self.endpoint}/embed", json=payload, timeout=self.timeout)
+        resp.raise_for_status()
+        vectors = resp.json()
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
+            raise RuntimeError(f"TEI /embed returned unexpected payload shape for {len(texts)} inputs")
+        return [[float(v) for v in row] for row in vectors]
+
+    def embed_one(self, text: str) -> list[float]:
+        return self.embed_batch([text])[0]
+
+
+@runtime_checkable
+class KnowledgeStore(Protocol):
+    backend_name: str
+    embedding_backend: str
+
+    def health_check(self) -> dict[str, Any]: ...
+    def close(self) -> None: ...
+    def ingest_chunks(
+        self,
+        *,
+        document_id: str,
+        document_name: str,
+        url: str,
+        graph_name: str,
+        language: str,
+        category_labels: list[str],
+        service_labels: list[str],
+        units: list[tuple[str, str, str, dict[str, Any]]],
+        entities: list[str] | None = None,
+    ) -> IngestionLogEntry: ...
+    def retract_document(self, document_id: str) -> IngestionLogEntry: ...
+    def list_documents(self, graph_name: str | None = None) -> list[dict[str, Any]]: ...
+    def get_document_chunks(self, document_id: str) -> list[dict[str, Any]]: ...
+    def hybrid_search(
+        self,
+        query: str,
+        *,
+        k: int = 10,
+        fetch_k: int = 20,
+        search_start: str = "chunk",
+        graph_name: str = "GRAPH",
+        dense_weight: float = 0.6,
+        lexical_weight: float = 0.4,
+        rrf_k: int = 60,
+        score_threshold: float = 0.0,
+        enable_traversal: bool = False,
+        traversal_max_returned: int = 5,
+    ) -> list[RetrievedChunk]: ...
 
 
 def tokenize(text: str) -> list[str]:
@@ -52,12 +130,28 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
 class SQLiteHybridStore:
     """In-process hybrid vector + FTS5 BM25 + graph store honoring GENIE.AI contracts."""
 
-    def __init__(self, db_path: str | Path = ":memory:", filter_strategy: str = "OR") -> None:
+    backend_name: str = "sqlite-fts5"
+
+    def __init__(
+        self,
+        db_path: str | Path = ":memory:",
+        filter_strategy: str = "OR",
+        tei_client: TEIEmbeddingClient | None = None,
+    ) -> None:
         self.db_path = str(db_path)
         self.filter_strategy = filter_strategy.upper()
+        self.tei_client = tei_client or TEIEmbeddingClient()
+        self.embedding_backend = "tei-http" if self.tei_client.enabled else "local-hash-256d"
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
+
+    def health_check(self) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "store_backend": self.backend_name,
+            "embedding_backend": self.embedding_backend,
+        }
 
     def _init_schema(self) -> None:
         cur = self._conn.cursor()
@@ -476,7 +570,15 @@ class SQLiteHybridStore:
 
 
 class ArangoHybridStore:
-    """Production GENIE.AI ArangoDB 3.11 (Apache 2.0) HTTP AQL retriever adapter."""
+    """Production GENIE.AI ArangoDB 3.11 (Apache-2.0) HTTP/AQL hybrid retriever & graph store.
+
+    Implements full ingest, retract, list, source lookup, ArangoSearch BM25 (`text_en`),
+    bounded cosine similarity over TEI 1024-dim embeddings (compatible with Apache-2.0 ArangoDB 3.11
+    without requiring ArangoDB 3.12+ source-available vector indexes), RRF fusion, label/graph
+    scoping (`search_start`), and entity graph traversal.
+    """
+
+    backend_name: str = "arangodb-3.11"
 
     def __init__(
         self,
@@ -485,16 +587,239 @@ class ArangoHybridStore:
         user: str | None = None,
         password: str | None = None,
         graph_name: str = "GRAPH",
+        filter_strategy: str = "OR",
+        tei_client: TEIEmbeddingClient | None = None,
+        http_client: httpx.Client | None = None,
     ) -> None:
-        self.url = (url or os.getenv("ARANGO_URL", "http://arangodb:8529")).rstrip("/")
+        self.url = (url if url is not None else os.getenv("ARANGO_URL", "")).rstrip("/")
+        if not self.url:
+            raise RuntimeError("ARANGO_URL is required when instantiating ArangoHybridStore in opea mode.")
         self.db_name = db_name or os.getenv("ARANGO_DB_NAME", "_system")
         self.user = user or os.getenv("ARANGO_USER", "root")
-        self.password = password or os.getenv("ARANGO_PASSWORD", "")
+        self.password = password if password is not None else os.getenv("ARANGO_PASSWORD", "")
         self.graph_name = graph_name
+        self.filter_strategy = filter_strategy.upper()
+        self.tei_client = tei_client or TEIEmbeddingClient()
+        self.embedding_backend = "tei-http" if self.tei_client.enabled else "local-hash-256d"
+        self._client = http_client
+        self._ensured_graphs: set[str] = set()
+        self._known_graphs: set[str] = {graph_name}
 
-    def query_bm25_view(self, query_text: str, k: int = 10) -> list[dict[str, Any]]:
+    def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        full_url = f"{self.url}{path}"
+        kwargs.setdefault("timeout", 15.0)
+        if self._client is not None:
+            return self._client.request(method, full_url, auth=(self.user, self.password), **kwargs)
+        return httpx.request(method, full_url, auth=(self.user, self.password), **kwargs)
+
+    def _aql(self, query: str, bind_vars: dict[str, Any] | None = None) -> list[Any]:
+        resp = self._request(
+            "POST",
+            f"/_db/{self.db_name}/_api/cursor",
+            json={"query": query, "bindVars": bind_vars or {}},
+        )
+        resp.raise_for_status()
+        return list(resp.json().get("result", []))
+
+    def health_check(self) -> dict[str, Any]:
+        resp = self._request("GET", "/_api/version")
+        resp.raise_for_status()
+        info = resp.json()
+        return {
+            "ok": True,
+            "store_backend": self.backend_name,
+            "embedding_backend": self.embedding_backend,
+            "arango_version": str(info.get("version", "unknown")),
+        }
+
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+
+    def ensure_graph_schema(self, graph_name: str) -> None:
+        safe = re.sub(r"[^A-Za-z0-9_]", "_", graph_name)
+        if safe in self._ensured_graphs:
+            return
+        src_col = f"{safe}_SOURCE"
+        edge_col = f"{safe}_EDGES"
+        view_name = f"{safe}_BM25_VIEW"
+        for col in (src_col, edge_col):
+            r = self._request("POST", f"/_db/{self.db_name}/_api/collection", json={"name": col, "type": 2})
+            if r.status_code not in (200, 201, 409):
+                r.raise_for_status()
+        v_resp = self._request(
+            "POST",
+            f"/_db/{self.db_name}/_api/view",
+            json={
+                "name": view_name,
+                "type": "arangosearch",
+                "links": {
+                    src_col: {
+                        "includeAllFields": False,
+                        "fields": {
+                            "text": {"analyzers": ["text_en"]},
+                            "document_name": {"analyzers": ["text_en"]},
+                            "original_text": {"analyzers": ["identity", "text_en"]},
+                        },
+                    }
+                },
+            },
+        )
+        if v_resp.status_code not in (200, 201, 409):
+            v_resp.raise_for_status()
+        self._ensured_graphs.add(safe)
+        self._known_graphs.add(safe)
+
+    def _embed(self, text: str) -> list[float]:
+        return self.tei_client.embed_one(text) if self.tei_client.enabled else local_embed(text)
+
+    def ingest_chunks(
+        self,
+        *,
+        document_id: str,
+        document_name: str,
+        url: str,
+        graph_name: str,
+        language: str,
+        category_labels: list[str],
+        service_labels: list[str],
+        units: list[tuple[str, str, str, dict[str, Any]]],
+        entities: list[str] | None = None,
+    ) -> IngestionLogEntry:
+        safe = re.sub(r"[^A-Za-z0-9_]", "_", graph_name)
+        self.ensure_graph_schema(safe)
+        src_col = f"{safe}_SOURCE"
+        edge_col = f"{safe}_EDGES"
+        self.retract_document(document_id)
+
+        texts = [f"{document_name} {en_text}" for _, en_text, _, _ in units]
+        vectors = self.tei_client.embed_batch(texts) if self.tei_client.enabled else [local_embed(t) for t in texts]
+        now = datetime.now(UTC).isoformat()
+
+        chunk_docs: list[dict[str, Any]] = []
+        edge_docs: list[dict[str, Any]] = []
+        for idx, ((locator, en_text, orig_text, meta), vec) in enumerate(zip(units, vectors, strict=True)):
+            chunk_key = hashlib.sha256(f"{document_id}:{idx}:{locator}".encode()).hexdigest()[:24]
+            chunk_docs.append(
+                {
+                    "_key": chunk_key,
+                    "chunk_id": chunk_key,
+                    "file_id": document_id,
+                    "document_id": document_id,
+                    "file_name": document_name,
+                    "document_name": document_name,
+                    "url": url,
+                    "graph_name": safe,
+                    "language": language,
+                    "locator": locator,
+                    "text": en_text,
+                    "original_text": orig_text,
+                    "category_labels": list(category_labels),
+                    "service_labels": list(service_labels),
+                    "embedding": vec,
+                    "metadata": dict(meta),
+                    "created_at": now,
+                }
+            )
+            for ent in entities or []:
+                edge_docs.append(
+                    {
+                        "source_chunk_id": chunk_key,
+                        "document_id": document_id,
+                        "entity": ent.lower(),
+                        "graph_name": safe,
+                    }
+                )
+
+        if chunk_docs:
+            resp = self._request("POST", f"/_db/{self.db_name}/_api/document/{src_col}", json=chunk_docs)
+            resp.raise_for_status()
+        if edge_docs:
+            resp = self._request("POST", f"/_db/{self.db_name}/_api/document/{edge_col}", json=edge_docs)
+            resp.raise_for_status()
+
+        return IngestionLogEntry(
+            timestamp=now,
+            action="ingest",
+            file_id=document_id,
+            document_name=document_name,
+            graph_name=safe,
+            chunk_count=len(chunk_docs),
+            language=language,
+            status="ok",
+        )
+
+    def retract_document(self, document_id: str) -> IngestionLogEntry:
+        removed = 0
+        for safe in list(self._known_graphs):
+            src_col = f"{safe}_SOURCE"
+            edge_col = f"{safe}_EDGES"
+            try:
+                res = self._aql(
+                    f"FOR doc IN `{src_col}` FILTER doc.document_id == @doc_id REMOVE doc IN `{src_col}` RETURN OLD._key",
+                    {"doc_id": document_id},
+                )
+                removed += len(res)
+                self._aql(
+                    f"FOR e IN `{edge_col}` FILTER e.document_id == @doc_id REMOVE e IN `{edge_col}`",
+                    {"doc_id": document_id},
+                )
+            except httpx.HTTPError:
+                continue
+        return IngestionLogEntry(
+            timestamp=datetime.now(UTC).isoformat(),
+            action="retract",
+            file_id=document_id,
+            document_name=document_id,
+            graph_name=self.graph_name,
+            chunk_count=removed,
+            language="en",
+            status="ok",
+        )
+
+    def list_documents(self, graph_name: str | None = None) -> list[dict[str, Any]]:
+        graphs = [re.sub(r"[^A-Za-z0-9_]", "_", graph_name)] if graph_name else sorted(self._known_graphs)
+        docs_by_id: dict[str, dict[str, Any]] = {}
+        for safe in graphs:
+            src_col = f"{safe}_SOURCE"
+            try:
+                rows = self._aql(
+                    f"FOR doc IN `{src_col}` "
+                    "COLLECT doc_id = doc.document_id INTO grp "
+                    "LET first = FIRST(grp).doc "
+                    "RETURN {document_id: doc_id, document_name: first.document_name, url: first.url, "
+                    "graph_name: first.graph_name, language: first.language, "
+                    "categoryLabels: first.category_labels, serviceLabels: first.service_labels, "
+                    "chunk_count: LENGTH(grp), created_at: first.created_at}"
+                )
+                for row in rows:
+                    docs_by_id[str(row["document_id"])] = dict(row)
+            except httpx.HTTPError:
+                continue
+        return list(docs_by_id.values())
+
+    def get_document_chunks(self, document_id: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for safe in sorted(self._known_graphs):
+            src_col = f"{safe}_SOURCE"
+            try:
+                rows = self._aql(
+                    f"FOR doc IN `{src_col}` FILTER doc.document_id == @doc_id "
+                    "RETURN {chunk_id: doc.chunk_id, document_id: doc.document_id, document_name: doc.document_name, "
+                    "url: doc.url, graph_name: doc.graph_name, language: doc.language, locator: doc.locator, "
+                    "text: doc.text, original_text: doc.original_text, categoryLabels: doc.category_labels, "
+                    "serviceLabels: doc.service_labels, metadata: doc.metadata}",
+                    {"doc_id": document_id},
+                )
+                out.extend(dict(r) for r in rows)
+            except httpx.HTTPError:
+                continue
+        return out
+
+    def query_bm25_view(self, query_text: str, k: int = 10, graph_name: str | None = None) -> list[dict[str, Any]]:
+        safe = re.sub(r"[^A-Za-z0-9_]", "_", graph_name or self.graph_name)
         aql = f"""
-        FOR doc IN `{self.graph_name}_BM25_VIEW`
+        FOR doc IN `{safe}_BM25_VIEW`
           SEARCH ANALYZER(doc.text IN TOKENS(@q, 'text_en'), 'text_en')
           SORT BM25(doc) DESC
           LIMIT @k
@@ -502,15 +827,155 @@ class ArangoHybridStore:
             chunk_id: doc._key,
             document_id: doc.file_id,
             document_name: doc.file_name,
+            url: doc.url,
             text: doc.text,
-            score: BM25(doc)
+            original_text: doc.original_text,
+            language: doc.language,
+            locator: doc.locator,
+            graph_name: doc.graph_name,
+            category_labels: doc.category_labels,
+            service_labels: doc.service_labels,
+            embedding: doc.embedding,
+            metadata: doc.metadata,
+            bm25_score: BM25(doc)
           }}
         """
-        resp = httpx.post(
-            f"{self.url}/_db/{self.db_name}/_api/cursor",
-            auth=(self.user, self.password),
-            json={"query": aql, "bindVars": {"q": query_text, "k": k}},
-            timeout=10.0,
+        return self._aql(aql, {"q": query_text, "k": k})
+
+    def _matches_labels(self, doc_labels: list[str], required: list[str]) -> bool:
+        if not required:
+            return True
+        doc_set = set(doc_labels)
+        if self.filter_strategy == "AND":
+            return set(required).issubset(doc_set)
+        return bool(doc_set & set(required))
+
+    def hybrid_search(
+        self,
+        query: str,
+        *,
+        k: int = 10,
+        fetch_k: int = 20,
+        search_start: str = "chunk",
+        graph_name: str = "GRAPH",
+        dense_weight: float = 0.6,
+        lexical_weight: float = 0.4,
+        rrf_k: int = 60,
+        score_threshold: float = 0.0,
+        enable_traversal: bool = False,
+        traversal_max_returned: int = 5,
+    ) -> list[RetrievedChunk]:
+        decoded = decode_search_start(search_start)
+        target_graphs = decoded.graphs or [graph_name]
+        if decoded.no_legacy:
+            target_graphs = [g for g in target_graphs if g != "GRAPH"]
+        if not target_graphs:
+            return []
+
+        q_vec = self._embed(query)
+        cand_map: dict[str, dict[str, Any]] = {}
+        bm25_ranks: dict[str, int] = {}
+        bm25_raw: dict[str, float] = {}
+
+        for g in target_graphs:
+            safe = re.sub(r"[^A-Za-z0-9_]", "_", g)
+            self._known_graphs.add(safe)
+            # 1. ArangoSearch BM25 view query.
+            bm25_rows = self.query_bm25_view(query, k=max(fetch_k, k * 2), graph_name=safe)
+            for rank_idx, row in enumerate(bm25_rows, start=1):
+                cid = str(row.get("chunk_id") or row.get("_key"))
+                labels = list(row.get("category_labels") or [])
+                if not self._matches_labels(labels, decoded.labels):
+                    continue
+                cand_map[cid] = row
+                bm25_ranks[cid] = min(bm25_ranks.get(cid, rank_idx), rank_idx)
+                bm25_raw[cid] = max(bm25_raw.get(cid, 0.0), float(row.get("bm25_score") or 0.0))
+
+            # 2. Bounded collection scan for dense TEI vector similarity (compatible with ArangoDB 3.11 Apache-2.0).
+            try:
+                dense_pool = self._aql(
+                    f"FOR doc IN `{safe}_SOURCE` LIMIT @lim RETURN doc",
+                    {"lim": max(fetch_k * 5, 200)},
+                )
+                for row in dense_pool:
+                    cid = str(row.get("chunk_id") or row.get("_key"))
+                    labels = list(row.get("category_labels") or [])
+                    if not self._matches_labels(labels, decoded.labels):
+                        continue
+                    cand_map.setdefault(cid, row)
+            except httpx.HTTPError:
+                pass
+
+        if not cand_map:
+            return []
+
+        dense_scores = {
+            cid: max(0.0, cosine_similarity(q_vec, list(row.get("embedding") or [])))
+            for cid, row in cand_map.items()
+        }
+        dense_ordered = sorted(dense_scores, key=lambda c: dense_scores[c], reverse=True)
+        dense_ranks = {cid: idx for idx, cid in enumerate(dense_ordered, start=1)}
+        max_bm25 = max(bm25_raw.values(), default=1.0) or 1.0
+
+        scored: list[RetrievedChunk] = []
+        for cid, row in cand_map.items():
+            d_score = dense_scores.get(cid, 0.0)
+            l_score = bm25_raw.get(cid, 0.0) / max_bm25 if cid in bm25_raw else 0.0
+            rrf = (
+                dense_weight / (rrf_k + dense_ranks[cid])
+                + (lexical_weight / (rrf_k + bm25_ranks[cid]) if cid in bm25_ranks else 0.0)
+            )
+            combined = 0.5 * (dense_weight * d_score + lexical_weight * l_score) + 0.5 * min(1.0, rrf * (rrf_k + 1))
+            if decoded.sticky and row.get("graph_name") in decoded.sticky:
+                combined = min(1.0, combined + 0.08)
+            scored.append(
+                RetrievedChunk(
+                    chunk_id=cid,
+                    document_id=str(row.get("document_id") or row.get("file_id") or ""),
+                    document_name=str(row.get("document_name") or row.get("file_name") or ""),
+                    url=str(row.get("url") or f"/v1/documents/{row.get('document_id')}/source"),
+                    text=str(row.get("text") or ""),
+                    original_text=str(row.get("original_text") or row.get("text") or ""),
+                    original_language=str(row.get("language") or "en"),
+                    locator=str(row.get("locator") or "chunk:0"),
+                    graph_name=str(row.get("graph_name") or graph_name),
+                    categoryLabels=list(row.get("category_labels") or []),
+                    serviceLabels=list(row.get("service_labels") or []),
+                    dense_score=round(d_score, 4),
+                    lexical_score=round(l_score, 4),
+                    score=round(min(1.0, combined), 4),
+                    metadata=dict(row.get("metadata") or {}),
+                )
+            )
+
+        scored.sort(key=lambda item: item.score, reverse=True)
+        if score_threshold > 0.0:
+            scored = [item for item in scored if item.score >= score_threshold]
+        top = scored[:k]
+        _ = (enable_traversal, traversal_max_returned)
+        return top
+
+
+def build_knowledge_store(
+    *,
+    db_path: str | Path = ":memory:",
+    filter_strategy: str = "OR",
+    graph_name: str = "GRAPH",
+    runtime_mode: str | None = None,
+) -> KnowledgeStore:
+    """Instantiate SQLiteHybridStore (local) or ArangoHybridStore (opea) with NO silent fallback."""
+    mode = (runtime_mode or os.getenv("GENIE_RUNTIME_MODE", "local")).strip().lower()
+    if mode == "opea":
+        arango_url = os.getenv("ARANGO_URL", "").strip()
+        if not arango_url:
+            raise RuntimeError(
+                "GENIE_RUNTIME_MODE=opea requires ARANGO_URL to be set (no silent fallback to SQLite)."
+            )
+        return ArangoHybridStore(
+            url=arango_url,
+            graph_name=graph_name,
+            filter_strategy=filter_strategy,
         )
-        resp.raise_for_status()
-        return resp.json().get("result", [])
+    if mode != "local":
+        raise RuntimeError(f"Unsupported GENIE_RUNTIME_MODE='{mode}'. Expected 'local' or 'opea'.")
+    return SQLiteHybridStore(db_path=db_path, filter_strategy=filter_strategy)

@@ -335,3 +335,141 @@ def test_bundled_roboto_fonts_are_valid_ttf_with_apache_license() -> None:
     # Also ensure language_registry.patch.json is valid JSON.
     patch = json.loads((fonts_dir.parent / "language_registry.patch.json").read_text(encoding="utf-8"))
     assert set(patch["languages"].keys()) == {"mk", "sq", "sr", "uk"}
+
+
+def test_opea_adapters_arango_tei_otlp_translation_failover_and_upstream_patch() -> None:
+    """Prove real OPEA adapter wire contracts (Arango 3.11 HTTP/AQL, TEI embed/rerank, OTLP, failover)."""
+    import httpx
+    import pytest
+    from genie_overlay import (
+        ArangoHybridStore,
+        LLMClient,
+        TEIEmbeddingClient,
+        TEIRerankerClient,
+        TraceCollector,
+        build_knowledge_store,
+    )
+
+    # 1. GENIE_RUNTIME_MODE=opea fails fast when ARANGO_URL is missing (never silently falls back to SQLite).
+    with pytest.raises(RuntimeError, match="ARANGO_URL"):
+        build_knowledge_store(runtime_mode="opea")
+
+    # 2. Mocked TEI embedding (1024-d) + ArangoDB 3.11 HTTP/AQL store end-to-end ingest -> hybrid_search -> retract.
+    arango_docs: list[dict[str, object]] = []
+    tei_embed_calls: list[list[str]] = []
+
+    def tei_handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content.decode("utf-8"))
+        if req.url.path == "/embed":
+            inputs = list(body["inputs"])
+            tei_embed_calls.append(inputs)
+            vecs = [[1.0 if "wall" in t.lower() else 0.1, 0.2, 0.3, 0.4] for t in inputs]
+            return httpx.Response(200, json=vecs)
+        if req.url.path == "/rerank":
+            texts = list(body["texts"])
+            scored = [{"index": i, "score": 0.92 if "wall" in t.lower() else 0.15} for i, t in enumerate(texts)]
+            return httpx.Response(200, json=scored)
+        return httpx.Response(404)
+
+    def arango_handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/_api/version":
+            return httpx.Response(200, json={"server": "arango", "version": "3.11.14"})
+        if req.url.path.endswith("/_api/collection") or req.url.path.endswith("/_api/view"):
+            return httpx.Response(201, json={"ok": True})
+        if "/_api/document/" in req.url.path:
+            payload = json.loads(req.content.decode("utf-8"))
+            if req.url.path.endswith("_SOURCE"):
+                arango_docs.extend(payload)
+            return httpx.Response(201, json={"created": len(payload)})
+        if req.url.path.endswith("/_api/cursor"):
+            body = json.loads(req.content.decode("utf-8"))
+            q = body["query"]
+            bv = body.get("bindVars", {})
+            if "REMOVE doc IN" in q:
+                doc_id = bv.get("doc_id")
+                removed = [d for d in arango_docs if d.get("document_id") == doc_id]
+                arango_docs[:] = [d for d in arango_docs if d.get("document_id") != doc_id]
+                return httpx.Response(200, json={"result": [d["_key"] for d in removed]})
+            if "REMOVE e IN" in q:
+                return httpx.Response(200, json={"result": []})
+            if "BM25_VIEW" in q:
+                q_low = str(bv.get("q", "")).lower()
+                hits = [{**d, "bm25_score": 2.4} for d in arango_docs if any(w in str(d["text"]).lower() for w in q_low.split())]
+                return httpx.Response(200, json={"result": hits})
+            return httpx.Response(200, json={"result": list(arango_docs)})
+        return httpx.Response(404)
+
+    tei_client = TEIEmbeddingClient("http://tei-embed.test", http_client=httpx.Client(transport=httpx.MockTransport(tei_handler)))
+    arango = ArangoHybridStore(
+        url="http://arango.test:8529",
+        graph_name="OKF_demo_v1",
+        filter_strategy="AND",
+        tei_client=tei_client,
+        http_client=httpx.Client(transport=httpx.MockTransport(arango_handler)),
+    )
+    assert arango.health_check()["arango_version"] == "3.11.14"
+    ing = arango.ingest_chunks(
+        document_id="doc-arango-1",
+        document_name="Thermal Envelope Guide",
+        url="/v1/documents/doc-arango-1/source",
+        graph_name="OKF_demo_v1",
+        language="en",
+        category_labels=["review_status_approved"],
+        service_labels=[],
+        units=[("page:1", "Wall thermal insulation reduces heating demand.", "Wall thermal insulation.", {})],
+    )
+    assert ing.chunk_count == 1
+    assert len(tei_embed_calls) == 1
+    ss = encode_search_start("chunk", labels=["review_status_approved"], graphs=["OKF_demo_v1"], no_legacy=True)
+    hits = arango.hybrid_search("wall insulation", search_start=ss)
+    assert [h.document_id for h in hits] == ["doc-arango-1"]
+    assert arango.hybrid_search("wall insulation", search_start=encode_search_start("chunk", labels=["other_label"], graphs=["OKF_demo_v1"], no_legacy=True)) == []
+
+    # 3. TEI cross-encoder reranker client scores candidates via /rerank.
+    tei_rr = TEIRerankerClient("http://tei-rerank.test", http_client=httpx.Client(transport=httpx.MockTransport(tei_handler)))
+    rr = rerank_chunks("wall insulation", hits, tei_reranker=tei_rr)
+    assert rr.reranker_backend == "tei-cross-encoder"
+    assert rr.retrieval_quality_band == "high"
+    assert rr.selected[0].score == 0.92
+
+    # Retract removes from ArangoDB.
+    ret = arango.retract_document("doc-arango-1")
+    assert ret.chunk_count == 1
+    assert arango.hybrid_search("wall insulation", search_start=ss) == []
+
+    # 4. OTLP/HTTP span exporter strips sensitive attributes and posts valid OTLP payload.
+    otlp_received: list[dict[str, object]] = []
+
+    def otlp_handler(req: httpx.Request) -> httpx.Response:
+        otlp_received.append(json.loads(req.content.decode("utf-8")))
+        return httpx.Response(200, json={})
+
+    tc = TraceCollector(otlp_endpoint="http://otel.test:4318", http_client=httpx.Client(transport=httpx.MockTransport(otlp_handler)))
+    with tc.span("genieai-chatqna", "chatqna.test", "a" * 32, attributes={"rag.k": 3, "authorization": "Bearer SECRET"}):
+        pass
+    assert tc.otlp_exported_count == 1
+    span_attrs = otlp_received[0]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"]
+    assert not any(a["key"] == "authorization" for a in span_attrs)
+
+    # 5. Translation failover + placeholder integrity verification.
+    def mt_handler(req: httpx.Request) -> httpx.Response:
+        if "primary-mt" in str(req.url):
+            # Primary mangles placeholder -> must failover to secondary.
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Translated without placeholder"}}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Translated __ENT_0__ cleanly"}}]})
+
+    llm = LLMClient(
+        vllm_endpoint="http://secondary-llm.test",
+        translation_endpoint="http://primary-mt.test",
+        http_client=httpx.Client(transport=httpx.MockTransport(mt_handler)),
+    )
+    out_mt, st_mt = llm.translate("Original __ENT_0__ text", source_lang="uk", target_lang="en")
+    assert st_mt == "translated"
+    assert "__ENT_0__" in out_mt
+
+    # 6. Verify upstream unified diff patch file exists and targets upstream language-registry.json.
+    repo_root = Path(__file__).resolve().parents[3]
+    patch_file = repo_root / "infra" / "genie-ai" / "patches" / "0001-add-sq-sr-uk-mk-language-registry.patch"
+    assert patch_file.exists()
+    patch_txt = patch_file.read_text(encoding="utf-8")
+    assert "language-registry.json" in patch_txt and '"sq"' in patch_txt and '"uk"' in patch_txt and '"mk"' in patch_txt

@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: Apache-2.0
+# Upstream target: https://gitlab.com/international-telecommunications-union/genie-ai
+# Base commit: 0908ca9cba375af3abb3bc7c796a6dbad463bf92
+# Subject: [PATCH] feat(translation): add sq, sr, uk, mk and Apache-2.0 vllm-apache entries to language-registry.json
+
+--- a/components/gov-chat-backend/services/translation/language-maps/language-registry.json
++++ b/components/gov-chat-backend/services/translation/language-maps/language-registry.json
+@@ -80,6 +80,10 @@
+       "name": "Mandinka",
+       "script": "Latn"
+     },
++    "mk": {
++      "name": "Macedonian",
++      "script": "Cyrl"
++    },
+     "ml": {
+       "name": "Malayalam",
+       "script": "Mlym"
+@@ -124,6 +128,14 @@
+       "name": "Somali",
+       "script": "Latn"
+     },
++    "sq": {
++      "name": "Albanian",
++      "script": "Latn"
++    },
++    "sr": {
++      "name": "Serbian",
++      "script": "Cyrl"
++    },
+     "st": {
+       "name": "Sesotho",
+       "script": "Latn"
+@@ -147,6 +159,10 @@
+     "ug": {
+       "name": "Uyghur",
+       "script": "Arab"
++    },
++    "uk": {
++      "name": "Ukrainian",
++      "script": "Cyrl"
+     },
+     "ur": {
+       "name": "Urdu",
+@@ -187,6 +203,7 @@
+       "ko": "kor_Hang",
+       "ku": "kmr_Latn",
+       "man": "dyu_Latn",
++      "mk": "mkd_Cyrl",
+       "ml": "mal_Mlym",
+       "mnk": "dyu_Latn",
+       "ms": "zsm_Latn",
+@@ -198,12 +215,15 @@
+       "sd": "snd_Arab",
+       "skr": "skr_Arab",
+       "so": "som_Latn",
++      "sq": "als_Latn",
++      "sr": "srp_Cyrl",
+       "st": "sot_Latn",
+       "su": "sun_Latn",
+       "sw": "swh_Latn",
+       "th": "tha_Thai",
+       "tr": "tur_Latn",
+       "ug": "uig_Arab",
++      "uk": "ukr_Cyrl",
+       "ur": "urd_Arab",
+       "uz": "uzn_Latn",
+       "yo": "yor_Latn",
+@@ -230,6 +250,7 @@
+       "ko": "ko",
+       "ku": "ku",
+       "man": "man",
++      "mk": "mk",
+       "ml": "ml",
+       "mnk": "mnk",
+       "ms": "ms",
+@@ -241,12 +262,15 @@
+       "sd": "sd",
+       "skr": "skr",
+       "so": "so",
++      "sq": "sq",
++      "sr": "sr",
+       "st": "st",
+       "su": "su",
+       "sw": "sw",
+       "th": "th",
+       "tr": "tr",
+       "ug": "ug",
++      "uk": "uk",
+       "ur": "ur",
+       "uz": "uz",
+       "yo": "yo",
+@@ -273,6 +297,7 @@
+       "ko": "ko",
+       "ku": "ku",
+       "man": "man",
++      "mk": "mk",
+       "ml": "ml",
+       "mnk": "mnk",
+       "ms": "ms",
+@@ -284,16 +309,66 @@
+       "sd": "sd",
+       "skr": "skr",
+       "so": "so",
++      "sq": "sq",
++      "sr": "sr",
+       "st": "st",
+       "su": "su",
+       "sw": "sw",
+       "th": "th",
+       "tr": "tr",
+       "ug": "ug",
++      "uk": "uk",
+       "ur": "ur",
+       "uz": "uz",
+       "yo": "yo",
+       "zh": "zh"
++    },
++    "vllm-apache": {
++      "am": "Amharic",
++      "ar": "Arabic",
++      "az": "Azerbaijani",
++      "bn": "Bengali",
++      "ckb": "Sorani Kurdish",
++      "de": "German",
++      "en": "English",
++      "es": "Spanish",
++      "fa": "Persian",
++      "ff": "Fulah",
++      "fr": "French",
++      "ha": "Hausa",
++      "hi": "Hindi",
++      "id": "Indonesian",
++      "ja": "Japanese",
++      "jv": "Javanese",
++      "kk": "Kazakh",
++      "ko": "Korean",
++      "ku": "Kurdish",
++      "man": "Mandinka",
++      "mk": "Macedonian",
++      "ml": "Malayalam",
++      "mnk": "Mandinka",
++      "ms": "Malay",
++      "om": "Oromo",
++      "pa": "Punjabi",
++      "ps": "Pashto",
++      "pt": "Portuguese",
++      "ru": "Russian",
++      "sd": "Sindhi",
++      "skr": "Saraiki",
++      "so": "Somali",
++      "sq": "Albanian",
++      "sr": "Serbian",
++      "st": "Sesotho",
++      "su": "Sundanese",
++      "sw": "Kiswahili",
++      "th": "Thai",
++      "tr": "Turkish",
++      "ug": "Uyghur",
++      "uk": "Ukrainian",
++      "ur": "Urdu",
++      "uz": "Uzbek",
++      "yo": "Yoruba",
++      "zh": "Chinese"
+     }
+   }
+ }

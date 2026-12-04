@@ -12,6 +12,7 @@ from genie_overlay.protocol import RetrievedChunk
 
 _INTERNAL_MARKER_RE = re.compile(r"(\|<-MSG->\||^\s*(?:USER|ASSISTANT):)", re.MULTILINE)
 _CONF_TAG_RE = re.compile(r"\[\[CONF:(\d{1,3})\]\]")
+_PLACEHOLDER_TOKEN_RE = re.compile(r"__(?:ENT|CODE|URL)_\d+__")
 
 
 def strip_internal_markers(text: str) -> tuple[str, float | None]:
@@ -42,10 +43,16 @@ class LLMClient:
         vllm_endpoint: str | None = None,
         vllm_api_key: str | None = None,
         model_id: str | None = None,
+        translation_endpoint: str | None = None,
+        http_client: httpx.Client | None = None,
     ) -> None:
-        self.vllm_endpoint = (vllm_endpoint or os.getenv("VLLM_LLM_ENDPOINT", "")).rstrip("/")
+        self.vllm_endpoint = (vllm_endpoint if vllm_endpoint is not None else os.getenv("VLLM_LLM_ENDPOINT", "")).rstrip("/")
+        self.translation_endpoint = (
+            translation_endpoint if translation_endpoint is not None else os.getenv("VLLM_TRANSLATION_ENDPOINT", "")
+        ).rstrip("/")
         self.vllm_api_key = vllm_api_key or os.getenv("VLLM_API_KEY", "")
         self.model_id = model_id or os.getenv("VLLM_LLM_MODEL_ID", "")
+        self._client = http_client
 
     def _discover_model(self) -> str:
         if self.model_id:
@@ -122,42 +129,53 @@ class LLMClient:
         )
 
     def translate(self, text: str, *, source_lang: str, target_lang: str) -> tuple[str, str]:
-        """Translate via configured Apache-2.0 vLLM translation endpoint, or explicit passthrough offline."""
+        """Translate via configured Apache-2.0 vLLM translation endpoint with failover & placeholder verification."""
         if source_lang == target_lang:
             return text, "passthrough_english" if target_lang == "en" else "ok"
 
-        endpoint = (os.getenv("VLLM_TRANSLATION_ENDPOINT", "") or self.vllm_endpoint).rstrip("/")
-        if endpoint:
-            model = os.getenv("VLLM_TRANSLATION_MODEL_ID", self.model_id or "ibm-granite/granite-4.1-8b")
-            headers = {"Authorization": f"Bearer {self.vllm_api_key}"} if self.vllm_api_key else {}
+        expected_placeholders = set(_PLACEHOLDER_TOKEN_RE.findall(text))
+        candidates: list[tuple[str, str]] = []
+        primary = (self.translation_endpoint or os.getenv("VLLM_TRANSLATION_ENDPOINT", "")).rstrip("/")
+        secondary = self.vllm_endpoint
+        if primary:
+            candidates.append((primary, os.getenv("VLLM_TRANSLATION_MODEL_ID", self.model_id or "ibm-granite/granite-4.1-8b")))
+        if secondary and secondary != primary:
+            candidates.append((secondary, self.model_id or "ibm-granite/granite-4.1-8b"))
+
+        if not candidates:
+            return text, "offline_passthrough"
+
+        headers = {"Authorization": f"Bearer {self.vllm_api_key}"} if self.vllm_api_key else {}
+        last_status = "fallback_error"
+        for endpoint, model in candidates:
             try:
-                resp = httpx.post(
-                    f"{endpoint}/v1/chat/completions",
-                    headers=headers,
-                    json={
-                        "model": model,
-                        "temperature": 0.0,
-                        "messages": [
-                            {
-                                "role": "system",
-                                "content": (
-                                    f"Translate accurately from {source_lang} to {target_lang}. "
-                                    "Preserve all placeholder tokens (__ENT_*, __URL_*, __CODE_*), "
-                                    "numbers, units, and markdown formatting verbatim."
-                                ),
-                            },
-                            {"role": "user", "content": text},
-                        ],
-                    },
-                    timeout=15.0,
-                )
+                payload = {
+                    "model": model,
+                    "temperature": 0.0,
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": (
+                                f"Translate accurately from {source_lang} to {target_lang}. "
+                                "Preserve all placeholder tokens (__ENT_*, __URL_*, __CODE_*), "
+                                "numbers, units, and markdown formatting verbatim."
+                            ),
+                        },
+                        {"role": "user", "content": text},
+                    ],
+                }
+                if self._client is not None:
+                    resp = self._client.post(f"{endpoint}/v1/chat/completions", headers=headers, json=payload, timeout=15.0)
+                else:
+                    resp = httpx.post(f"{endpoint}/v1/chat/completions", headers=headers, json=payload, timeout=15.0)
                 resp.raise_for_status()
                 out = resp.json()["choices"][0]["message"]["content"].strip()
+                if expected_placeholders and not expected_placeholders.issubset(set(_PLACEHOLDER_TOKEN_RE.findall(out))):
+                    last_status = "fallback_error"
+                    continue
                 return out, "translated" if target_lang == "en" else "ok"
             except httpx.TimeoutException:
-                return text, "fallback_timeout"
+                last_status = "fallback_timeout"
             except Exception:
-                return text, "fallback_error"
-
-        # Offline local mode preserves protected canonical entities without fabricating translations.
-        return text, "offline_passthrough"
+                last_status = "fallback_error"
+        return text, last_status

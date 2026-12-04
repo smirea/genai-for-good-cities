@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 from genie_overlay.app import create_genie_app
 from genie_overlay.auth import AuthenticatedActor, KeycloakTokenValidator
 from genie_overlay.protocol import RequestContext, SourceDocument
-from genie_overlay.store import SQLiteHybridStore
+from genie_overlay.store import SQLiteHybridStore, build_knowledge_store
 
 from projects.rivne.backend.domain import (
     CTP_SCOPE_NOTICE,
@@ -323,9 +323,14 @@ def build_app(
     *,
     auth_mode: str | None = None,
 ) -> FastAPI:
-    store = SQLiteHybridStore(db_path=db_path)
-    seed_rivne_corpus(store)
-    domain_store = RivneDomainStore(store._conn)
+    store = build_knowledge_store(db_path=db_path, graph_name="OKF_rivne_v1")
+    if isinstance(store, SQLiteHybridStore):
+        seed_rivne_corpus(store)
+        domain_conn = store._conn
+    else:
+        domain_conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        domain_conn.row_factory = sqlite3.Row
+    domain_store = RivneDomainStore(domain_conn)
     domain_store.seed_demo_profiles()
     validator = KeycloakTokenValidator(auth_mode=auth_mode, city_id="rivne")
 
