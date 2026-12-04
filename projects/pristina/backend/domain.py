@@ -54,7 +54,9 @@ FlagType = Literal[
     "complaint_surge",
     "insufficient_evidence",
     "demand_mismatch",
+    "coverage_concern_demand_unknown",
 ]
+BriefLanguage = Literal["en", "sq", "sr"]
 DispositionStatus = Literal[
     "acknowledged",
     "scheduled_for_review",
@@ -164,6 +166,7 @@ class DispositionRequest(BaseModel):
 class FlagDispositionRecord(BaseModel):
     audit_id: int
     flag_id: str
+    revision_id: str = ""
     status: DispositionStatus
     note: str
     actor_sub: str
@@ -178,6 +181,7 @@ class RouteReviewFlag(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     flag_id: str
+    revision_id: str = ""
     flag_type: FlagType
     location_type: Literal["route", "neighborhood"]
     location_id: str
@@ -193,6 +197,7 @@ class RouteReviewFlag(BaseModel):
     preparatory_only: Literal[True] = True
     synthetic_fixture: Literal[True] = True
     disposition: FlagDispositionRecord | None = None
+    disposition_history: list[FlagDispositionRecord] = Field(default_factory=list)
 
 
 class FeedbackRawCell(BaseModel):
@@ -500,11 +505,18 @@ _SR_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 
+_OFFLINE_CITATION_BULLET_RE = re.compile(
+    r"^- \*\*\[[A-Za-z0-9._ -]+\]\*\* \([^)]+\):"
+)
+
+
 def _is_quoted_or_attributed_evidence(sentence: str) -> bool:
     stripped = sentence.strip()
     if not stripped:
         return True
-    if stripped.startswith((">", '"', "«", "„", "- **[")):
+    if stripped.startswith((">", '"', "«", "„")):
+        return True
+    if _OFFLINE_CITATION_BULLET_RE.match(stripped):
         return True
     if stripped.startswith("[Offline grounded mode:"):
         return True
@@ -535,7 +547,7 @@ def _neutralize_directives(text: str, *, language: str, check_localized: bool) -
 
     for line in text.splitlines():
         stripped_line = line.strip()
-        if not stripped_line or stripped_line.startswith((">", "- **[", "[Offline grounded mode:")):
+        if not stripped_line or stripped_line.startswith((">", "[Offline grounded mode:")) or _OFFLINE_CITATION_BULLET_RE.match(stripped_line):
             out_lines.append(line)
             continue
         sentences = re.split(r"(?<=[.!?])\s+", line)
@@ -773,45 +785,166 @@ def evaluate_route_review_flags(
                 nearest_route_id = rid
 
         rounded_dist = round(nearest_dist_m, 1)
-        if rounded_dist > thresholds.catchment_walk_radius_m and nbh.complaints_30d >= thresholds.min_edge_complaints_30d:
-            fid = _deterministic_flag_id(snapshot_id, thresholds, "demand_mismatch", "neighborhood", nbh.neighborhood_id)
-            loc_label = f"{nbh.name_sq} / {nbh.name_sr_latn} ({nbh.name_sr_cyrl})"
+        if rounded_dist > thresholds.catchment_walk_radius_m:
             suppressed = nbh.complaints_30d < MIN_FEEDBACK_K
             complaint_display: int | str = f"<{MIN_FEEDBACK_K} (suppressed)" if suppressed else nbh.complaints_30d
-            flags.append(
-                RouteReviewFlag(
-                    flag_id=fid,
-                    flag_type="demand_mismatch",
-                    location_type="neighborhood",
-                    location_id=nbh.neighborhood_id,
-                    location_label=loc_label,
-                    snapshot_id=snapshot_id,
-                    threshold_profile_version=thresholds.threshold_profile_version,
-                    triggered_rule=(
-                        f"Edge neighborhood cluster recorded {complaint_display} access complaints in 30 days "
-                        f"(>= placeholder {thresholds.min_edge_complaints_30d}) and nearest Pristina bus stop is "
-                        f"{rounded_dist:.1f} m away (> placeholder {thresholds.catchment_walk_radius_m:.1f} m walking catchment)."
-                    ),
-                    metrics={
-                        "complaints_30d": complaint_display,
-                        "suppressed_under_k": suppressed,
-                        "suppression_k": MIN_FEEDBACK_K,
-                        "threshold_min_edge_complaints_30d": thresholds.min_edge_complaints_30d,
-                        "nearest_stop_distance_m": rounded_dist,
-                        "catchment_walk_radius_m": thresholds.catchment_walk_radius_m,
-                        "nearest_stop_id": nearest_stop.stop_id if nearest_stop else None,
-                        "nearest_stop_name": nearest_stop.name_sq if nearest_stop else None,
-                        "nearest_route_id": nearest_route_id,
-                        "centroid_lon": nbh.lon,
-                        "centroid_lat": nbh.lat,
-                    },
-                    evidence_doc_ids=list(nbh.evidence_doc_ids),
-                    disposition=dispositions.get(fid),
+            loc_label = f"{nbh.name_sq} / {nbh.name_sr_latn} ({nbh.name_sr_cyrl})"
+            if nbh.complaints_30d >= thresholds.min_edge_complaints_30d:
+                fid = _deterministic_flag_id(snapshot_id, thresholds, "demand_mismatch", "neighborhood", nbh.neighborhood_id)
+                flags.append(
+                    RouteReviewFlag(
+                        flag_id=fid,
+                        flag_type="demand_mismatch",
+                        location_type="neighborhood",
+                        location_id=nbh.neighborhood_id,
+                        location_label=loc_label,
+                        snapshot_id=snapshot_id,
+                        threshold_profile_version=thresholds.threshold_profile_version,
+                        triggered_rule=(
+                            f"Edge neighborhood cluster recorded {complaint_display} access complaints in 30 days "
+                            f"(>= placeholder {thresholds.min_edge_complaints_30d}) and nearest Pristina bus stop is "
+                            f"{rounded_dist:.1f} m away (> placeholder {thresholds.catchment_walk_radius_m:.1f} m walking catchment)."
+                        ),
+                        metrics={
+                            "complaints_30d": complaint_display,
+                            "suppressed_under_k": suppressed,
+                            "suppression_k": MIN_FEEDBACK_K,
+                            "threshold_min_edge_complaints_30d": thresholds.min_edge_complaints_30d,
+                            "nearest_stop_distance_m": rounded_dist,
+                            "catchment_walk_radius_m": thresholds.catchment_walk_radius_m,
+                            "nearest_stop_id": nearest_stop.stop_id if nearest_stop else None,
+                            "nearest_stop_name": nearest_stop.name_sq if nearest_stop else None,
+                            "nearest_route_id": nearest_route_id,
+                            "centroid_lon": nbh.lon,
+                            "centroid_lat": nbh.lat,
+                        },
+                        evidence_doc_ids=list(nbh.evidence_doc_ids),
+                        disposition=dispositions.get(fid),
+                    )
                 )
-            )
+            else:
+                fid = _deterministic_flag_id(
+                    snapshot_id, thresholds, "coverage_concern_demand_unknown", "neighborhood", nbh.neighborhood_id
+                )
+                flags.append(
+                    RouteReviewFlag(
+                        flag_id=fid,
+                        flag_type="coverage_concern_demand_unknown",
+                        location_type="neighborhood",
+                        location_id=nbh.neighborhood_id,
+                        location_label=loc_label,
+                        snapshot_id=snapshot_id,
+                        threshold_profile_version=thresholds.threshold_profile_version,
+                        triggered_rule=(
+                            f"Nearest Pristina bus stop is {rounded_dist:.1f} m away (> placeholder "
+                            f"{thresholds.catchment_walk_radius_m:.1f} m walking catchment). Digital complaints "
+                            f"({complaint_display}) are below placeholder volume threshold ({thresholds.min_edge_complaints_30d}); "
+                            "low digital complaint volume never confirms adequate transit coverage."
+                        ),
+                        metrics={
+                            "complaints_30d": complaint_display,
+                            "suppressed_under_k": suppressed,
+                            "suppression_k": MIN_FEEDBACK_K,
+                            "threshold_min_edge_complaints_30d": thresholds.min_edge_complaints_30d,
+                            "nearest_stop_distance_m": rounded_dist,
+                            "catchment_walk_radius_m": thresholds.catchment_walk_radius_m,
+                            "nearest_stop_id": nearest_stop.stop_id if nearest_stop else None,
+                            "nearest_stop_name": nearest_stop.name_sq if nearest_stop else None,
+                            "nearest_route_id": nearest_route_id,
+                            "centroid_lon": nbh.lon,
+                            "centroid_lat": nbh.lat,
+                        },
+                        evidence_doc_ids=list(nbh.evidence_doc_ids),
+                        disposition=dispositions.get(fid),
+                    )
+                )
 
-    flags.sort(key=lambda f: (f.location_type, f.location_id, f.flag_type))
-    return flags
+    stamped: list[RouteReviewFlag] = []
+    for f in flags:
+        rev_payload = json.dumps(
+            {
+                "flag_id": f.flag_id,
+                "threshold_profile_version": f.threshold_profile_version,
+                "triggered_rule": f.triggered_rule,
+                "metrics": f.metrics,
+                "evidence_doc_ids": f.evidence_doc_ids,
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        rev_id = f"rev-{hashlib.sha256(rev_payload.encode('utf-8')).hexdigest()[:12]}"
+        stamped.append(f.model_copy(update={"revision_id": rev_id}))
+
+    stamped.sort(key=lambda f: (f.location_type, f.location_id, f.flag_type))
+    return stamped
+
+
+def diff_snapshots(
+    *,
+    from_snapshot_id: str,
+    to_snapshot_id: str,
+    from_routes: list[RouteSnapshotMetrics],
+    to_routes: list[RouteSnapshotMetrics],
+    neighborhoods: list[NeighborhoodCluster],
+    thresholds: FlagThresholdProfile | None = None,
+) -> dict[str, Any]:
+    """Deterministic period-over-period route telemetry and flag delta between two snapshots."""
+    prof = thresholds or FlagThresholdProfile()
+    from_by_id = {r.route_id: r for r in from_routes}
+    to_by_id = {r.route_id: r for r in to_routes}
+    route_deltas: list[dict[str, Any]] = []
+    for rid in sorted(set(from_by_id) | set(to_by_id)):
+        r0 = from_by_id.get(rid)
+        r1 = to_by_id.get(rid)
+        v0 = r0.headway_variance_pct if r0 else None
+        v1 = r1.headway_variance_pct if r1 else None
+        d0 = r0.mean_peak_delay_min if r0 else None
+        d1 = r1.mean_peak_delay_min if r1 else None
+        c0 = r0.complaints_30d_total if r0 else 0
+        c1 = r1.complaints_30d_total if r1 else 0
+        route_deltas.append(
+            {
+                "route_id": rid,
+                "from_data_status": r0.data_status() if r0 else "missing",
+                "to_data_status": r1.data_status() if r1 else "missing",
+                "from_headway_variance_pct": v0,
+                "to_headway_variance_pct": v1,
+                "delta_headway_variance_pct": round(v1 - v0, 1) if (v0 is not None and v1 is not None) else None,
+                "from_peak_delay_min": d0,
+                "to_peak_delay_min": d1,
+                "delta_peak_delay_min": round(d1 - d0, 1) if (d0 is not None and d1 is not None) else None,
+                "from_complaints_30d": c0,
+                "to_complaints_30d": c1,
+                "delta_complaints_30d": c1 - c0,
+            }
+        )
+
+    f0 = evaluate_route_review_flags(
+        snapshot_id=from_snapshot_id, routes=from_routes, neighborhoods=neighborhoods, thresholds=prof
+    )
+    f1 = evaluate_route_review_flags(
+        snapshot_id=to_snapshot_id, routes=to_routes, neighborhoods=neighborhoods, thresholds=prof
+    )
+    keys0 = {(f.location_type, f.location_id, f.flag_type) for f in f0}
+    keys1 = {(f.location_type, f.location_id, f.flag_type) for f in f1}
+
+    return {
+        "city_id": "pristina",
+        "from_snapshot_id": from_snapshot_id,
+        "to_snapshot_id": to_snapshot_id,
+        "route_deltas": route_deltas,
+        "newly_triggered_flags": [
+            {"location_type": lt, "location_id": lid, "flag_type": ft}
+            for (lt, lid, ft) in sorted(keys1 - keys0)
+        ],
+        "resolved_flags": [
+            {"location_type": lt, "location_id": lid, "flag_type": ft}
+            for (lt, lid, ft) in sorted(keys0 - keys1)
+        ],
+        "persisting_flag_count": len(keys0 & keys1),
+        "preparatory_notice": PREPARATORY_NOTICE,
+        "footnote": UNSCR_1244_FOOTNOTE,
+    }
 
 
 def build_feedback_dashboard(
@@ -820,14 +953,31 @@ def build_feedback_dashboard(
     *,
     min_cell_count: int = MIN_FEEDBACK_K,
 ) -> dict[str, Any]:
-    """Aggregate resident complaint themes with mandatory k >= 5 small-count suppression."""
+    """Aggregate resident complaint themes with mandatory k >= 5 primary AND row/column secondary suppression."""
     k = max(MIN_FEEDBACK_K, int(min_cell_count))
-    cells: list[dict[str, Any]] = []
-    suppressed_count = 0
+    primary_indices = {idx for idx, cell in enumerate(raw_cells) if 0 < cell.raw_count < k}
+    suppressed_indices = set(primary_indices)
 
-    for cell in raw_cells:
-        if 0 < cell.raw_count < k:
-            suppressed_count += 1
+    # Secondary suppression by neighborhood row and by theme column prevents recovery via subtraction.
+    for group_key in ("neighborhood_id", "theme_id"):
+        groups: dict[str, list[int]] = {}
+        for idx, cell in enumerate(raw_cells):
+            groups.setdefault(getattr(cell, group_key), []).append(idx)
+        for member_indices in groups.values():
+            sup_in_group = [i for i in member_indices if i in suppressed_indices]
+            if len(sup_in_group) == 1:
+                candidates = sorted(
+                    (raw_cells[i].raw_count, raw_cells[i].neighborhood_id, raw_cells[i].theme_id, i)
+                    for i in member_indices
+                    if i not in suppressed_indices and raw_cells[i].raw_count >= k
+                )
+                if candidates:
+                    suppressed_indices.add(candidates[0][3])
+
+    cells: list[dict[str, Any]] = []
+    secondary_count = 0
+    for idx, cell in enumerate(raw_cells):
+        if idx in primary_indices:
             cells.append(
                 {
                     "neighborhood_id": cell.neighborhood_id,
@@ -838,7 +988,24 @@ def build_feedback_dashboard(
                     "theme_label_sr": cell.theme_label_sr,
                     "count": None,
                     "suppressed": True,
+                    "suppression_reason": "primary_below_k",
                     "display_value": f"<{k} (suppressed)",
+                }
+            )
+        elif idx in suppressed_indices:
+            secondary_count += 1
+            cells.append(
+                {
+                    "neighborhood_id": cell.neighborhood_id,
+                    "neighborhood_label": cell.neighborhood_label,
+                    "theme_id": cell.theme_id,
+                    "theme_label_en": cell.theme_label_en,
+                    "theme_label_sq": cell.theme_label_sq,
+                    "theme_label_sr": cell.theme_label_sr,
+                    "count": None,
+                    "suppressed": True,
+                    "suppression_reason": "secondary_complement",
+                    "display_value": "suppressed (complement protection)",
                 }
             )
         else:
@@ -852,6 +1019,7 @@ def build_feedback_dashboard(
                     "theme_label_sr": cell.theme_label_sr,
                     "count": cell.raw_count,
                     "suppressed": False,
+                    "suppression_reason": None,
                     "display_value": str(cell.raw_count),
                 }
             )
@@ -861,7 +1029,9 @@ def build_feedback_dashboard(
         "optional_feature": True,
         "synthetic_fixture": True,
         "suppression_k": k,
-        "suppressed_cell_count": suppressed_count,
+        "suppressed_cell_count": len(suppressed_indices),
+        "primary_suppressed_count": len(primary_indices),
+        "secondary_suppressed_count": secondary_count,
         "underreporting_caveat": UNDERREPORTING_CAVEAT,
         "cells": cells,
         "social_media_sentiment": {
@@ -879,37 +1049,119 @@ def build_feedback_dashboard(
     }
 
 
+_BRIEF_LABELS: dict[str, dict[str, str]] = {
+    "en": {
+        "title": "Pristina, Kosovo¹ / Приштина, Косово¹ — Route Review Evidence Brief",
+        "packet_title": "Pristina, Kosovo¹ / Приштина, Косово¹ — Consolidated Route Committee Packet",
+        "preparatory": PREPARATORY_NOTICE,
+        "synthetic": SYNTHETIC_FIXTURE_NOTICE,
+        "meta_h": "Flag Metadata",
+        "route_h": "Route Snapshot Summary",
+        "criteria_h": "Triggered Review Criterion",
+        "metrics_h": "Frozen Deterministic Metrics",
+        "equity_h": "Equity and Underreporting Caveat",
+        "evidence_h": "Linked Municipal Evidence Citations (EN SSOT + Original Excerpts)",
+        "audit_h": "Human Planner Disposition Trail (Append-Only)",
+        "flags_h": "Active Route Review Flags",
+        "stops_h": "In-Jurisdiction Corridor Stops",
+        "pending_disp": "Pending Mobility Planner review. No disposition recorded yet.",
+        "no_docs": "No linked source documents in index.",
+        "field": "Field",
+        "value": "Value",
+        "metric": "Metric",
+        "footnote": UNSCR_1244_FOOTNOTE,
+    },
+    "sq": {
+        "title": "Prishtinë, Kosovë¹ / Приштина, Косово¹ — Përmbledhje e Provave për Shqyrtim të Linjës",
+        "packet_title": "Prishtinë, Kosovë¹ / Приштина, Косово¹ — Dosja e Konsoliduar e Komisionit për Linjën",
+        "preparatory": (
+            "Vetëm prova përgatitore. Ky asistent nuk rekomandon, nuk autorizon dhe nuk zbaton ndryshime të linjave, "
+            "orareve apo stacioneve të autobusëve. Të gjitha vendimet operacionale mbeten ekskluzivisht te planifikuesit e Departamentit të Mobilitetit të Prishtinës."
+        ),
+        "synthetic": (
+            "Të dhëna sintetike komunale (BUILT_SYNTHETIC) vetëm për prototipim dhe verifikim. "
+            "Të dhënat reale Trafiku Urban GTFS/GPS kërkojnë integrimin komunal në Fazën 2."
+        ),
+        "meta_h": "Metadatat e Sinjalit (Flag)",
+        "route_h": "Përmbledhja e Gjendjes së Linjës",
+        "criteria_h": "Kriteri i Aktivizuar i Shqyrtimit",
+        "metrics_h": "Metrikat Deterministike të Ngrira",
+        "equity_h": "Paralajmërimi për Barazi dhe Nën-raportim",
+        "evidence_h": "Citimet e Provave Komunale (EN SSOT + Burimi Origjinal)",
+        "audit_h": "Gjurma e Auditimit të Planifikuesit (Vetëm Shtim)",
+        "flags_h": "Sinjalet Aktive për Shqyrtim të Linjës",
+        "stops_h": "Stacionet brenda Juridiksionit të Prishtinës",
+        "pending_disp": "Në pritje të shqyrtimit nga Planifikuesi i Mobilitetit. Ende nuk ka vendim të regjistruar.",
+        "no_docs": "Nuk u gjetën dokumente burimore të lidhura në indeks.",
+        "field": "Fusha",
+        "value": "Vlera",
+        "metric": "Metrika",
+        "footnote": "¹ Referencat ndaj Kosovës duhet të kuptohen në kontekstin e Rezolutës 1244 (1999) të Këshillit të Sigurimit.",
+    },
+    "sr": {
+        "title": "Приштина, Косово¹ / Prishtinë, Kosovë¹ — Доказни сажетак за преглед линије",
+        "packet_title": "Приштина, Косово¹ / Prishtinë, Kosovë¹ — Обједињени пакет за комисију о линији",
+        "preparatory": (
+            "Само припремни докази. Овај асистент не препоручује, не одобрава и не спроводи измене аутобуских линија, "
+            "реда вожње или стајалишта. Све оперативне одлуке остају искључиво у надлежности планера Одељења за мобилност Приштине."
+        ),
+        "synthetic": (
+            "Синтетички општински подаци (BUILT_SYNTHETIC) искључиво за прототип и верификацију. "
+            "Реални Trafiku Urban GTFS/GPS токови захтевају општинску интеграцију у Фази 2."
+        ),
+        "meta_h": "Метаподаци ознаке (Flag)",
+        "route_h": "Сажетак снимка линије",
+        "criteria_h": "Активирани критеријум прегледа",
+        "metrics_h": "Замрзнуте детерминистичке метрике",
+        "equity_h": "Напомена о правичности и недовољном пријављивању",
+        "evidence_h": "Повезани општински докази (EN SSOT + изворни одломци)",
+        "audit_h": "Ревизиони траг планера (само додавање)",
+        "flags_h": "Активне ознаке за преглед линије",
+        "stops_h": "Стајалишта у надлежности Приштине",
+        "pending_disp": "Чека преглед планера мобилности. Још нема евидентиране диспозиције.",
+        "no_docs": "Нису пронађени повезани изворни документи у индексу.",
+        "field": "Поље",
+        "value": "Вредност",
+        "metric": "Метрика",
+        "footnote": "¹ Позивања на Косово разумеју се у контексту Резолуције Савета безбедности УН 1244 (1999).",
+    },
+}
+
+
 def render_flag_brief_markdown(
     *,
     flag: RouteReviewFlag,
     evidence_docs: list[dict[str, Any]],
     audit_history: list[FlagDispositionRecord],
+    lang: BriefLanguage = "en",
 ) -> str:
+    lbl = _BRIEF_LABELS.get(lang, _BRIEF_LABELS["en"])
     lines: list[str] = [
-        "# Pristina, Kosovo¹ Route Review Evidence Brief",
+        f"# {lbl['title']}",
         "",
-        f"> **{PREPARATORY_NOTICE}**",
+        f"> **{lbl['preparatory']}**",
         "",
-        f"> *{SYNTHETIC_FIXTURE_NOTICE}*",
+        f"> *{lbl['synthetic']}*",
         "",
-        "## Flag Metadata",
+        f"## {lbl['meta_h']}",
         "",
-        "| Field | Value |",
+        f"| {lbl['field']} | {lbl['value']} |",
         "| --- | --- |",
         f"| Flag ID | `{flag.flag_id}` |",
+        f"| Immutable Revision ID | `{flag.revision_id}` |",
         f"| Flag Type | `{flag.flag_type}` |",
         f"| Scope | `{flag.location_type}`: {flag.location_label} (`{flag.location_id}`) |",
         f"| Snapshot ID | `{flag.snapshot_id}` |",
         f"| Threshold Profile | `{flag.threshold_profile_version}` (`{flag.threshold_profile_status}`) |",
         f"| Engine Version | `{flag.engine_version}` |",
         "",
-        "## Triggered Criterion",
+        f"## {lbl['criteria_h']}",
         "",
         flag.triggered_rule,
         "",
-        "## Frozen Deterministic Metrics",
+        f"## {lbl['metrics_h']}",
         "",
-        "| Metric | Value |",
+        f"| {lbl['metric']} | {lbl['value']} |",
         "| --- | --- |",
     ]
     for key, value in flag.metrics.items():
@@ -919,36 +1171,42 @@ def render_flag_brief_markdown(
     lines.extend(
         [
             "",
-            "## Equity and Data Caveat",
+            f"## {lbl['equity_h']}",
             "",
             flag.underreporting_caveat,
             "",
-            "## Linked Municipal Evidence Citations",
+            f"## {lbl['evidence_h']}",
             "",
         ]
     )
     if not evidence_docs:
-        lines.append("- No linked chunks found in current index.")
+        lines.append(f"- {lbl['no_docs']}")
     else:
         for doc in evidence_docs:
             snippet = " ".join(str(doc.get("snippet", "")).split())
-            if len(snippet) > 320:
-                snippet = snippet[:317].rsplit(" ", 1)[0] + "..."
+            if len(snippet) > 420:
+                snippet = snippet[:417].rsplit(" ", 1)[0] + "..."
+            orig_excerpt = str(doc.get("original_excerpt") or "").strip()
+            orig_part = f" | Original ({doc.get('original_language', 'en')}): {orig_excerpt[:220]}" if orig_excerpt else ""
             lines.append(
                 f"- **{doc['document_name']}** (`{doc['document_id']}`, locator `{doc.get('locator', 'sec-1')}`, "
-                f"original `{doc.get('original_language', 'en')}`): {snippet}"
+                f"original `{doc.get('original_language', 'en')}`): {snippet}{orig_part}"
             )
 
-    lines.extend(["", "## Human Planner Disposition Trail (Append-Only)", ""])
+    lines.extend(["", f"## {lbl['audit_h']}", ""])
     if not audit_history:
-        lines.append("- Pending Mobility Planner review. No disposition recorded.")
+        lines.append(f"- {lbl['pending_disp']}")
     else:
         for rec in audit_history:
+            rev_tag = f" [rev `{rec.revision_id}`]" if rec.revision_id else ""
             lines.append(
-                f"- `{rec.recorded_at}` | **{rec.status}** by `{rec.actor_name}` (`{rec.actor_sub}`) — {rec.note}"
+                f"- `{rec.recorded_at}`{rev_tag} | **{rec.status}** by `{rec.actor_name}` (`{rec.actor_sub}`) - {rec.note}"
             )
 
-    lines.extend(["", "---", "", UNSCR_1244_FOOTNOTE, ""])
+    lines.extend(["", "---", "", lbl["footnote"], ""])
+    if lang != "en":
+        lines.append(UNSCR_1244_FOOTNOTE)
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -976,14 +1234,89 @@ def _ensure_roboto_fonts() -> None:
     _FONTS_REGISTERED = True
 
 
+def _pdf_styles() -> dict[str, ParagraphStyle]:
+    styles = getSampleStyleSheet()
+    body_style = ParagraphStyle(
+        "PristinaBody",
+        parent=styles["BodyText"],
+        fontName="Roboto",
+        fontSize=9.5,
+        leading=13.5,
+        textColor=colors.HexColor("#111827"),
+    )
+    return {
+        "title": ParagraphStyle(
+            "PristinaTitle",
+            parent=styles["Heading1"],
+            fontName="Roboto-Bold",
+            fontSize=14.5,
+            leading=18.5,
+            textColor=colors.HexColor("#0b4f8c"),
+            spaceAfter=6,
+        ),
+        "h2": ParagraphStyle(
+            "PristinaH2",
+            parent=styles["Heading2"],
+            fontName="Roboto-Bold",
+            fontSize=11.5,
+            leading=15,
+            textColor=colors.HexColor("#111827"),
+            spaceBefore=10,
+            spaceAfter=4,
+        ),
+        "body": body_style,
+        "warn": ParagraphStyle(
+            "PristinaWarn",
+            parent=body_style,
+            fontName="Roboto-Bold",
+            fontSize=9.0,
+            leading=12.5,
+            backColor=colors.HexColor("#fef7e0"),
+            borderColor=colors.HexColor("#d9a326"),
+            borderWidth=0.75,
+            borderPadding=6,
+            textColor=colors.HexColor("#6b4000"),
+        ),
+        "foot": ParagraphStyle(
+            "PristinaFoot",
+            parent=body_style,
+            fontName="Roboto",
+            fontSize=8.5,
+            leading=11.5,
+            textColor=colors.HexColor("#4b5563"),
+        ),
+    }
+
+
+def _styled_table(rows: list[list[Any]], col_widths: list[float]) -> Table:
+    tbl = Table(rows, colWidths=col_widths)
+    tbl.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2f6")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d1d5db")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    return tbl
+
+
 def render_flag_brief_pdf(
     *,
     flag: RouteReviewFlag,
     evidence_docs: list[dict[str, Any]],
     audit_history: list[FlagDispositionRecord],
+    lang: BriefLanguage = "en",
 ) -> bytes:
-    """Generate a real PDF Route Review Evidence Brief with Apache-2.0 Roboto supporting Albanian & Serbian Cyrillic."""
+    """Generate a trilingual (en/sq/sr) PDF Route Review Evidence Brief with Apache-2.0 Roboto."""
     _ensure_roboto_fonts()
+    lbl = _BRIEF_LABELS.get(lang, _BRIEF_LABELS["en"])
+    st = _pdf_styles()
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf,
@@ -996,154 +1329,218 @@ def render_flag_brief_pdf(
         author="GENIE.AI Pristina Mobility Evidence Assistant",
     )
 
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "PristinaTitle",
-        parent=styles["Heading1"],
-        fontName="Roboto-Bold",
-        fontSize=15,
-        leading=19,
-        textColor=colors.HexColor("#0b4f8c"),
-        spaceAfter=6,
-    )
-    h2_style = ParagraphStyle(
-        "PristinaH2",
-        parent=styles["Heading2"],
-        fontName="Roboto-Bold",
-        fontSize=11.5,
-        leading=15,
-        textColor=colors.HexColor("#111827"),
-        spaceBefore=10,
-        spaceAfter=4,
-    )
-    body_style = ParagraphStyle(
-        "PristinaBody",
-        parent=styles["BodyText"],
-        fontName="Roboto",
-        fontSize=9.5,
-        leading=13.5,
-        textColor=colors.HexColor("#111827"),
-    )
-    warn_style = ParagraphStyle(
-        "PristinaWarn",
-        parent=body_style,
-        fontName="Roboto-Bold",
-        fontSize=9.0,
-        leading=12.5,
-        backColor=colors.HexColor("#fef7e0"),
-        borderColor=colors.HexColor("#d9a326"),
-        borderWidth=0.75,
-        borderPadding=6,
-        textColor=colors.HexColor("#6b4000"),
-    )
-    foot_style = ParagraphStyle(
-        "PristinaFoot",
-        parent=body_style,
-        fontName="Roboto",
-        fontSize=8.5,
-        leading=11.5,
-        textColor=colors.HexColor("#4b5563"),
-    )
-
+    body_style = st["body"]
     story: list[Any] = [
-        Paragraph(
-            xml_escape("Pristina, Kosovo¹ / Приштина, Косово¹ — Route Review Evidence Brief"),
-            title_style,
-        ),
-        Paragraph(xml_escape(PREPARATORY_NOTICE), warn_style),
+        Paragraph(xml_escape(lbl["title"]), st["title"]),
+        Paragraph(xml_escape(lbl["preparatory"]), st["warn"]),
         Spacer(1, 5),
-        Paragraph(xml_escape(SYNTHETIC_FIXTURE_NOTICE), foot_style),
+        Paragraph(xml_escape(lbl["synthetic"]), st["foot"]),
         Spacer(1, 8),
-        Paragraph("Flag Metadata", h2_style),
+        Paragraph(xml_escape(lbl["meta_h"]), st["h2"]),
     ]
 
     meta_rows = [
-        [Paragraph("<b>Field</b>", body_style), Paragraph("<b>Value</b>", body_style)],
+        [Paragraph(f"<b>{xml_escape(lbl['field'])}</b>", body_style), Paragraph(f"<b>{xml_escape(lbl['value'])}</b>", body_style)],
         [Paragraph("Flag ID", body_style), Paragraph(xml_escape(flag.flag_id), body_style)],
+        [Paragraph("Revision ID", body_style), Paragraph(xml_escape(flag.revision_id), body_style)],
         [Paragraph("Flag Type", body_style), Paragraph(xml_escape(flag.flag_type), body_style)],
-        [
-            Paragraph("Scope", body_style),
-            Paragraph(xml_escape(f"{flag.location_type}: {flag.location_label} ({flag.location_id})"), body_style),
-        ],
+        [Paragraph("Scope", body_style), Paragraph(xml_escape(f"{flag.location_type}: {flag.location_label} ({flag.location_id})"), body_style)],
         [Paragraph("Snapshot ID", body_style), Paragraph(xml_escape(flag.snapshot_id), body_style)],
-        [
-            Paragraph("Threshold Profile", body_style),
-            Paragraph(
-                xml_escape(f"{flag.threshold_profile_version} ({flag.threshold_profile_status})"),
-                body_style,
-            ),
-        ],
+        [Paragraph("Threshold Profile", body_style), Paragraph(xml_escape(f"{flag.threshold_profile_version} ({flag.threshold_profile_status})"), body_style)],
         [Paragraph("Engine Version", body_style), Paragraph(xml_escape(flag.engine_version), body_style)],
     ]
-    meta_table = Table(meta_rows, colWidths=[45 * mm, 130 * mm])
-    meta_table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2f6")),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d1d5db")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-            ]
-        )
-    )
-    story.append(meta_table)
+    story.append(_styled_table(meta_rows, [45 * mm, 130 * mm]))
 
-    story.append(Paragraph("Triggered Review Criterion", h2_style))
+    story.append(Paragraph(xml_escape(lbl["criteria_h"]), st["h2"]))
     story.append(Paragraph(xml_escape(flag.triggered_rule), body_style))
 
-    story.append(Paragraph("Frozen Deterministic Metrics", h2_style))
-    metric_rows = [[Paragraph("<b>Metric</b>", body_style), Paragraph("<b>Value</b>", body_style)]]
+    story.append(Paragraph(xml_escape(lbl["metrics_h"]), st["h2"]))
+    metric_rows = [[Paragraph(f"<b>{xml_escape(lbl['metric'])}</b>", body_style), Paragraph(f"<b>{xml_escape(lbl['value'])}</b>", body_style)]]
     for key, value in flag.metrics.items():
         val_str = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
         metric_rows.append([Paragraph(xml_escape(key), body_style), Paragraph(xml_escape(val_str), body_style)])
-    metric_table = Table(metric_rows, colWidths=[65 * mm, 110 * mm])
-    metric_table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2f6")),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d1d5db")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-            ]
-        )
-    )
-    story.append(metric_table)
+    story.append(_styled_table(metric_rows, [65 * mm, 110 * mm]))
 
-    story.append(Paragraph("Equity and Underreporting Caveat", h2_style))
+    story.append(Paragraph(xml_escape(lbl["equity_h"]), st["h2"]))
     story.append(Paragraph(xml_escape(flag.underreporting_caveat), body_style))
 
-    story.append(Paragraph("Linked Municipal Evidence Citations", h2_style))
+    story.append(Paragraph(xml_escape(lbl["evidence_h"]), st["h2"]))
     if not evidence_docs:
-        story.append(Paragraph("No linked source documents in index.", body_style))
+        story.append(Paragraph(xml_escape(lbl["no_docs"]), body_style))
     else:
         for ev in evidence_docs:
             snippet = " ".join(str(ev.get("snippet", "")).split())
-            if len(snippet) > 300:
-                snippet = snippet[:297].rsplit(" ", 1)[0] + "..."
+            if len(snippet) > 380:
+                snippet = snippet[:377].rsplit(" ", 1)[0] + "..."
+            orig_excerpt = str(ev.get("original_excerpt") or "").strip()
+            orig_part = f" | Original ({ev.get('original_language', 'en')}): {orig_excerpt[:180]}" if orig_excerpt else ""
             entry_text = (
                 f"• {ev['document_name']} [{ev['document_id']} / {ev.get('locator', 'sec-1')} / "
-                f"{ev.get('original_language', 'en')}]: {snippet}"
+                f"{ev.get('original_language', 'en')}]: {snippet}{orig_part}"
             )
             story.append(Paragraph(xml_escape(entry_text), body_style))
             story.append(Spacer(1, 3))
 
-    story.append(Paragraph("Human Planner Disposition Trail (Append-Only)", h2_style))
+    story.append(Paragraph(xml_escape(lbl["audit_h"]), st["h2"]))
     if not audit_history:
-        story.append(Paragraph("Pending Mobility Planner review. No disposition recorded yet.", body_style))
+        story.append(Paragraph(xml_escape(lbl["pending_disp"]), body_style))
     else:
         for rec in audit_history:
-            rec_line = f"• {rec.recorded_at} | {rec.status} | {rec.actor_name} ({rec.actor_sub}) — {rec.note}"
+            rev_tag = f" [rev {rec.revision_id}]" if rec.revision_id else ""
+            rec_line = f"• {rec.recorded_at}{rev_tag} | {rec.status} | {rec.actor_name} ({rec.actor_sub}) - {rec.note}"
             story.append(Paragraph(xml_escape(rec_line), body_style))
             story.append(Spacer(1, 2))
 
     story.append(Spacer(1, 10))
-    story.append(Paragraph(xml_escape(UNSCR_1244_FOOTNOTE), foot_style))
+    story.append(Paragraph(xml_escape(lbl["footnote"]), st["foot"]))
+    if lang != "en":
+        story.append(Paragraph(xml_escape(UNSCR_1244_FOOTNOTE), st["foot"]))
 
     doc.build(story)
     return buf.getvalue()
+
+
+def render_route_packet_markdown(
+    *,
+    route: RouteSnapshotMetrics,
+    route_flags: list[RouteReviewFlag],
+    evidence_docs: list[dict[str, Any]],
+    audit_by_flag: dict[str, list[FlagDispositionRecord]],
+    lang: BriefLanguage = "en",
+) -> str:
+    """Render a consolidated Monday Committee Packet for a single bus route (all flags, stops, citations, audit trail)."""
+    lbl = _BRIEF_LABELS.get(lang, _BRIEF_LABELS["en"])
+    suppressed_map, _ = suppress_complaint_breakdown(route.complaints_by_neighborhood)
+    lines: list[str] = [
+        f"# {lbl['packet_title']} - Line {route.route_id}",
+        "",
+        f"> **{lbl['preparatory']}**",
+        "",
+        f"> *{lbl['synthetic']}*",
+        "",
+        f"## {lbl['route_h']}",
+        "",
+        f"| {lbl['field']} | {lbl['value']} |",
+        "| --- | --- |",
+        f"| Route | Line {route.route_id}: {route.route_name_sq} / {route.route_name_sr_latn} ({route.route_name_sr_cyrl}) |",
+        f"| Snapshot ID | `{route.snapshot_id}` ({route.snapshot_captured_at}) |",
+        f"| Data Status | `{route.data_status()}` (GPS age: `{route.gps_age_hours}` h, coverage: `{route.gps_coverage_pct}%`) |",
+        f"| Headway (Scheduled / Observed / Variance) | `{route.scheduled_headway_min} min` / `{route.observed_headway_min} min` / `{route.headway_variance_pct}%` |",
+        f"| Mean Peak Delay | `{route.mean_peak_delay_min} min` |",
+        f"| 30-Day Complaints (Suppressed k>=5) | Total `{route.complaints_30d_total}` (`{json.dumps(suppressed_map, ensure_ascii=False)}`) |",
+        "",
+        f"## {lbl['stops_h']}",
+        "",
+    ]
+    for stp in route.stops:
+        scope_tag = "Pristina" if stp.inside_pristina_jurisdiction else "Neighboring Municipality (out of scope)"
+        lines.append(f"- `{stp.stop_id}` {stp.name_sq} / {stp.name_sr_latn} ({stp.name_sr_cyrl}) [{scope_tag}]")
+
+    lines.extend(["", f"## {lbl['flags_h']} ({len(route_flags)})", ""])
+    if not route_flags:
+        lines.append("- No active flags for this route in the selected snapshot.")
+    else:
+        for flg in route_flags:
+            lines.append(f"### `{flg.flag_type}` (`{flg.flag_id}` / rev `{flg.revision_id}`)")
+            lines.append("")
+            lines.append(flg.triggered_rule)
+            lines.append("")
+            hist = audit_by_flag.get(flg.flag_id) or []
+            if not hist:
+                lines.append(f"- {lbl['pending_disp']}")
+            else:
+                for rec in hist:
+                    lines.append(f"- `{rec.recorded_at}` [rev `{rec.revision_id}`] | **{rec.status}** by `{rec.actor_name}` - {rec.note}")
+            lines.append("")
+
+    lines.extend([f"## {lbl['evidence_h']}", ""])
+    if not evidence_docs:
+        lines.append(f"- {lbl['no_docs']}")
+    else:
+        for ev in evidence_docs:
+            snippet = " ".join(str(ev.get("snippet", "")).split())[:380]
+            lines.append(f"- **{ev['document_name']}** (`{ev['document_id']}` / `{ev.get('locator', 'sec-1')}`): {snippet}")
+
+    lines.extend(["", f"## {lbl['equity_h']}", "", UNDERREPORTING_CAVEAT, "", "---", "", lbl["footnote"], ""])
+    if lang != "en":
+        lines.append(UNSCR_1244_FOOTNOTE)
+        lines.append("")
+    return "\n".join(lines)
+
+
+def render_route_packet_pdf(
+    *,
+    route: RouteSnapshotMetrics,
+    route_flags: list[RouteReviewFlag],
+    evidence_docs: list[dict[str, Any]],
+    audit_by_flag: dict[str, list[FlagDispositionRecord]],
+    lang: BriefLanguage = "en",
+) -> bytes:
+    """Generate a consolidated trilingual PDF Monday Committee Packet for a single Pristina bus route."""
+    _ensure_roboto_fonts()
+    lbl = _BRIEF_LABELS.get(lang, _BRIEF_LABELS["en"])
+    st = _pdf_styles()
+    body = st["body"]
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=16 * mm,
+        rightMargin=16 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+        title=f"Pristina Route Committee Packet - Line {route.route_id}",
+        author="GENIE.AI Pristina Mobility Evidence Assistant",
+    )
+    suppressed_map, _ = suppress_complaint_breakdown(route.complaints_by_neighborhood)
+    story: list[Any] = [
+        Paragraph(xml_escape(f"{lbl['packet_title']} - Line {route.route_id}"), st["title"]),
+        Paragraph(xml_escape(lbl["preparatory"]), st["warn"]),
+        Spacer(1, 5),
+        Paragraph(xml_escape(lbl["synthetic"]), st["foot"]),
+        Spacer(1, 8),
+        Paragraph(xml_escape(lbl["route_h"]), st["h2"]),
+        _styled_table(
+            [
+                [Paragraph(f"<b>{xml_escape(lbl['field'])}</b>", body), Paragraph(f"<b>{xml_escape(lbl['value'])}</b>", body)],
+                [Paragraph("Route", body), Paragraph(xml_escape(f"Line {route.route_id}: {route.route_name_sq} / {route.route_name_sr_latn} ({route.route_name_sr_cyrl})"), body)],
+                [Paragraph("Snapshot", body), Paragraph(xml_escape(f"{route.snapshot_id} ({route.snapshot_captured_at})"), body)],
+                [Paragraph("Data Status", body), Paragraph(xml_escape(f"{route.data_status()} (GPS age={route.gps_age_hours} h, coverage={route.gps_coverage_pct}%)"), body)],
+                [Paragraph("Headway", body), Paragraph(xml_escape(f"sched {route.scheduled_headway_min} min | obs {route.observed_headway_min} min | var {route.headway_variance_pct}%"), body)],
+                [Paragraph("Mean Peak Delay", body), Paragraph(xml_escape(f"{route.mean_peak_delay_min} min"), body)],
+                [Paragraph("30d Complaints (k>=5)", body), Paragraph(xml_escape(f"total={route.complaints_30d_total} {json.dumps(suppressed_map, ensure_ascii=False)}"), body)],
+            ],
+            [45 * mm, 130 * mm],
+        ),
+        Paragraph(xml_escape(f"{lbl['flags_h']} ({len(route_flags)})"), st["h2"]),
+    ]
+
+    if not route_flags:
+        story.append(Paragraph("No active flags for this route in the selected snapshot.", body))
+    else:
+        for flg in route_flags:
+            story.append(Paragraph(xml_escape(f"• [{flg.flag_type}] {flg.flag_id} (rev {flg.revision_id}): {flg.triggered_rule}"), body))
+            hist = audit_by_flag.get(flg.flag_id) or []
+            if not hist:
+                story.append(Paragraph(xml_escape(f"  - {lbl['pending_disp']}"), st["foot"]))
+            else:
+                for rec in hist:
+                    story.append(Paragraph(xml_escape(f"  - {rec.recorded_at} [{rec.status}] {rec.actor_name}: {rec.note}"), st["foot"]))
+            story.append(Spacer(1, 3))
+
+    story.append(Paragraph(xml_escape(lbl["evidence_h"]), st["h2"]))
+    for ev in evidence_docs:
+        snippet = " ".join(str(ev.get("snippet", "")).split())[:340]
+        story.append(Paragraph(xml_escape(f"• {ev['document_name']} [{ev['document_id']} / {ev.get('locator', 'sec-1')}]: {snippet}"), body))
+        story.append(Spacer(1, 2))
+
+    story.append(Paragraph(xml_escape(lbl["equity_h"]), st["h2"]))
+    story.append(Paragraph(xml_escape(UNDERREPORTING_CAVEAT), body))
+    story.append(Spacer(1, 8))
+    story.append(Paragraph(xml_escape(lbl["footnote"]), st["foot"]))
+    if lang != "en":
+        story.append(Paragraph(xml_escape(UNSCR_1244_FOOTNOTE), st["foot"]))
+
+    doc.build(story)
+    return buf.getvalue()
+

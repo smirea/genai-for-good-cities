@@ -422,3 +422,87 @@ def test_fable_r3_regressions_patch_validation_unit_bound_traceability_sme_grant
     assert ru_auto.status_code == 200
     assert ru_auto.json()["metadata"]["translation_status"] == "refused"
     assert ru_auto.json()["metadata"]["is_grounded"] is False
+
+
+def test_itp_omission_xml_safe_uk_pdf_json_address_redaction_cas_409_and_intake_parser() -> None:
+    client = _client()
+
+    # 1. Free-text Ukrainian intake extracts structured fields deterministically.
+    intake = client.post(
+        "/api/domain/rivne/profiles/parse-intake",
+        json={"text": "9-поверховий панельний будинок ОСББ 1978 року, 4200 м2, централізоване опалення, 540 Гкал, є ІТП"},
+    )
+    assert intake.status_code == 200
+    parsed = intake.json()["parsed_fields"]
+    assert parsed["legal_form"] == "OSBB"
+    assert parsed["floors"] == 9
+    assert parsed["floor_area_m2"] == 4200.0
+    assert parsed["annual_heating_gcal"] == 540.0
+    assert parsed["has_building_itp"] is True
+
+    # 2. Building that already has ITP (plus XML-hostile `&` / `<` chars and optional_address).
+    created = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "residential_hoa",
+            "legal_form": "OSBB",
+            "district": "Басів Кут & Північний <Сектор 1>",
+            "optional_address": "вул. Соборна 99 (PRIVATE)",
+            "building_type": "panel_multi_apartment",
+            "construction_year": 1978,
+            "floors": 9,
+            "floor_area_m2": 4200,
+            "heating_system": "district_heating",
+            "has_building_itp": True,
+            "annual_heating_gcal": 540,
+            "comfort_concerns": ["<17C in corner rooms & stairwell draft"],
+        },
+    ).json()
+    pid = created["profile"]["profile_id"]
+    h_cap = {"x-capability-token": created["capability_token"]}
+
+    # Compare-and-set PATCH rejects wrong expected_version with 409.
+    conflict = client.patch(
+        f"/api/domain/rivne/profiles/{pid}",
+        headers=h_cap,
+        json={"updates": {"floors": 9}, "expected_version": 99},
+    )
+    assert conflict.status_code == 409
+    assert "VERSION_CONFLICT" in conflict.json()["detail"]
+
+    run_default = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+    assert run_default["baseline_summary"]["needs_building_itp"] is False
+    for sc in run_default["scenarios"]:
+        assert "itp_weather_compensation" not in sc["measures"]
+        assert sc["source_refs"]
+
+    # Grant sensitivity override (70%) changes net capex and inputs_hash deterministically.
+    run_70 = client.post(
+        f"/api/domain/rivne/profiles/{pid}/scenarios",
+        headers=h_cap,
+        json={"grant_share_override": 0.70},
+    ).json()
+    assert run_70["inputs_hash"] != run_default["inputs_hash"]
+    pkg_b_70 = next(s for s in run_70["scenarios"] if s["scenario_id"] == "package_b_deep_retrofit")
+    assert pkg_b_70["indicative_grant_share"] == 0.7
+
+    # JSON report MUST strip optional_address just like PDF and MD.
+    json_rep = client.get(
+        f"/api/domain/rivne/scenario-runs/{run_default['run_id']}/report?format=json",
+        headers=h_cap,
+    )
+    assert json_rep.status_code == 200
+    assert "optional_address" not in json_rep.json()["profile_snapshot"]["fields"]
+    assert "Соборна 99" not in json_rep.text
+
+    # PDF with `&` and `<` renders without HTTP 500 and localizes Ukrainian next steps.
+    pdf_resp = client.get(
+        f"/api/domain/rivne/scenario-runs/{run_default['run_id']}/report?format=pdf&lang=uk",
+        headers=h_cap,
+    )
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF-")
+    extracted = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(pdf_resp.content)).pages)
+    assert "Принесіть цей попередній звіт" in extracted
+    assert "Соборна 99" not in extracted
+

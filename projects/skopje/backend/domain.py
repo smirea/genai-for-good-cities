@@ -1542,12 +1542,28 @@ class SkopjeDomainStore:
             );
             """
         )
+        # Lightweight additive columns for existing SQLite databases.
+        for tbl, col, ddl in (
+            ("cadastre_trees", "removal_stage", "TEXT NOT NULL DEFAULT 'none'"),
+            ("proposals", "chat_index_status", "TEXT NOT NULL DEFAULT 'not_applicable'"),
+            ("obligations", "chat_index_status", "TEXT NOT NULL DEFAULT 'not_applicable'"),
+        ):
+            cols = {r["name"] for r in cur.execute(f"PRAGMA table_info({tbl})").fetchall()}
+            if col not in cols:
+                cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}")
         row = cur.execute("SELECT cadastre_version FROM cadastre_meta WHERE id = 1").fetchone()
         if row is None:
             cur.execute(
                 "INSERT INTO cadastre_meta (id, cadastre_version, last_modified_at) VALUES (1, 1, ?)",
                 ("2026-12-01T09:00:00+00:00",),
             )
+        self._conn.commit()
+
+    def set_chat_index_status(self, target_type: Literal["proposal", "obligation"], target_id: str, status: str) -> None:
+        if target_type == "proposal":
+            self._conn.execute("UPDATE proposals SET chat_index_status = ? WHERE proposal_id = ?", (status, target_id))
+        else:
+            self._conn.execute("UPDATE obligations SET chat_index_status = ? WHERE obligation_id = ?", (status, target_id))
         self._conn.commit()
 
     def get_cadastre_meta(self) -> tuple[int, str]:
@@ -1837,17 +1853,33 @@ class SkopjeDomainStore:
                 count_needed = int(rem.get("count", 1))
                 sp = rem.get("species_canonical", "Unclassified spp.")
                 matched_ids: list[str] = []
-                # Prefer matching species first, then fall back to other active trees on parcel.
-                same_sp = [t for t in available_trees if t["species_canonical"] == sp]
-                others = [t for t in available_trees if t["species_canonical"] != sp]
-                for candidate_tree in [*same_sp, *others]:
+
+                def _species_matches(target_sp: str, cand_sp: str) -> bool:
+                    if target_sp == "Unclassified spp.":
+                        return True
+                    if cand_sp == target_sp:
+                        return True
+                    if target_sp.endswith(" spp."):
+                        return cand_sp.startswith(target_sp[:-4])
+                    return False
+
+                same_sp = [t for t in available_trees if _species_matches(sp, str(t["species_canonical"]))]
+                for candidate_tree in same_sp:
                     if len(matched_ids) >= count_needed:
                         break
                     matched_ids.append(candidate_tree["tree_id"])
+                if len(matched_ids) < count_needed:
+                    if "species_mismatch_requires_review" not in flags:
+                        flags.append("species_mismatch_requires_review")
+                    reasons.append(
+                        f"Parcel {selected_parcel['ko_display']} / КП {selected_parcel['kp']} has only {len(matched_ids)} "
+                        f"active matching '{sp}' tree(s) for {count_needed} requested removal(s); wrong-species fallback is disabled."
+                    )
                 available_trees = [t for t in available_trees if t["tree_id"] not in matched_ids]
                 proposed_cadastre_actions.append(
                     {
                         "action_type": "REMOVE_EXISTING_TREE",
+                        "removal_stage_on_approve": "authorized_pending_field",
                         "tree_ids": matched_ids,
                         "requested_count": count_needed,
                         "species_raw": rem.get("species_raw"),
@@ -2011,6 +2043,7 @@ class SkopjeDomainStore:
             "permit_no": row["permit_no"],
             "issuing_authority": row["issuing_authority"],
             "status": row["status"],
+            "chat_index_status": row["chat_index_status"],
             "cadastre_version": int(row["cadastre_version_at_match"]),
             "committed_cadastre_version": row["committed_cadastre_version"],
             "created_at": row["created_at"],
@@ -2198,6 +2231,7 @@ class SkopjeDomainStore:
                 "missing_parcel_identifier",
                 "pii_manual_review_required",
                 "no_structured_items_extracted_manual_review_required",
+                "species_mismatch_requires_review",
             }
         ]
         if blocking:
@@ -2257,7 +2291,7 @@ class SkopjeDomainStore:
                     self._conn.execute(
                         """
                         UPDATE cadastre_trees
-                        SET status = 'removed', permit_ref = ?, verified_by = ?, updated_at = ?
+                        SET status = 'removed', removal_stage = 'authorized_pending_field', permit_ref = ?, verified_by = ?, updated_at = ?
                         WHERE tree_id = ? AND status = 'active'
                         """,
                         (permit_no, actor_name, now, tid),
@@ -2423,23 +2457,40 @@ class SkopjeDomainStore:
         }
         return self.get_proposal(proposal_id), genie_doc
 
+    @staticmethod
+    def _effective_obligation_status(row: sqlite3.Row, today_iso: str) -> tuple[str, bool]:
+        raw_status = str(row["status"])
+        due = row["due_date"]
+        req_n = int(row["required_trees"])
+        ver_n = int(row["verified_trees"])
+        unfulfilled = max(0, req_n - ver_n)
+        is_past_due = bool(due and str(due) < today_iso and unfulfilled > 0)
+        if is_past_due and raw_status in {"planned", "executed"}:
+            return "overdue", True
+        return raw_status, is_past_due
+
     def list_obligations(self, municipality_id: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+        today_iso = date.today().isoformat()
         query = "SELECT * FROM obligations WHERE 1=1"
         params: list[Any] = []
         if municipality_id:
             query += " AND municipality_id = ?"
             params.append(municipality_id)
-        if status:
-            query += " AND status = ?"
-            params.append(status)
         query += " ORDER BY CASE status WHEN 'overdue' THEN 0 WHEN 'planned' THEN 1 WHEN 'executed' THEN 2 ELSE 3 END, due_date, obligation_id"
         rows = self._conn.execute(query, params).fetchall()
         out = []
         for r in rows:
+            eff_status, is_past_due = self._effective_obligation_status(r, today_iso)
+            if status and eff_status != status and r["status"] != status:
+                continue
             mun = MUNICIPALITY_BY_ID.get(r["municipality_id"])
+            unfulfilled = max(0, int(r["required_trees"]) - int(r["verified_trees"]))
             out.append(
                 {
                     **dict(r),
+                    "effective_status": eff_status,
+                    "is_past_due": is_past_due,
+                    "unfulfilled_trees": unfulfilled,
                     "municipality_name_mk": mun.name_mk if mun else r["municipality_id"],
                     "municipality_name_sq": mun.name_sq if mun else r["municipality_id"],
                     "municipality_name_en": mun.name_en if mun else r["municipality_id"],
@@ -2456,14 +2507,11 @@ class SkopjeDomainStore:
         actor_sub: str,
         actor_name: str,
         actor_roles: set[str] | frozenset[str],
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
         """Advance compensatory obligation lifecycle (`planned/overdue -> executed -> verified`).
 
-        Enforces:
-        - Strict state transitions (planned/overdue cannot skip directly to verified).
-        - Only approvers may verify or revert a verified obligation, or set verified_trees.
-        - Strict bounds: 0 <= verified_trees <= required_trees (and >= 1 when verified).
-        - Reversing a verified obligation reverts its linked cadastre_trees rows so zero phantom trees remain.
+        Returns `(updated_obligation, genie_index_instruction_or_none)` so verified plantings are
+        indexed into `OKF_skopje_v1` (and retracted if reverted).
         """
         role_set = set(actor_roles)
         is_approver = bool(role_set & self.approver_roles)
@@ -2548,8 +2596,8 @@ class SkopjeDomainStore:
                     """
                     INSERT INTO cadastre_trees
                         (tree_id, parcel_id, ko_display, kp, municipality_id, species_canonical, taxonomic_rank,
-                         dbh_cm, circumference_cm, status, lon, lat, source_crs, permit_ref, obligation_id, verified_by, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 'genus', ?, ?, 'active', ?, ?, 'EPSG:4326', ?, ?, ?, ?)
+                         dbh_cm, circumference_cm, status, removal_stage, lon, lat, source_crs, permit_ref, obligation_id, verified_by, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'genus', ?, ?, 'active', 'none', ?, ?, 'EPSG:4326', ?, ?, ?, ?)
                     """,
                     (
                         tree_id,
@@ -2587,10 +2635,11 @@ class SkopjeDomainStore:
             if linked_trees:
                 cadastre_mutated = True
 
+        new_ver = current_ver + 1 if cadastre_mutated else current_ver
         if cadastre_mutated:
             self._conn.execute(
                 "UPDATE cadastre_meta SET cadastre_version = ?, last_modified_at = ? WHERE id = 1",
-                (current_ver + 1, now),
+                (new_ver, now),
             )
 
         self._conn.execute(
@@ -2614,7 +2663,83 @@ class SkopjeDomainStore:
         )
         self._conn.commit()
         updated = self._conn.execute("SELECT * FROM obligations WHERE obligation_id = ?", (obligation_id,)).fetchone()
-        return {**dict(updated), "counted_in_official_cadastre": updated["status"] == "verified"}
+        today_iso = date.today().isoformat()
+        eff_status, is_past_due = self._effective_obligation_status(updated, today_iso)
+        result = {
+            **dict(updated),
+            "effective_status": eff_status,
+            "is_past_due": is_past_due,
+            "unfulfilled_trees": max(0, int(updated["required_trees"]) - int(updated["verified_trees"])),
+            "counted_in_official_cadastre": updated["status"] == "verified",
+        }
+
+        mun = MUNICIPALITY_BY_ID.get(str(updated["municipality_id"]), SKOPJE_MUNICIPALITIES[0])
+        ver_doc_id = f"SKP-VERIFIED-{obligation_id}"
+        genie_instruction: dict[str, Any] | None = None
+        if req.status == "verified" and target_verified > 0:
+            rem_unfulfilled = max(0, required_trees - target_verified)
+            summary_en = (
+                f"Field-verified compensatory planting record for obligation {obligation_id} (permit {updated['permit_no']}) "
+                f"at {updated['ko_display']} / KP {updated['kp']} in {mun.name_mk_latn} ({mun.name_mk} / {mun.name_sq}). "
+                f"{target_verified} of {required_trees} required {updated['species_canonical']} tree(s) verified on site by {actor_name} "
+                f"and promoted to official Green Cadastre (version {new_ver}). "
+                f"Remaining unfulfilled balance: {rem_unfulfilled} tree(s). Field note: {req.note or 'none'}."
+            )
+            genie_instruction = {
+                "action": "ingest",
+                "document_id": ver_doc_id,
+                "document_name": f"Verified Planting {obligation_id} ({updated['permit_no']})",
+                "graph_name": OKF_GRAPH_NAME,
+                "language": "en",
+                "category_labels": [REVIEW_APPROVED_LABEL, "verified_planting", f"municipality:{mun.municipality_id}"],
+                "service_labels": ["green_cadastre", "compensatory_obligations"],
+                "english_text": summary_en,
+                "original_text": summary_en,
+                "entities": [
+                    obligation_id,
+                    str(updated["permit_no"]),
+                    mun.municipality_id,
+                    mun.name_mk_latn,
+                    mun.name_mk,
+                    mun.name_sq,
+                    str(updated["species_canonical"]),
+                ],
+                "metadata": {
+                    "obligation_id": obligation_id,
+                    "permit_no": str(updated["permit_no"]),
+                    "verified_trees": target_verified,
+                    "required_trees": required_trees,
+                    "cadastre_version": new_ver,
+                    "review_status": "approved",
+                },
+            }
+        elif prev_status == "verified" and req.status != "verified":
+            genie_instruction = {"action": "retract", "document_id": ver_doc_id}
+
+        return result, genie_instruction
+
+    @staticmethod
+    def _point_to_polygon_edge_distance_m(lon: float, lat: float, polygon_rings: list[list[list[float]]]) -> float:
+        """Exact projected metric (EPSG:32634) distance in meters from point to polygon exterior boundary."""
+        if not polygon_rings or not polygon_rings[0]:
+            return float("inf")
+        px, py = transform_point(lon, lat, "EPSG:4326", "EPSG:32634")
+        ring_m = [transform_point(float(pt[0]), float(pt[1]), "EPSG:4326", "EPSG:32634") for pt in polygon_rings[0]]
+        if len(ring_m) < 2:
+            return float("inf")
+        min_d = float("inf")
+        for i in range(len(ring_m)):
+            ax, ay = ring_m[i]
+            bx, by = ring_m[(i + 1) % len(ring_m)]
+            dx, dy = bx - ax, by - ay
+            if dx == 0.0 and dy == 0.0:
+                d = math.hypot(px - ax, py - ay)
+            else:
+                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+                d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+            if d < min_d:
+                min_d = d
+        return min_d
 
     def spatial_near(self, *, lon: float, lat: float, radius_m: float) -> dict[str, Any]:
         if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0):
@@ -2622,8 +2747,9 @@ class SkopjeDomainStore:
         if radius_m <= 0 or radius_m > 50_000:
             raise DomainValidationError("INVALID_RADIUS", "Radius must be between 1 and 50000 meters.")
 
+        today_iso = date.today().isoformat()
         trees_out: list[dict[str, Any]] = []
-        for r in self._conn.execute("SELECT * FROM cadastre_trees ORDER BY tree_id").fetchall():
+        for r in self._conn.execute("SELECT * FROM cadastre_trees WHERE status != 'reverted' ORDER BY tree_id").fetchall():
             dist = haversine_m(lon, lat, float(r["lon"]), float(r["lat"]))
             if dist <= radius_m:
                 trees_out.append({**dict(r), "distance_m": round(dist, 1)})
@@ -2634,8 +2760,13 @@ class SkopjeDomainStore:
         for r in self._conn.execute("SELECT * FROM cadastre_zones ORDER BY zone_id").fetchall():
             geom = json.loads(r["geometry_json"])
             inside = geom.get("type") == "Polygon" and point_in_polygon(lon, lat, geom["coordinates"])
-            cx, cy = geometry_centroid(geom)
-            dist = 0.0 if inside else haversine_m(lon, lat, cx, cy)
+            if inside:
+                dist = 0.0
+            elif geom.get("type") == "Polygon":
+                dist = self._point_to_polygon_edge_distance_m(lon, lat, geom["coordinates"])
+            else:
+                cx, cy = geometry_centroid(geom)
+                dist = haversine_m(lon, lat, cx, cy)
             if dist <= radius_m:
                 zones_out.append(
                     {
@@ -2646,6 +2777,7 @@ class SkopjeDomainStore:
                         "area_m2": r["area_m2"],
                         "inside_zone": inside,
                         "distance_m": round(dist, 1),
+                        "distance_method": "EPSG:32634_polygon_edge",
                         "related_document_id": r["related_document_id"],
                     }
                 )
@@ -2657,9 +2789,14 @@ class SkopjeDomainStore:
         for r in self._conn.execute("SELECT * FROM obligations ORDER BY obligation_id").fetchall():
             dist = haversine_m(lon, lat, float(r["lon"]), float(r["lat"]))
             if dist <= radius_m:
+                eff_status, is_past_due = self._effective_obligation_status(r, today_iso)
+                unfulfilled = max(0, int(r["required_trees"]) - int(r["verified_trees"]))
                 obligations_out.append(
                     {
                         **dict(r),
+                        "effective_status": eff_status,
+                        "is_past_due": is_past_due,
+                        "unfulfilled_trees": unfulfilled,
                         "distance_m": round(dist, 1),
                         "counted_in_official_cadastre": r["status"] == "verified",
                     }
@@ -2669,7 +2806,7 @@ class SkopjeDomainStore:
         obligations_out.sort(key=lambda item: item["distance_m"])
 
         return {
-            "query": {"lon": lon, "lat": lat, "radius_m": radius_m, "crs": "EPSG:4326"},
+            "query": {"lon": lon, "lat": lat, "radius_m": radius_m, "crs": "EPSG:4326", "metric_crs": "EPSG:32634"},
             "cadastre_trees": trees_out,
             "green_zones": zones_out,
             "obligations": obligations_out,
@@ -2679,22 +2816,19 @@ class SkopjeDomainStore:
                 "removed_trees_within_radius": sum(1 for t in trees_out if t["status"] == "removed"),
                 "green_zones_within_radius": len(zones_out),
                 "obligations_within_radius": len(obligations_out),
-                "planned_obligation_trees_within_radius": sum(
-                    int(o["required_trees"]) for o in obligations_out if o["status"] in {"planned", "overdue", "executed"}
-                ),
+                "planned_obligation_trees_within_radius": sum(int(o["unfulfilled_trees"]) for o in obligations_out),
             },
         }
 
     def export_cadastre_geojson(self) -> dict[str, Any]:
-        """Deterministic RFC 7946 FeatureCollection of official Green Cadastre records only.
-
-        Byte-identical across repeated reads whenever no approved Cadastre mutation occurs.
-        Planned compensatory obligations are NEVER emitted as live tree features.
-        """
+        """Deterministic RFC 7946 FeatureCollection of official Green Cadastre records only (reverted rows excluded)."""
         cad_ver, last_mod = self.get_cadastre_meta()
+        today_iso = date.today().isoformat()
         features: list[dict[str, Any]] = []
 
-        tree_rows = self._conn.execute("SELECT * FROM cadastre_trees ORDER BY tree_id").fetchall()
+        tree_rows = self._conn.execute(
+            "SELECT * FROM cadastre_trees WHERE status != 'reverted' ORDER BY tree_id"
+        ).fetchall()
         active_count = 0
         removed_count = 0
         for r in tree_rows:
@@ -2722,6 +2856,7 @@ class SkopjeDomainStore:
                         "dbh_cm": float(r["dbh_cm"]),
                         "circumference_cm": float(r["circumference_cm"]),
                         "status": r["status"],
+                        "removal_stage": r["removal_stage"],
                         "source_crs": r["source_crs"],
                         "permit_ref": r["permit_ref"],
                         "verified_by": r["verified_by"],
@@ -2751,14 +2886,17 @@ class SkopjeDomainStore:
                 }
             )
 
-        obl_rows = self._conn.execute("SELECT status, required_trees FROM obligations ORDER BY obligation_id").fetchall()
+        obl_rows = self._conn.execute(
+            "SELECT status, required_trees, verified_trees, due_date FROM obligations ORDER BY obligation_id"
+        ).fetchall()
+        eff_statuses = [self._effective_obligation_status(r, today_iso)[0] for r in obl_rows]
         obligations_summary = {
-            "planned_obligations": sum(1 for r in obl_rows if r["status"] == "planned"),
-            "executed_obligations": sum(1 for r in obl_rows if r["status"] == "executed"),
+            "planned_obligations": sum(1 for s in eff_statuses if s == "planned"),
+            "executed_obligations": sum(1 for s in eff_statuses if s == "executed"),
             "verified_obligations": sum(1 for r in obl_rows if r["status"] == "verified"),
-            "overdue_obligations": sum(1 for r in obl_rows if r["status"] == "overdue"),
+            "overdue_obligations": sum(1 for s in eff_statuses if s == "overdue"),
             "unverified_planned_trees_excluded_from_cadastre": sum(
-                int(r["required_trees"]) for r in obl_rows if r["status"] != "verified"
+                max(0, int(r["required_trees"]) - int(r["verified_trees"])) for r in obl_rows
             ),
         }
 
@@ -2781,8 +2919,82 @@ class SkopjeDomainStore:
             "features": features,
         }
 
+    def export_obligations_geojson(self) -> dict[str, Any]:
+        """Separate RFC 7946 GeoJSON layer for Compensatory Planting Obligations (NEVER merged into Official Cadastre)."""
+        cad_ver, last_mod = self.get_cadastre_meta()
+        obls = self.list_obligations()
+        features: list[dict[str, Any]] = []
+        for o in obls:
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": o["obligation_id"],
+                    "geometry": {"type": "Point", "coordinates": [float(o["lon"]), float(o["lat"])]},
+                    "properties": {
+                        "record_kind": "compensatory_obligation_excluded_from_cadastre",
+                        "obligation_id": o["obligation_id"],
+                        "permit_no": o["permit_no"],
+                        "municipality_id": o["municipality_id"],
+                        "ko_display": o["ko_display"],
+                        "kp": o["kp"],
+                        "species_canonical": o["species_canonical"],
+                        "required_trees": int(o["required_trees"]),
+                        "verified_trees": int(o["verified_trees"]),
+                        "unfulfilled_trees": int(o["unfulfilled_trees"]),
+                        "status": o["status"],
+                        "effective_status": o["effective_status"],
+                        "is_past_due": bool(o["is_past_due"]),
+                        "due_date": o["due_date"],
+                        "counted_in_official_cadastre": bool(o["counted_in_official_cadastre"]),
+                    },
+                }
+            )
+        return {
+            "type": "FeatureCollection",
+            "metadata": {
+                "city_id": "skopje",
+                "layer_role": "compensatory_obligations_register_separate_from_cadastre",
+                "cadastre_version": cad_ver,
+                "last_modified_at": last_mod,
+                "crs": "EPSG:4326",
+                "rfc7946_compliant": True,
+                "obligation_count": len(features),
+                "total_unfulfilled_trees": sum(int(o["unfulfilled_trees"]) for o in obls),
+            },
+            "features": features,
+        }
+
+    def export_priority_greening_geojson(self) -> dict[str, Any]:
+        """QGIS-ready 10-municipality Priority Greening & UHI GeoJSON layer."""
+        analytics = self.cumulative_impact_analytics()
+        features = [
+            {
+                "type": "Feature",
+                "id": m["municipality_id"],
+                "geometry": {"type": "Point", "coordinates": [m["centroid"]["lon"], m["centroid"]["lat"]]},
+                "properties": {
+                    "record_kind": "municipality_priority_greening",
+                    **{k: v for k, v in m.items() if k != "centroid"},
+                },
+            }
+            for m in analytics["municipalities"]
+        ]
+        return {
+            "type": "FeatureCollection",
+            "metadata": {
+                "city_id": "skopje",
+                "data_layer_badge": analytics["data_layer_badge"],
+                "cadastre_version": analytics["cadastre_version"],
+                "crs": "EPSG:4326",
+                "rfc7946_compliant": True,
+                "disclaimer": analytics["disclaimer"],
+            },
+            "features": features,
+        }
+
     def cumulative_impact_analytics(self) -> dict[str, Any]:
-        """Join live Cadastre + Obligations with synthetic UHI & Biotope layers across all 10 municipalities."""
+        """Join live Cadastre + Obligations (including partial/executed shortfalls & past-due) across all 10 municipalities."""
+        today_iso = date.today().isoformat()
         rows_out: list[dict[str, Any]] = []
         for mun in SKOPJE_MUNICIPALITIES:
             t_stats = self._conn.execute(
@@ -2791,28 +3003,27 @@ class SkopjeDomainStore:
                     SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_trees,
                     SUM(CASE WHEN status = 'removed' THEN 1 ELSE 0 END) AS removed_trees
                 FROM cadastre_trees
-                WHERE municipality_id = ?
+                WHERE municipality_id = ? AND status != 'reverted'
                 """,
                 (mun.municipality_id,),
             ).fetchone()
-            o_stats = self._conn.execute(
-                """
-                SELECT
-                    SUM(CASE WHEN status IN ('planned', 'overdue') THEN required_trees ELSE 0 END) AS unfulfilled_trees,
-                    SUM(CASE WHEN status = 'overdue' THEN required_trees ELSE 0 END) AS overdue_trees,
-                    SUM(CASE WHEN status = 'verified' THEN verified_trees ELSE 0 END) AS verified_replacement_trees,
-                    COUNT(*) AS total_obligations
-                FROM obligations
-                WHERE municipality_id = ?
-                """,
+            obl_rows = self._conn.execute(
+                "SELECT status, required_trees, verified_trees, due_date FROM obligations WHERE municipality_id = ?",
                 (mun.municipality_id,),
-            ).fetchone()
+            ).fetchall()
 
             active_trees = int(t_stats["active_trees"] or 0)
             removed_trees = int(t_stats["removed_trees"] or 0)
-            unfulfilled_trees = int(o_stats["unfulfilled_trees"] or 0)
-            overdue_trees = int(o_stats["overdue_trees"] or 0)
-            verified_repl = int(o_stats["verified_replacement_trees"] or 0)
+            unfulfilled_trees = 0
+            overdue_trees = 0
+            verified_repl = 0
+            for o in obl_rows:
+                shortfall = max(0, int(o["required_trees"]) - int(o["verified_trees"]))
+                unfulfilled_trees += shortfall
+                verified_repl += int(o["verified_trees"])
+                eff_status, _ = self._effective_obligation_status(o, today_iso)
+                if eff_status == "overdue":
+                    overdue_trees += shortfall
 
             priority_score = round(
                 mun.synthetic_uhi_delta_c * 18.0

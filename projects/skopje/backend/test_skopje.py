@@ -783,3 +783,87 @@ def test_fable_r3_regressions_multi_obligation_lifecycle_pii_dedup_typed_edits_a
 
     assert "pdftoppm" not in Path(__file__).with_name("domain.py").read_text(encoding="utf-8")
 
+
+def test_reverted_trees_excluded_partial_unfulfilled_verified_chat_index_polygon_edge_and_no_wrong_species_fallback() -> None:
+    client = _client()
+    h_approver = _headers("cadastre_approver", "Elena Approver")
+    h_reviewer = _headers("cadastre_reviewer", "Marko Reviewer")
+
+    # 1. Partial verification (3 of 5) keeps shortfall (2) in unfulfilled_obligation_trees, indexes verified planting into chat,
+    #    and reverting hides reverted trees completely from BOTH /cadastre/export.geojson AND /spatial/near!
+    verify_3 = client.post(
+        "/api/domain/skopje/obligations/OBL-SEED-CENT-003/status",
+        headers=h_approver,
+        json={"status": "verified", "verified_trees": 3, "note": "3 of 5 planted on site"},
+    )
+    assert verify_3.status_code == 200
+    assert verify_3.json()["unfulfilled_trees"] == 2
+    assert verify_3.json()["chat_index_status"] == "indexed"
+
+    # Verified planting is immediately retrievable via /v1/chatqna!
+    chat_ver = client.post(
+        "/v1/chatqna",
+        headers=h_approver,
+        json={"messages": "OBL-SEED-CENT-003 verified planting", "language": "en"},
+    ).json()
+    assert any(d["document_id"] == "SKP-VERIFIED-OBL-SEED-CENT-003" for d in chat_ver["source_documents"])
+
+    # Centar cumulative impact includes the 2 unfulfilled trees from partial verification.
+    centar_after_3 = next(
+        m for m in client.get("/api/domain/skopje/analytics/cumulative-impact", headers=h_approver).json()["municipalities"]
+        if m["municipality_id"] == "SKP-MUN-CENTAR"
+    )
+    assert centar_after_3["unfulfilled_obligation_trees"] >= 2
+
+    # Revert verified -> planned: zero reverted phantom trees in GeoJSON OR spatial_near, AND verified doc retracted from chat.
+    rev = client.post(
+        "/api/domain/skopje/obligations/OBL-SEED-CENT-003/status",
+        headers=h_approver,
+        json={"status": "planned", "note": "Reverting test verification"},
+    )
+    assert rev.status_code == 200
+    assert rev.json()["chat_index_status"] == "retracted"
+
+    fc = client.get("/api/domain/skopje/cadastre/export.geojson", headers=h_approver).json()
+    assert all(f["properties"].get("status") != "reverted" for f in fc["features"])
+    near_cent = client.get("/api/domain/skopje/spatial/near?lon=21.4317&lat=41.9967&r=1000", headers=h_approver).json()
+    assert all(t["status"] != "reverted" for t in near_cent["cadastre_trees"])
+
+    # 2. Polygon-edge metric distance catches point ~60 m east of Gradski Park (SKP-ZONE-01 east edge is lon=21.4250, centroid ~21.42075 > 400m away).
+    near_edge = client.get("/api/domain/skopje/spatial/near?lon=21.4257&lat=42.0068&r=150", headers=h_approver).json()
+    park = next((z for z in near_edge["green_zones"] if z["zone_id"] == "SKP-ZONE-01"), None)
+    assert park is not None
+    assert park["distance_method"] == "EPSG:32634_polygon_edge"
+    assert park["distance_m"] < 100.0
+
+    # 3. Wrong-species removal on parcel without matching genus flags species_mismatch_requires_review and blocks 422.
+    bad_sp = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-WRONG-SP-2026-1",
+            "issuing_authority": "City of Skopje",
+            "language": "mk",
+            "text": "Одобрение за сеча на 3 дрвја платан на КО Аеродром, КП 882/3. Заменско садење: 6 дрвја до 2027-08-01.",
+        },
+    ).json()
+    bad_prop = client.post(f"/api/domain/skopje/extractions/{bad_sp['extraction_id']}/match", headers=h_reviewer).json()
+    assert "species_mismatch_requires_review" in bad_prop["uncertainty_flags"]
+    assert (
+        client.post(
+            f"/api/domain/skopje/proposals/{bad_prop['proposal_id']}/decision",
+            headers=h_approver,
+            json={"action": "approve", "expected_cadastre_version": bad_prop["cadastre_version"]},
+        ).status_code
+        == 422
+    )
+
+    # 4. Separate Obligations GeoJSON and Priority Greening GeoJSON layers export cleanly.
+    obl_geo = client.get("/api/domain/skopje/obligations/export.geojson", headers=h_approver)
+    assert obl_geo.status_code == 200
+    assert obl_geo.json()["metadata"]["layer_role"] == "compensatory_obligations_register_separate_from_cadastre"
+    prio_geo = client.get("/api/domain/skopje/analytics/priority-greening.geojson", headers=h_approver)
+    assert prio_geo.status_code == 200
+    assert len(prio_geo.json()["features"]) == 10
+
+

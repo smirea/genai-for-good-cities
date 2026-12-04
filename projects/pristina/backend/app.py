@@ -13,6 +13,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse, Response
 from genie_overlay.app import create_genie_app
 from genie_overlay.auth import AuthenticatedActor
+from genie_overlay.geo import haversine_m
 from genie_overlay.llm import LLMClient
 from genie_overlay.store import SQLiteHybridStore, build_knowledge_store
 
@@ -23,6 +24,7 @@ from projects.pristina.backend.domain import (
     SYNTHETIC_FIXTURE_NOTICE,
     UNDERREPORTING_CAVEAT,
     UNSCR_1244_FOOTNOTE,
+    BriefLanguage,
     DispositionRequest,
     EvaluateFlagsRequest,
     FlagDispositionRecord,
@@ -30,11 +32,14 @@ from projects.pristina.backend.domain import (
     RouteReviewFlag,
     build_feedback_dashboard,
     build_pristina_glossary,
+    diff_snapshots,
     enforce_preparatory_only_en,
     enforce_preparatory_only_localized,
     evaluate_route_review_flags,
     render_flag_brief_markdown,
     render_flag_brief_pdf,
+    render_route_packet_markdown,
+    render_route_packet_pdf,
     suppress_complaint_breakdown,
 )
 from projects.pristina.backend.seed import (
@@ -68,7 +73,7 @@ PRISTINA_ABSTENTION_MESSAGE = (
 
 
 class PristinaDomainStore:
-    """SQLite store for evaluated Route Review Flags and append-only human disposition audit logs."""
+    """SQLite store for immutable Route Review Flag revisions and append-only human disposition audit logs."""
 
     def __init__(self, db_path: str | Path = ":memory:") -> None:
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False, timeout=10.0)
@@ -81,6 +86,7 @@ class PristinaDomainStore:
             """
             CREATE TABLE IF NOT EXISTS pristina_flags (
                 flag_id TEXT PRIMARY KEY,
+                revision_id TEXT NOT NULL DEFAULT '',
                 snapshot_id TEXT NOT NULL,
                 flag_type TEXT NOT NULL,
                 location_type TEXT NOT NULL,
@@ -89,9 +95,18 @@ class PristinaDomainStore:
                 is_active INTEGER NOT NULL DEFAULT 1,
                 evaluated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS pristina_flag_revisions (
+                revision_id TEXT PRIMARY KEY,
+                flag_id TEXT NOT NULL,
+                snapshot_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                evaluated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_pristina_revs_flag ON pristina_flag_revisions(flag_id, evaluated_at);
             CREATE TABLE IF NOT EXISTS pristina_disposition_audit (
                 audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 flag_id TEXT NOT NULL,
+                revision_id TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL,
                 note TEXT NOT NULL,
                 actor_sub TEXT NOT NULL,
@@ -102,10 +117,22 @@ class PristinaDomainStore:
             CREATE INDEX IF NOT EXISTS idx_pristina_audit_flag ON pristina_disposition_audit(flag_id, audit_id);
             """
         )
+        # Lightweight migration for existing SQLite files created before revision_id was added.
+        for tbl, col in (("pristina_flags", "revision_id"), ("pristina_disposition_audit", "revision_id")):
+            existing_cols = {r["name"] for r in cur.execute(f"PRAGMA table_info({tbl})").fetchall()}
+            if col not in existing_cols:
+                cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         self._conn.commit()
 
     def close(self) -> None:
         self._conn.close()
+
+    def has_snapshot_flags(self, snapshot_id: str) -> bool:
+        row = self._conn.execute(
+            "SELECT 1 FROM pristina_flags WHERE snapshot_id = ? LIMIT 1",
+            (snapshot_id,),
+        ).fetchone()
+        return row is not None
 
     def latest_dispositions_map(self) -> dict[str, FlagDispositionRecord]:
         cur = self._conn.cursor()
@@ -121,6 +148,16 @@ class PristinaDomainStore:
             """
         ).fetchall()
         return {r["flag_id"]: self._row_to_disposition(r) for r in rows}
+
+    def all_dispositions_by_flag(self) -> dict[str, list[FlagDispositionRecord]]:
+        rows = self._conn.execute(
+            "SELECT * FROM pristina_disposition_audit ORDER BY audit_id ASC"
+        ).fetchall()
+        out: dict[str, list[FlagDispositionRecord]] = {}
+        for r in rows:
+            rec = self._row_to_disposition(r)
+            out.setdefault(rec.flag_id, []).append(rec)
+        return out
 
     def get_audit_history(self, flag_id: str) -> list[FlagDispositionRecord]:
         cur = self._conn.cursor()
@@ -138,20 +175,31 @@ class PristinaDomainStore:
         cur = self._conn.cursor()
         cur.execute("UPDATE pristina_flags SET is_active = 0 WHERE snapshot_id = ?", (snapshot_id,))
         for flag in flags:
-            payload = flag.model_copy(update={"disposition": None}).model_dump_json()
+            payload = flag.model_copy(update={"disposition": None, "disposition_history": []}).model_dump_json()
+            # Append-only immutable revision store: historical signed revisions are NEVER overwritten.
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO pristina_flag_revisions (
+                    revision_id, flag_id, snapshot_id, payload_json, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (flag.revision_id, flag.flag_id, flag.snapshot_id, payload, evaluated_at),
+            )
             cur.execute(
                 """
                 INSERT INTO pristina_flags (
-                    flag_id, snapshot_id, flag_type, location_type, location_id,
+                    flag_id, revision_id, snapshot_id, flag_type, location_type, location_id,
                     payload_json, is_active, evaluated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
                 ON CONFLICT(flag_id) DO UPDATE SET
+                    revision_id = excluded.revision_id,
                     payload_json = excluded.payload_json,
                     is_active = 1,
                     evaluated_at = excluded.evaluated_at
                 """,
                 (
                     flag.flag_id,
+                    flag.revision_id,
                     flag.snapshot_id,
                     flag.flag_type,
                     flag.location_type,
@@ -178,26 +226,45 @@ class PristinaDomainStore:
             params.append(flag_type)
         sql = f"SELECT payload_json FROM pristina_flags WHERE {' AND '.join(clauses)} ORDER BY location_type, location_id, flag_type"
         rows = self._conn.execute(sql, params).fetchall()
-        dispositions = self.latest_dispositions_map()
+        all_hist = self.all_dispositions_by_flag()
         out: list[RouteReviewFlag] = []
         for row in rows:
             parsed = RouteReviewFlag.model_validate_json(row["payload_json"])
-            out.append(parsed.model_copy(update={"disposition": dispositions.get(parsed.flag_id)}))
+            hist = all_hist.get(parsed.flag_id, [])
+            out.append(
+                parsed.model_copy(
+                    update={"disposition": hist[-1] if hist else None, "disposition_history": hist}
+                )
+            )
         return out
 
-    def get_flag(self, flag_id: str) -> RouteReviewFlag | None:
-        row = self._conn.execute("SELECT payload_json FROM pristina_flags WHERE flag_id = ?", (flag_id,)).fetchone()
+    def get_flag(self, flag_id: str, *, revision_id: str | None = None) -> RouteReviewFlag | None:
+        if revision_id:
+            row = self._conn.execute(
+                "SELECT payload_json FROM pristina_flag_revisions WHERE flag_id = ? AND revision_id = ?",
+                (flag_id, revision_id),
+            ).fetchone()
+        else:
+            row = self._conn.execute("SELECT payload_json FROM pristina_flags WHERE flag_id = ?", (flag_id,)).fetchone()
         if not row:
             return None
         parsed = RouteReviewFlag.model_validate_json(row["payload_json"])
         history = self.get_audit_history(flag_id)
         latest = history[-1] if history else None
-        return parsed.model_copy(update={"disposition": latest})
+        return parsed.model_copy(update={"disposition": latest, "disposition_history": history})
+
+    def list_flag_revisions(self, flag_id: str) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT revision_id, snapshot_id, evaluated_at FROM pristina_flag_revisions WHERE flag_id = ? ORDER BY evaluated_at ASC",
+            (flag_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     def append_disposition(
         self,
         *,
         flag_id: str,
+        revision_id: str,
         req: DispositionRequest,
         actor: AuthenticatedActor,
     ) -> tuple[FlagDispositionRecord, list[FlagDispositionRecord]]:
@@ -207,11 +274,12 @@ class PristinaDomainStore:
         cur.execute(
             """
             INSERT INTO pristina_disposition_audit
-                (flag_id, status, note, actor_sub, actor_name, actor_roles_json, recorded_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (flag_id, revision_id, status, note, actor_sub, actor_name, actor_roles_json, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 flag_id,
+                revision_id,
                 req.status,
                 req.note or "",
                 actor.sub,
@@ -229,6 +297,7 @@ class PristinaDomainStore:
         return FlagDispositionRecord(
             audit_id=int(row["audit_id"]),
             flag_id=str(row["flag_id"]),
+            revision_id=str(row["revision_id"] or ""),
             status=row["status"],
             note=str(row["note"]),
             actor_sub=str(row["actor_sub"]),
@@ -262,8 +331,6 @@ def build_app(
     feedback_cells = build_feedback_raw_cells()
     social_sentiment = build_social_sentiment_items()
 
-    router = APIRouter(tags=["pristina-domain"])
-
     def _run_evaluation(snapshot_id: str, thresholds: FlagThresholdProfile) -> tuple[list[RouteReviewFlag], str]:
         if snapshot_id not in snapshots:
             raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {snapshot_id}")
@@ -277,7 +344,39 @@ def build_app(
         )
         now = datetime.now(UTC).isoformat()
         domain_store.save_evaluation(snapshot_id, flags, now)
-        return flags, now
+        all_hist = domain_store.all_dispositions_by_flag()
+        hydrated = [
+            f.model_copy(update={"disposition_history": all_hist.get(f.flag_id, [])}) for f in flags
+        ]
+        return hydrated, now
+
+    # Seed default active snapshot ONCE at startup so GET /flags is strictly read-only.
+    if not domain_store.has_snapshot_flags(ACTIVE_SNAPSHOT_ID):
+        _run_evaluation(ACTIVE_SNAPSHOT_ID, FlagThresholdProfile())
+
+    def _collect_all_evidence_chunks(doc_ids: list[str]) -> list[dict[str, Any]]:
+        evidence_docs: list[dict[str, Any]] = []
+        seen_keys: set[tuple[str, str]] = set()
+        for doc_id in doc_ids:
+            for chunk in store.get_document_chunks(doc_id):
+                key = (str(chunk["document_id"]), str(chunk.get("locator", "sec-1")))
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                meta = chunk.get("metadata") or {}
+                evidence_docs.append(
+                    {
+                        "document_id": chunk["document_id"],
+                        "document_name": chunk["document_name"],
+                        "locator": chunk.get("locator", "sec-1"),
+                        "original_language": chunk.get("original_language", "en"),
+                        "snippet": chunk.get("text", ""),
+                        "original_excerpt": meta.get("original_excerpt", ""),
+                    }
+                )
+        return evidence_docs
+
+    router = APIRouter(tags=["pristina-domain"])
 
     @router.get("/routes")
     def list_routes(
@@ -321,6 +420,76 @@ def build_app(
             "preparatory_notice": PREPARATORY_NOTICE,
             "footnote": UNSCR_1244_FOOTNOTE,
         }
+
+    @router.get("/spatial/corridors")
+    def get_spatial_corridors(
+        request: Request,
+        snapshot: str = Query(default=ACTIVE_SNAPSHOT_ID),
+        catchment_m: float = Query(default=500.0, ge=100.0, le=3000.0),
+    ) -> dict[str, Any]:
+        """Return stop coordinates, corridor polylines, and catchment distances for zero-border SVG visualization."""
+        _authenticate_staff(request, required_roles=STAFF_ROLES)
+        if snapshot not in snapshots:
+            raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {snapshot}")
+        routes = snapshots[snapshot]
+        in_jur_stops = [(r.route_id, st) for r in routes for st in r.stops if st.inside_pristina_jurisdiction]
+        nbh_items: list[dict[str, Any]] = []
+        for nbh in neighborhoods:
+            nearest_m = min(
+                (haversine_m(nbh.lon, nbh.lat, st.lon, st.lat) for _, st in in_jur_stops),
+                default=0.0,
+            )
+            suppressed = nbh.complaints_30d < MIN_FEEDBACK_K
+            nbh_items.append(
+                {
+                    "neighborhood_id": nbh.neighborhood_id,
+                    "name_sq": nbh.name_sq,
+                    "name_sr_latn": nbh.name_sr_latn,
+                    "name_sr_cyrl": nbh.name_sr_cyrl,
+                    "lon": nbh.lon,
+                    "lat": nbh.lat,
+                    "nearest_stop_distance_m": round(nearest_m, 1),
+                    "outside_catchment": round(nearest_m, 1) > catchment_m,
+                    "complaints_30d_display": f"<{MIN_FEEDBACK_K} (suppressed)" if suppressed else str(nbh.complaints_30d),
+                    "growth_note": nbh.growth_note,
+                }
+            )
+        return {
+            "city_id": "pristina",
+            "snapshot_id": snapshot,
+            "catchment_walk_radius_m": catchment_m,
+            "borders_drawn": False,
+            "routes": [
+                {
+                    "route_id": r.route_id,
+                    "label": f"Line {r.route_id}",
+                    "data_status": r.data_status(),
+                    "headway_variance_pct": r.headway_variance_pct,
+                    "stops": [st.model_dump() for st in r.stops],
+                }
+                for r in routes
+            ],
+            "neighborhoods": nbh_items,
+            "synthetic_fixture": True,
+            "footnote": UNSCR_1244_FOOTNOTE,
+        }
+
+    @router.get("/snapshots/diff")
+    def get_snapshots_diff(
+        request: Request,
+        from_snapshot: str = Query(default="2026-10-w4"),
+        to_snapshot: str = Query(default=ACTIVE_SNAPSHOT_ID),
+    ) -> dict[str, Any]:
+        _authenticate_staff(request, required_roles=STAFF_ROLES)
+        if from_snapshot not in snapshots or to_snapshot not in snapshots:
+            raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {from_snapshot} -> {to_snapshot}")
+        return diff_snapshots(
+            from_snapshot_id=from_snapshot,
+            to_snapshot_id=to_snapshot,
+            from_routes=snapshots[from_snapshot],
+            to_routes=snapshots[to_snapshot],
+            neighborhoods=neighborhoods,
+        )
 
     @router.get("/routes/{route_id}/profile")
     def get_route_profile(
@@ -367,6 +536,70 @@ def build_app(
             "footnote": UNSCR_1244_FOOTNOTE,
         }
 
+    @router.get("/routes/{route_id}/brief")
+    def export_route_committee_packet(
+        route_id: str,
+        request: Request,
+        format: Literal["md", "pdf"] = Query(default="pdf"),
+        lang: BriefLanguage = Query(default="en"),
+        snapshot: str = Query(default=ACTIVE_SNAPSHOT_ID),
+    ) -> Response:
+        """Export a consolidated Monday Committee Packet for a bus route (all flags, stops, citations, audit trail)."""
+        _authenticate_staff(request, required_roles=STAFF_ROLES)
+        if snapshot not in snapshots:
+            raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {snapshot}")
+        norm_id = route_id.strip().upper()
+        matched = next((r for r in snapshots[snapshot] if r.route_id.upper() == norm_id), None)
+        if not matched:
+            raise HTTPException(status_code=404, detail=f"ROUTE_NOT_FOUND: {route_id}")
+        active_flags = domain_store.list_active_flags(snapshot_id=snapshot)
+        if not active_flags:
+            active_flags = evaluate_route_review_flags(
+                snapshot_id=snapshot,
+                routes=snapshots[snapshot],
+                neighborhoods=neighborhoods,
+                thresholds=FlagThresholdProfile(),
+                existing_dispositions=domain_store.latest_dispositions_map(),
+            )
+        route_flags = [f for f in active_flags if f.location_type == "route" and f.location_id.upper() == norm_id]
+        doc_ids = list(dict.fromkeys(matched.evidence_doc_ids + [d for f in route_flags for d in f.evidence_doc_ids]))
+        evidence_docs = _collect_all_evidence_chunks(doc_ids)
+        audit_by_flag = {f.flag_id: domain_store.get_audit_history(f.flag_id) for f in route_flags}
+
+        if format == "pdf":
+            pdf_bytes = render_route_packet_pdf(
+                route=matched,
+                route_flags=route_flags,
+                evidence_docs=evidence_docs,
+                audit_by_flag=audit_by_flag,
+                lang=lang,
+            )
+            return Response(
+                content=pdf_bytes,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'attachment; filename="pristina-line-{matched.route_id}-{lang}-packet.pdf"'},
+            )
+        md_text = render_route_packet_markdown(
+            route=matched,
+            route_flags=route_flags,
+            evidence_docs=evidence_docs,
+            audit_by_flag=audit_by_flag,
+            lang=lang,
+        )
+        return PlainTextResponse(
+            content=md_text,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="pristina-line-{matched.route_id}-{lang}-packet.md"'},
+        )
+
+    @router.get("/documents/{doc_id}/chunks")
+    def get_evidence_document_chunks(doc_id: str, request: Request) -> dict[str, Any]:
+        _authenticate_staff(request, required_roles=STAFF_ROLES)
+        chunks = _collect_all_evidence_chunks([doc_id])
+        if not chunks:
+            raise HTTPException(status_code=404, detail=f"DOCUMENT_NOT_FOUND: {doc_id}")
+        return {"city_id": "pristina", "document_id": doc_id, "chunks": chunks, "footnote": UNSCR_1244_FOOTNOTE}
+
     @router.post("/flags/evaluate")
     def evaluate_flags(req: EvaluateFlagsRequest, request: Request) -> dict[str, Any]:
         _authenticate_staff(request, required_roles=PLANNER_ROLES)
@@ -398,13 +631,17 @@ def build_app(
             raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {snapshot_id}")
         thresholds = req.thresholds or FlagThresholdProfile()
         existing = domain_store.latest_dispositions_map()
-        flags = evaluate_route_review_flags(
-            snapshot_id=snapshot_id,
-            routes=snapshots[snapshot_id],
-            neighborhoods=neighborhoods,
-            thresholds=thresholds,
-            existing_dispositions=existing,
-        )
+        all_hist = domain_store.all_dispositions_by_flag()
+        flags = [
+            f.model_copy(update={"disposition_history": all_hist.get(f.flag_id, [])})
+            for f in evaluate_route_review_flags(
+                snapshot_id=snapshot_id,
+                routes=snapshots[snapshot_id],
+                neighborhoods=neighborhoods,
+                thresholds=thresholds,
+                existing_dispositions=existing,
+            )
+        ]
         return {
             "city_id": "pristina",
             "persisted": False,
@@ -427,14 +664,25 @@ def build_app(
         snapshot_id: str | None = Query(default=None),
         flag_type: str | None = Query(default=None),
     ) -> dict[str, Any]:
+        """Pure read-only flag listing; never mutates SQLite state."""
         _authenticate_staff(request, required_roles=STAFF_ROLES)
         target_snapshot = snapshot_id or ACTIVE_SNAPSHOT_ID
         flags = domain_store.list_active_flags(snapshot_id=target_snapshot, flag_type=flag_type)
-        if not flags and flag_type is None and target_snapshot in snapshots:
-            flags, _ = _run_evaluation(target_snapshot, FlagThresholdProfile())
+        persisted = True
+        if not flags and not domain_store.has_snapshot_flags(target_snapshot) and target_snapshot in snapshots:
+            persisted = False
+            computed = evaluate_route_review_flags(
+                snapshot_id=target_snapshot,
+                routes=snapshots[target_snapshot],
+                neighborhoods=neighborhoods,
+                thresholds=FlagThresholdProfile(),
+                existing_dispositions=domain_store.latest_dispositions_map(),
+            )
+            flags = [f for f in computed if not flag_type or f.flag_type == flag_type]
         return {
             "city_id": "pristina",
             "snapshot_id": target_snapshot,
+            "persisted": persisted,
             "engine_version": ENGINE_VERSION,
             "threshold_profile_status": "placeholder_not_municipal_policy",
             "flag_count": len(flags),
@@ -445,16 +693,30 @@ def build_app(
             "footnote": UNSCR_1244_FOOTNOTE,
         }
 
+    @router.get("/flags/{flag_id}/revisions")
+    def get_flag_revisions(flag_id: str, request: Request) -> dict[str, Any]:
+        _authenticate_staff(request, required_roles=STAFF_ROLES)
+        revs = domain_store.list_flag_revisions(flag_id)
+        if not revs:
+            raise HTTPException(status_code=404, detail=f"FLAG_NOT_FOUND: {flag_id}")
+        return {"city_id": "pristina", "flag_id": flag_id, "revisions": revs}
+
     @router.post("/flags/{flag_id}/disposition")
     def record_flag_disposition(flag_id: str, req: DispositionRequest, request: Request) -> dict[str, Any]:
         actor = _authenticate_staff(request, required_roles=PLANNER_ROLES)
         flag = domain_store.get_flag(flag_id)
         if not flag:
             raise HTTPException(status_code=404, detail=f"FLAG_NOT_FOUND: {flag_id}")
-        current, history = domain_store.append_disposition(flag_id=flag_id, req=req, actor=actor)
+        current, history = domain_store.append_disposition(
+            flag_id=flag_id,
+            revision_id=flag.revision_id,
+            req=req,
+            actor=actor,
+        )
         return {
             "city_id": "pristina",
             "flag_id": flag_id,
+            "revision_id": flag.revision_id,
             "current_disposition": current.model_dump(),
             "audit_history": [h.model_dump() for h in history],
             "audit_entries_total": len(history),
@@ -467,41 +729,40 @@ def build_app(
         flag_id: str,
         request: Request,
         format: Literal["md", "pdf"] = Query(default="md"),
+        lang: BriefLanguage = Query(default="en"),
+        revision_id: str | None = Query(default=None),
     ) -> Response:
         _authenticate_staff(request, required_roles=STAFF_ROLES)
-        flag = domain_store.get_flag(flag_id)
+        flag = domain_store.get_flag(flag_id, revision_id=revision_id)
         if not flag:
             raise HTTPException(status_code=404, detail=f"FLAG_NOT_FOUND: {flag_id}")
 
-        evidence_docs: list[dict[str, Any]] = []
-        for doc_id in flag.evidence_doc_ids:
-            chunks = store.get_document_chunks(doc_id)
-            if chunks:
-                c0 = chunks[0]
-                evidence_docs.append(
-                    {
-                        "document_id": c0["document_id"],
-                        "document_name": c0["document_name"],
-                        "locator": c0["locator"],
-                        "original_language": c0["original_language"],
-                        "snippet": c0["text"],
-                    }
-                )
+        evidence_docs = _collect_all_evidence_chunks(flag.evidence_doc_ids)
         history = domain_store.get_audit_history(flag_id)
 
         if format == "pdf":
-            pdf_bytes = render_flag_brief_pdf(flag=flag, evidence_docs=evidence_docs, audit_history=history)
+            pdf_bytes = render_flag_brief_pdf(
+                flag=flag,
+                evidence_docs=evidence_docs,
+                audit_history=history,
+                lang=lang,
+            )
             return Response(
                 content=pdf_bytes,
                 media_type="application/pdf",
-                headers={"Content-Disposition": f'attachment; filename="{flag_id}-brief.pdf"'},
+                headers={"Content-Disposition": f'attachment; filename="{flag_id}-{lang}-brief.pdf"'},
             )
 
-        md_text = render_flag_brief_markdown(flag=flag, evidence_docs=evidence_docs, audit_history=history)
+        md_text = render_flag_brief_markdown(
+            flag=flag,
+            evidence_docs=evidence_docs,
+            audit_history=history,
+            lang=lang,
+        )
         return PlainTextResponse(
             content=md_text,
             media_type="text/markdown; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="{flag_id}-brief.md"'},
+            headers={"Content-Disposition": f'attachment; filename="{flag_id}-{lang}-brief.md"'},
         )
 
     @router.get("/feedback/dashboard")

@@ -22,6 +22,7 @@ from genie_overlay.store import SQLiteHybridStore, build_knowledge_store
 from projects.rivne.backend.domain import (
     CTP_SCOPE_NOTICE,
     ZHBK_SCOPE_NOTICE,
+    FreeTextIntakeRequest,
     ProfileCreateRequest,
     ProfilePatchRequest,
     ScenarioRunRequest,
@@ -32,6 +33,7 @@ from projects.rivne.backend.domain import (
     build_rivne_glossary,
     compute_completeness,
     enforce_numeric_traceability,
+    parse_guided_intake_text,
     render_report_markdown,
     render_report_pdf,
     run_deterministic_scenarios,
@@ -198,26 +200,51 @@ class RivneDomainStore:
         comfort_concerns: list[str],
         advisor_notes: list[dict[str, Any]],
         now_iso: str,
+        expected_version: int | None = None,
     ) -> dict[str, Any]:
         cur = self._conn.cursor()
-        cur.execute(
-            """
-            UPDATE rivne_profiles
-            SET version = version + 1,
-                fields_json = ?,
-                comfort_concerns_json = ?,
-                advisor_notes_json = ?,
-                updated_at = ?
-            WHERE profile_id = ?
-            """,
-            (
-                json.dumps(fields, ensure_ascii=False),
-                json.dumps(comfort_concerns, ensure_ascii=False),
-                json.dumps(advisor_notes, ensure_ascii=False),
-                now_iso,
-                profile_id,
-            ),
-        )
+        if expected_version is not None:
+            cur.execute(
+                """
+                UPDATE rivne_profiles
+                SET version = version + 1,
+                    fields_json = ?,
+                    comfort_concerns_json = ?,
+                    advisor_notes_json = ?,
+                    updated_at = ?
+                WHERE profile_id = ? AND version = ?
+                """,
+                (
+                    json.dumps(fields, ensure_ascii=False),
+                    json.dumps(comfort_concerns, ensure_ascii=False),
+                    json.dumps(advisor_notes, ensure_ascii=False),
+                    now_iso,
+                    profile_id,
+                    expected_version,
+                ),
+            )
+            if cur.rowcount == 0:
+                self._conn.rollback()
+                raise RuntimeError("VERSION_CONFLICT")
+        else:
+            cur.execute(
+                """
+                UPDATE rivne_profiles
+                SET version = version + 1,
+                    fields_json = ?,
+                    comfort_concerns_json = ?,
+                    advisor_notes_json = ?,
+                    updated_at = ?
+                WHERE profile_id = ?
+                """,
+                (
+                    json.dumps(fields, ensure_ascii=False),
+                    json.dumps(comfort_concerns, ensure_ascii=False),
+                    json.dumps(advisor_notes, ensure_ascii=False),
+                    now_iso,
+                    profile_id,
+                ),
+            )
         self._conn.commit()
         return self.get_profile(profile_id)  # type: ignore[return-value]
 
@@ -371,6 +398,11 @@ def build_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @router.post("/profiles/parse-intake")
+    def parse_intake(req: FreeTextIntakeRequest) -> dict[str, Any]:
+        """Deterministic Ukrainian/English free-text guided intake parser (zero LLM, zero storage)."""
+        return parse_guided_intake_text(req.text)
+
     @router.post("/profiles")
     def create_profile(req: ProfileCreateRequest, request: Request) -> dict[str, Any]:
         try:
@@ -451,13 +483,20 @@ def build_app(
                     "resulting_version": profile["version"] + 1,
                 }
             )
-        return domain_store.update_profile(
-            profile_id,
-            fields=updated_fields,
-            comfort_concerns=comfort,
-            advisor_notes=advisor_notes,
-            now_iso=now_iso,
-        )
+        try:
+            return domain_store.update_profile(
+                profile_id,
+                fields=updated_fields,
+                comfort_concerns=comfort,
+                advisor_notes=advisor_notes,
+                now_iso=now_iso,
+                expected_version=req.expected_version,
+            )
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=f"VERSION_CONFLICT: Profile '{profile_id}' is at v{profile['version']}, not v{req.expected_version}.",
+            ) from exc
 
     @router.post("/profiles/{profile_id}/scenarios")
     def create_scenario_run(
@@ -475,6 +514,7 @@ def build_app(
                 profile,
                 as_of=body.as_of,
                 include_grant_cofinancing=body.include_grant_cofinancing,
+                grant_share_override=body.grant_share_override,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

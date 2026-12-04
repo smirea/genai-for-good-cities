@@ -9,6 +9,7 @@ import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
+from xml.sax.saxutils import escape as xml_escape
 
 import genie_overlay
 from genie_overlay.entity_glossary import EntityEntry, EntityGlossary
@@ -31,8 +32,11 @@ GCAL_TO_KWH = 1163.0
 NATURAL_GAS_KWH_PER_M3 = 10.55
 DIESEL_GENERATOR_KWH_PER_LITRE = 2.8
 HEATING_SEASON_STANDARD_DAYS = 180
+RIVNE_ZONE1_HDD_K_DAYS = 3650.0
+DBN_ZONE1_R_TARGETS = {"wall": 4.0, "roof": 6.0, "window": 0.90}
 
 NOT_RECOVERED_LABEL = "not recovered within lifetime"
+NOT_RECOVERED_LABEL_UK = "не окуповується за строк служби"
 PRELIMINARY_DISCLAIMER_EN = (
     "Preliminary Indicative Estimate — Not a Substitute for a Certified Energy Audit under Ukrainian Law "
     "(DSTU 9190:2022 / Law on Energy Efficiency of Buildings). All unit costs, tariffs, and grant ceilings are "
@@ -334,6 +338,7 @@ class ProfileCreateRequest(BaseModel):
 
 class ProfilePatchRequest(BaseModel):
     updates: dict[str, Any] = Field(default_factory=dict)
+    expected_version: int | None = Field(default=None, ge=1)
     note: str | None = Field(default=None, max_length=1000)
     comfort_concerns: list[str] | None = None
     include_industrial_process_audit: bool = False
@@ -364,6 +369,89 @@ class ProfilePatchRequest(BaseModel):
 class ScenarioRunRequest(BaseModel):
     as_of: str | None = None
     include_grant_cofinancing: bool = True
+    grant_share_override: float | None = Field(default=None, ge=0.0, le=0.70)
+
+
+class FreeTextIntakeRequest(BaseModel):
+    text: str = Field(min_length=3, max_length=2000)
+
+
+def parse_guided_intake_text(text: str) -> dict[str, Any]:
+    """Deterministically extract structured Rivne building profile fields from Ukrainian or English free text."""
+    low = text.lower()
+    extracted: dict[str, Any] = {}
+    notes: list[str] = []
+
+    # Track & legal form detection
+    if any(k in low for k in ("пекар", "bakery", "кав'ярн", "cafe", "sme", "мсп", "магазин", "shop", "офіс", "office", "бізнес", "підприємств")):
+        extracted["track"] = "sme_premises"
+        extracted["legal_form"] = "SME"
+    elif any(k in low for k in ("садок", "садочок", "kindergarten", "школ", "school", "лікарн", "hospital", "муніципальн", "municipal", "комунальн")):
+        extracted["track"] = "municipal_building"
+        extracted["legal_form"] = "municipal"
+        if any(k in low for k in ("садок", "садочок", "kindergarten")):
+            extracted["building_type"] = "municipal_kindergarten"
+        elif any(k in low for k in ("школ", "school")):
+            extracted["building_type"] = "municipal_school"
+    else:
+        extracted["track"] = "residential_hoa"
+        if any(k in low for k in ("осбб", "osbb", "hoa")):
+            extracted["legal_form"] = "OSBB"
+        elif any(k in low for k in ("жбк", "zhbk", "кооператив", "cooperative")):
+            extracted["legal_form"] = "ZhBK"
+
+    if "building_type" not in extracted:
+        if any(k in low for k in ("панель", "panel")):
+            extracted["building_type"] = "panel_multi_apartment"
+        elif any(k in low for k in ("цегл", "brick")):
+            extracted["building_type"] = "brick_multi_apartment"
+        elif extracted.get("track") == "sme_premises":
+            extracted["building_type"] = "commercial_premises"
+
+    if m_yr := re.search(r"\b(19\d{2}|20[0-2]\d)\b", text):
+        extracted["construction_year"] = int(m_yr.group(1))
+    if m_fl := re.search(r"(\d{1,2})\s*(?:-?\s*поверх|floors?|stor(?:ey|ies|y))", low):
+        extracted["floors"] = int(m_fl.group(1))
+    if m_area := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:м2|м²|m2|m²|кв\.?\s*м)", low):
+        extracted["floor_area_m2"] = float(m_area.group(1).replace(",", "."))
+    if m_apt := re.search(r"(\d{1,4})\s*(?:квартир|кв\.|apartments?|flats?)", low):
+        extracted["apartments_count"] = int(m_apt.group(1))
+    if m_gcal := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:гкал|gcal)", low):
+        extracted["annual_heating_gcal"] = float(m_gcal.group(1).replace(",", "."))
+    if m_gas := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:м3|м³|m3|куб\.?м)", low):
+        extracted["annual_gas_m3"] = float(m_gas.group(1).replace(",", "."))
+    if m_kw := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:квт\b|kw\b)", low):
+        extracted["critical_load_kw"] = float(m_kw.group(1).replace(",", "."))
+    if m_out := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:год(?:ин)?|hours?|hrs?)\s*(?:відключ|без\s+світла|outage)", low):
+        extracted["outage_hours_per_day"] = float(m_out.group(1).replace(",", "."))
+    if m_dsl := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:л(?:ітр\w*)?|l|litres?|liters?)\s*(?:дизел|diesel|пальн)", low):
+        extracted["diesel_generator_litres_per_month"] = float(m_dsl.group(1).replace(",", "."))
+
+    # Heating system & ITP status
+    if any(k in low for k in ("централіз", "центральн", "district heat", "тепломереж", "цтп", "ctp")):
+        extracted["heating_system"] = "district_heating"
+    elif re.search(r"індивідуальн\w*\s+газ|газов\w*\s+котел|individual\s+gas|gas\s+boiler", low):
+        extracted["heating_system"] = "individual_gas"
+    elif any(k in low for k in ("електроопал", "electric heat", "електрич")):
+        extracted["heating_system"] = "electric"
+
+    if any(k in low for k in ("немає ітп", "без ітп", "no itp", "without itp", "не має ітп")):
+        extracted["has_building_itp"] = False
+    elif any(k in low for k in ("є ітп", "встановлено ітп", "має ітп", "has itp", "already has itp", "with itp")):
+        extracted["has_building_itp"] = True
+
+    if any(k in low for k in ("цтп", "ctp")):
+        extracted["connected_to_municipal_ctp"] = True
+        notes.append(CTP_SCOPE_NOTICE)
+    if extracted.get("legal_form") == "ZhBK":
+        notes.append(ZHBK_SCOPE_NOTICE)
+
+    return {
+        "parsed_fields": extracted,
+        "field_count": len(extracted),
+        "scope_notices": notes,
+        "provenance": "user_reported",
+    }
 
 
 def gcal_to_mwh(gcal: float) -> float:
@@ -921,6 +1009,7 @@ def _compute_inputs_hash(
     catalogue_version: str,
     as_of: str,
     include_grant_cofinancing: bool,
+    grant_share_override: float | None = None,
 ) -> str:
     canonical_values = {k: fields[k]["value"] for k in sorted(fields.keys())}
     payload = {
@@ -929,9 +1018,31 @@ def _compute_inputs_hash(
         "catalogue_version": catalogue_version,
         "as_of": as_of,
         "include_grant_cofinancing": include_grant_cofinancing,
+        "grant_share_override": grant_share_override,
     }
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _dbn_zone1_envelope_delta_kwh(
+    *,
+    area_m2: float,
+    r_before: float,
+    r_after: float,
+    hdd: float = RIVNE_ZONE1_HDD_K_DAYS,
+) -> float:
+    """Transparent DBN V.2.6-31:2021 Zone I transmission heat-loss reduction: Area * (1/R0 - 1/R1) * HDD * 24 / 1000."""
+    if area_m2 <= 0 or r_before <= 0 or r_after <= r_before:
+        return 0.0
+    return round(area_m2 * ((1.0 / r_before) - (1.0 / r_after)) * hdd * 24.0 / 1000.0, 2)
+
+
+def _baseline_r_values(building_type: str | None, construction_year: int | None) -> dict[str, float]:
+    if construction_year and construction_year >= 2005:
+        return {"wall": 2.1, "roof": 3.2, "window": 0.62}
+    if building_type and "brick" in building_type:
+        return {"wall": 1.15, "roof": 1.75, "window": 0.44}
+    return {"wall": 0.95, "roof": 1.60, "window": 0.42}
 
 
 def run_deterministic_scenarios(
@@ -939,8 +1050,9 @@ def run_deterministic_scenarios(
     *,
     as_of: str | None = None,
     include_grant_cofinancing: bool = True,
+    grant_share_override: float | None = None,
 ) -> dict[str, Any]:
-    """100% deterministic engineering & dual-payback calculation engine (zero LLM math)."""
+    """100% deterministic DBN V.2.6-31 Zone I heat-balance & dual-payback calculation engine (zero LLM math)."""
     catalogue = build_catalogue(as_of=as_of)
     conv = catalogue["conversions_and_tariffs"]
     tariffs = conv["tariffs_uah"]
@@ -956,6 +1068,8 @@ def run_deterministic_scenarios(
     floors = max(1, int(_field_val(fields, "floors", 5)))
     floor_area_m2 = float(_field_val(fields, "floor_area_m2", 3600.0))
     heating_system = str(_field_val(fields, "heating_system", "district_heating"))
+    has_building_itp = _field_val(fields, "has_building_itp")
+    needs_itp = (heating_system == "district_heating") and (has_building_itp is not True)
     observed_days = _field_val(fields, "heating_season_days_observed")
     connected_ctp = bool(_field_val(fields, "connected_to_municipal_ctp", False))
 
@@ -1023,10 +1137,22 @@ def run_deterministic_scenarios(
         municipal_heat_uah_per_kwh = tariffs["electricity_sme_per_kwh"]
         heat_co2_kg_per_kwh = emissions["co2_kg_per_kwh_grid_electricity"]
 
-    # Geometry approximations (explicitly deterministic functions of floor_area_m2 and floors).
+    # Geometry & DBN V.2.6-31:2021 Zone I envelope heat-balance delta calculations (transparent, deterministic).
     roof_area_m2 = round(floor_area_m2 / floors, 1)
     facade_area_m2 = round(floor_area_m2 * (0.48 if floors >= 5 else 0.72), 1)
     common_window_area_m2 = round(floor_area_m2 * (0.045 if track != "sme_premises" else 0.11), 1)
+
+    r_before = _baseline_r_values(building_type, construction_year)
+    wall_delta_kwh = _dbn_zone1_envelope_delta_kwh(
+        area_m2=facade_area_m2, r_before=r_before["wall"], r_after=DBN_ZONE1_R_TARGETS["wall"]
+    )
+    roof_delta_kwh = _dbn_zone1_envelope_delta_kwh(
+        area_m2=roof_area_m2, r_before=r_before["roof"], r_after=DBN_ZONE1_R_TARGETS["roof"]
+    )
+    win_delta_kwh = _dbn_zone1_envelope_delta_kwh(
+        area_m2=common_window_area_m2, r_before=r_before["window"], r_after=DBN_ZONE1_R_TARGETS["window"]
+    )
+    specific_heat_before_kwh_m2 = round(baseline_heat_kwh / max(1.0, floor_area_m2), 1)
 
     # Diesel backup baseline (if reported).
     diesel_l_month = float(_field_val(fields, "diesel_generator_litres_per_month") or 0.0)
@@ -1037,10 +1163,32 @@ def run_deterministic_scenarios(
     def _triple(low: float, mid: float, high: float) -> RangeTriple:
         return RangeTriple(low=round(low, 2), mid=round(mid, 2), high=round(high, 2))
 
+    def _band(mid_val: float, *, max_cap: float | None = None, spread: float = 0.16) -> RangeTriple:
+        capped_mid = min(mid_val, max_cap) if max_cap is not None else mid_val
+        low_v = max(0.0, capped_mid * (1.0 - spread))
+        high_v = capped_mid * (1.0 + spread)
+        if max_cap is not None:
+            high_v = min(high_v, max_cap * 1.08)
+        return _triple(low_v, capped_mid, high_v)
+
+    def _resolve_grant(default_share: float) -> float:
+        if not include_grant_cofinancing:
+            return 0.0
+        if grant_share_override is not None:
+            return round(float(grant_share_override), 4)
+        return default_share
+
     def _grant_basis(prefix: str, grant_share: float) -> str:
         if grant_share <= 0:
             return f"{prefix} (no grant co-financing applied)"
         return f"{prefix} (after indicative {int(round(grant_share * 100))}% support)"
+
+    def _measure_refs(measure_ids: list[str]) -> list[str]:
+        return [
+            f"{m}: {measures_by_id[m]['source_ref']} ({measures_by_id[m]['standard_ref']})"
+            for m in measure_ids
+            if m in measures_by_id
+        ]
 
     scenarios: list[dict[str, Any]] = []
 
@@ -1050,7 +1198,7 @@ def run_deterministic_scenarios(
         elec_tariff = tariffs["electricity_sme_per_kwh"]
         decarb_share = programmes_by_id["national_decarbonization_sme_support"]["indicative_grant_share"]
 
-        # Scenario 1: SME Premises Envelope & Window Efficiency (excluding industrial process)
+        # Scenario 1: SME Premises Envelope & Window Efficiency (DBN V.2.6-31 Zone I heat balance; excludes industrial process)
         wall_m = measures_by_id["wall_insulation_dbn_2021"]
         win_m = measures_by_id["windows_low_e"]
         s1_capex = _triple(
@@ -1058,17 +1206,14 @@ def run_deterministic_scenarios(
             facade_area_m2 * wall_m["unit_cost_uah"]["mid"] + common_window_area_m2 * win_m["unit_cost_uah"]["mid"],
             facade_area_m2 * wall_m["unit_cost_uah"]["high"] + common_window_area_m2 * win_m["unit_cost_uah"]["high"],
         )
-        s1_grant = decarb_share if include_grant_cofinancing else 0.0
+        s1_grant = _resolve_grant(decarb_share)
         s1_net = _triple(
             s1_capex.low * (1 - s1_grant),
             s1_capex.mid * (1 - s1_grant),
             s1_capex.high * (1 - s1_grant),
         )
-        s1_save_kwh = _triple(
-            baseline_heat_kwh * 0.26,
-            baseline_heat_kwh * 0.35,
-            baseline_heat_kwh * 0.44,
-        )
+        s1_mid_kwh = min(baseline_heat_kwh * 0.65, wall_delta_kwh + win_delta_kwh)
+        s1_save_kwh = _band(s1_mid_kwh, max_cap=baseline_heat_kwh * 0.72)
         s1_save_owner_uah = _triple(
             s1_save_kwh.low * owner_heat_uah_per_kwh,
             s1_save_kwh.mid * owner_heat_uah_per_kwh,
@@ -1085,6 +1230,7 @@ def run_deterministic_scenarios(
                 "title_en": "Premises Envelope & Low-E Windows (DBN V.2.6-31:2021)",
                 "title_uk": "Утеплення огороджувальних конструкцій приміщення та вікон (ДБН В.2.6-31:2021)",
                 "measures": ["wall_insulation_dbn_2021", "windows_low_e"],
+                "source_refs": _measure_refs(["wall_insulation_dbn_2021", "windows_low_e"]),
                 "measure_lifetime_years": 25,
                 "capex_uah": s1_capex.model_dump(),
                 "net_capex_after_grant_uah": s1_net.model_dump(),
@@ -1094,6 +1240,17 @@ def run_deterministic_scenarios(
                     "SME premises track: eligible for state decarbonization/resilience preferential financing. "
                     "Covers premises envelope only; industrial production process equipment is excluded."
                 ),
+                "legal_form_eligibility_note_uk": (
+                    "Трек приміщень МСП: доступне державне пільгове фінансування декарбонізації та енергостійкості. "
+                    "Охоплює лише огороджувальні конструкції приміщення; виробниче обладнання поза межами аудиту."
+                ),
+                "heat_balance_breakdown": {
+                    "method": "DBN V.2.6-31:2021 Zone I transmission heat balance (HDD=3650 K*days)",
+                    "wall_delta_kwh": wall_delta_kwh,
+                    "windows_delta_kwh": win_delta_kwh,
+                    "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
+                    "specific_heat_after_kwh_m2": round(max(15.0, (baseline_heat_kwh - s1_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                },
                 "annual_energy_savings_kwh": s1_save_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(
                     s1_save_kwh.low / GCAL_TO_KWH,
@@ -1129,13 +1286,12 @@ def run_deterministic_scenarios(
             sized_kw * pv_m["unit_cost_uah"]["mid"],
             sized_kw * pv_m["unit_cost_uah"]["high"],
         )
-        s2_grant = decarb_share if include_grant_cofinancing else 0.0
+        s2_grant = _resolve_grant(decarb_share)
         s2_net = _triple(
             s2_capex.low * (1 - s2_grant),
             s2_capex.mid * (1 - s2_grant),
             s2_capex.high * (1 - s2_grant),
         )
-        # Rivne solar yield ~ 1050 kWh/kW*yr (low 950, mid 1050, high 1150) + displaced diesel generator fuel.
         pv_gen_kwh = _triple(sized_kw * 950.0, sized_kw * 1050.0, sized_kw * 1150.0)
         eff_diesel_l_yr = diesel_l_year if diesel_l_year > 0 else round(critical_kw * 0.55 * outage_h_day * 160 / DIESEL_GENERATOR_KWH_PER_LITRE, 1)
         displaced_diesel_l = _triple(eff_diesel_l_yr * 0.55, eff_diesel_l_yr * 0.72, eff_diesel_l_yr * 0.85)
@@ -1149,7 +1305,6 @@ def run_deterministic_scenarios(
             displaced_diesel_l.mid * diesel_price["mid"] + grid_offset_kwh.mid * elec_tariff,
             displaced_diesel_l.high * diesel_price["high"] + grid_offset_kwh.high * elec_tariff,
         )
-        # Outage autonomy hours at 75%-55% of critical load kW (usable 85% DoD LFP + daytime solar assist)
         autonomy_s2 = _triple(
             (storage_kwh * 0.85) / max(1.0, critical_kw * 0.85),
             (storage_kwh * 0.85 * 1.35) / max(1.0, critical_kw * 0.65),
@@ -1166,6 +1321,7 @@ def run_deterministic_scenarios(
                 "title_en": f"Hybrid Solar PV + LFP Backup ({sized_kw} kW / {storage_kwh} kWh) Replacing Diesel",
                 "title_uk": f"Гібридна СЕС + LFP резерв ({sized_kw} кВт / {storage_kwh} кВт·год) замість дизельного генератора",
                 "measures": ["solar_pv_lfp_resilience"],
+                "source_refs": _measure_refs(["solar_pv_lfp_resilience"]),
                 "measure_lifetime_years": 15,
                 "capex_uah": s2_capex.model_dump(),
                 "net_capex_after_grant_uah": s2_net.model_dump(),
@@ -1174,6 +1330,10 @@ def run_deterministic_scenarios(
                 "legal_form_eligibility_note": (
                     f"Sized to {critical_kw} kW premises critical load (displacing ~{displaced_diesel_l.mid:.0f} L/yr diesel "
                     f"at {DIESEL_GENERATOR_KWH_PER_LITRE} kWh/L). Excludes industrial oven process redesign."
+                ),
+                "legal_form_eligibility_note_uk": (
+                    f"Розраховано на критичне навантаження приміщення {critical_kw} кВт (заміщує ~{displaced_diesel_l.mid:.0f} л/рік дизелю "
+                    f"при {DIESEL_GENERATOR_KWH_PER_LITRE} кВт·год/л). Виробничі печі не включено."
                 ),
                 "annual_energy_savings_kwh": pv_gen_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(0.0, 0.0, 0.0).model_dump(),
@@ -1201,7 +1361,7 @@ def run_deterministic_scenarios(
             buf_kwh * bat_m["unit_cost_uah"]["mid"],
             buf_kwh * bat_m["unit_cost_uah"]["high"],
         )
-        s3_grant = decarb_share if include_grant_cofinancing else 0.0
+        s3_grant = _resolve_grant(decarb_share)
         s3_net = _triple(
             s3_capex.low * (1 - s3_grant),
             s3_capex.mid * (1 - s3_grant),
@@ -1213,7 +1373,6 @@ def run_deterministic_scenarios(
             diesel_litres_to_kwh(buf_displaced_l.mid),
             diesel_litres_to_kwh(buf_displaced_l.high),
         )
-        # Savings = displaced diesel cost minus grid recharging cost (assuming 88% round-trip efficiency).
         s3_save_owner_uah = _triple(
             max(0.0, buf_displaced_l.low * diesel_price["low"] - (buf_kwh_yr.low / 0.88) * elec_tariff),
             max(0.0, buf_displaced_l.mid * diesel_price["mid"] - (buf_kwh_yr.mid / 0.88) * elec_tariff),
@@ -1235,6 +1394,7 @@ def run_deterministic_scenarios(
                 "title_en": f"LFP Battery-Only Outage Buffer ({buf_kwh} kWh Grid-Charged)",
                 "title_uk": f"Акумуляторний LFP-буфер ({buf_kwh} кВт·год, зарядка від мережі)",
                 "measures": ["battery_backup_buffer"],
+                "source_refs": _measure_refs(["battery_backup_buffer"]),
                 "measure_lifetime_years": 10,
                 "capex_uah": s3_capex.model_dump(),
                 "net_capex_after_grant_uah": s3_net.model_dump(),
@@ -1243,6 +1403,10 @@ def run_deterministic_scenarios(
                 "legal_form_eligibility_note": (
                     "Lower-capex resilience option when roof PV is unavailable; net fuel savings equal diesel cost "
                     "minus grid recharge cost."
+                ),
+                "legal_form_eligibility_note_uk": (
+                    "Менш капіталомісткий варіант резервування без дахової СЕС; чиста економія дорівнює вартості "
+                    "заміщеного дизельного пального мінус вартість зарядки від мережі."
                 ),
                 "annual_energy_savings_kwh": buf_kwh_yr.model_dump(),
                 "annual_heating_savings_gcal": _triple(0.0, 0.0, 0.0).model_dump(),
@@ -1275,26 +1439,83 @@ def run_deterministic_scenarios(
         pkg_a_grant_raw = programmes_by_id["energodim_package_a"]["indicative_grant_share"] if is_osbb else (muni_share if is_zhbk or track == "municipal_building" else 0.0)
         pkg_b_grant_raw = programmes_by_id["energodim_package_b"]["indicative_grant_share"] if is_osbb else (muni_share if is_zhbk or track == "municipal_building" else 0.0)
 
-        # Scenario 1: Package A Quick Wins (Building-Owned ITP + Common Windows)
-        itp_capex = _triple(
-            max(450000.0, floor_area_m2 * itp_m["unit_cost_uah"]["low"]),
-            max(620000.0, floor_area_m2 * itp_m["unit_cost_uah"]["mid"]),
-            max(820000.0, floor_area_m2 * itp_m["unit_cost_uah"]["high"]),
+        itp_capex = (
+            _triple(
+                max(450000.0, floor_area_m2 * itp_m["unit_cost_uah"]["low"]),
+                max(620000.0, floor_area_m2 * itp_m["unit_cost_uah"]["mid"]),
+                max(820000.0, floor_area_m2 * itp_m["unit_cost_uah"]["high"]),
+            )
+            if needs_itp
+            else _triple(0.0, 0.0, 0.0)
         )
+        itp_status_note_en = (
+            "Building-owned ІТП included (municipal ЦТП untouched)."
+            if needs_itp
+            else (
+                "Existing building-owned ІТП reported (has_building_itp=true); duplicate ITP capex omitted."
+                if has_building_itp is True
+                else f"Heating system is '{heating_system}'; district-heating ITP omitted."
+            )
+        )
+        itp_status_note_uk = (
+            "Включено будинковий ІТП (муніципальний ЦТП не зачіпається)."
+            if needs_itp
+            else (
+                "У будівлі вже встановлено будинковий ІТП; дублюючі витрати на ІТП виключено."
+                if has_building_itp is True
+                else f"Система опалення '{heating_system}'; будинковий ІТП централізованого опалення не застосовується."
+            )
+        )
+
         win_capex = _triple(
             common_window_area_m2 * win_m["unit_cost_uah"]["low"],
             common_window_area_m2 * win_m["unit_cost_uah"]["mid"],
             common_window_area_m2 * win_m["unit_cost_uah"]["high"],
         )
-        a_capex = _triple(itp_capex.low + win_capex.low, itp_capex.mid + win_capex.mid, itp_capex.high + win_capex.high)
-        a_grant = pkg_a_grant_raw if include_grant_cofinancing else 0.0
-        a_net = _triple(a_capex.low * (1 - a_grant), a_capex.mid * (1 - a_grant), a_capex.high * (1 - a_grant))
-        # Combined savings share (diminishing overlap factor 0.92)
-        a_save_kwh = _triple(
-            baseline_heat_kwh * 0.17,
-            baseline_heat_kwh * 0.24,
-            baseline_heat_kwh * 0.31,
+        wall_capex = _triple(
+            facade_area_m2 * wall_m["unit_cost_uah"]["low"],
+            facade_area_m2 * wall_m["unit_cost_uah"]["mid"],
+            facade_area_m2 * wall_m["unit_cost_uah"]["high"],
         )
+        roof_capex = _triple(
+            roof_area_m2 * roof_m["unit_cost_uah"]["low"],
+            roof_area_m2 * roof_m["unit_cost_uah"]["mid"],
+            roof_area_m2 * roof_m["unit_cost_uah"]["high"],
+        )
+
+        # Scenario 1: Package A Quick Wins (Building-Owned ITP when needed + Common Windows; or Roof + Common Windows if ITP already present)
+        if needs_itp:
+            a_measures = ["itp_weather_compensation", "windows_low_e"]
+            a_title_en = "Package A Quick Wins (Building-Owned ITP + Common Windows)"
+            a_title_uk = "Пакет А: Швидкі заходи (будинковий ІТП + вікна у місцях загального користування)"
+            a_capex = _triple(itp_capex.low + win_capex.low, itp_capex.mid + win_capex.mid, itp_capex.high + win_capex.high)
+            a_itp_delta = round(max(0.0, baseline_heat_kwh - win_delta_kwh) * 0.16, 2)
+            a_mid_kwh = win_delta_kwh + a_itp_delta
+            a_hb = {
+                "method": "DBN V.2.6-31:2021 Zone I window heat balance + 16% ITP weather-compensation share",
+                "windows_delta_kwh": win_delta_kwh,
+                "itp_delta_kwh": a_itp_delta,
+                "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
+                "specific_heat_after_kwh_m2": round(max(20.0, (baseline_heat_kwh - a_mid_kwh) / max(1.0, floor_area_m2)), 1),
+            }
+        else:
+            a_measures = ["roof_attic_insulation", "windows_low_e"]
+            a_title_en = "Package A Quick Wins (Roof Insulation + Common Windows; ITP Not Needed)"
+            a_title_uk = "Пакет А: Швидкі заходи (утеплення даху + вікна; ІТП не потрібен)"
+            a_capex = _triple(roof_capex.low + win_capex.low, roof_capex.mid + win_capex.mid, roof_capex.high + win_capex.high)
+            a_mid_kwh = roof_delta_kwh + win_delta_kwh
+            a_hb = {
+                "method": "DBN V.2.6-31:2021 Zone I roof + window heat balance (ITP omitted)",
+                "roof_delta_kwh": roof_delta_kwh,
+                "windows_delta_kwh": win_delta_kwh,
+                "itp_delta_kwh": 0.0,
+                "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
+                "specific_heat_after_kwh_m2": round(max(20.0, (baseline_heat_kwh - a_mid_kwh) / max(1.0, floor_area_m2)), 1),
+            }
+
+        a_grant = _resolve_grant(pkg_a_grant_raw)
+        a_net = _triple(a_capex.low * (1 - a_grant), a_capex.mid * (1 - a_grant), a_capex.high * (1 - a_grant))
+        a_save_kwh = _band(a_mid_kwh, max_cap=baseline_heat_kwh * 0.45)
         a_owner_uah = _triple(
             a_save_kwh.low * owner_heat_uah_per_kwh,
             a_save_kwh.mid * owner_heat_uah_per_kwh,
@@ -1307,27 +1528,40 @@ def run_deterministic_scenarios(
         )
         a_elig = ["energodim_package_a", "rivne_municipal_cofinancing"] if is_osbb else ["rivne_municipal_cofinancing"]
         a_elig_note = (
-            "Registered ОСББ (OSBB): eligible for Energodim Package A (indicative 40%; confirm active cap in Phase 2) "
-            "plus Rivne municipal co-financing. Building-owned ІТП only; municipal ЦТП untouched."
+            f"Registered ОСББ (OSBB): eligible for Energodim Package A (indicative {int(round(a_grant * 100))}%; confirm active cap in Phase 2) "
+            f"plus Rivne municipal co-financing. {itp_status_note_en}"
             if is_osbb
             else (
-                ZHBK_SCOPE_NOTICE
+                f"{ZHBK_SCOPE_NOTICE} {itp_status_note_en}"
                 if is_zhbk
-                else "Municipal/unregistered building: Energodim requires registered ОСББ; modelled with municipal co-financing."
+                else f"Municipal/unregistered building: Energodim requires registered ОСББ; modelled with municipal co-financing. {itp_status_note_en}"
+            )
+        )
+        a_elig_note_uk = (
+            f"Зареєстроване ОСББ: має право на участь у програмі Енергодім (Пакет А, орієнтовно {int(round(a_grant * 100))}%) "
+            f"та муніципальному співфінансуванні Рівного. {itp_status_note_uk}"
+            if is_osbb
+            else (
+                f"ЖБК автоматично не підпадають під гранти Енергодім (потрібен статус ОСББ); перевірте умови муніципального співфінансування. {itp_status_note_uk}"
+                if is_zhbk
+                else f"Комунальна або незареєстрована будівля: фінансування через муніципальну програму співфінансування. {itp_status_note_uk}"
             )
         )
         scenarios.append(
             {
                 "scenario_id": "package_a_quick_wins",
-                "title_en": "Package A Quick Wins (Building-Owned ITP + Common Windows)",
-                "title_uk": "Пакет А: Швидкі заходи (будинковий ІТП + вікна у місцях загального користування)",
-                "measures": ["itp_weather_compensation", "windows_low_e"],
+                "title_en": a_title_en,
+                "title_uk": a_title_uk,
+                "measures": a_measures,
+                "source_refs": _measure_refs(a_measures),
                 "measure_lifetime_years": 15,
                 "capex_uah": a_capex.model_dump(),
                 "net_capex_after_grant_uah": a_net.model_dump(),
                 "indicative_grant_share": a_grant,
                 "eligible_financing": a_elig,
                 "legal_form_eligibility_note": a_elig_note,
+                "legal_form_eligibility_note_uk": a_elig_note_uk,
+                "heat_balance_breakdown": a_hb,
                 "annual_energy_savings_kwh": a_save_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(
                     a_save_kwh.low / GCAL_TO_KWH,
@@ -1357,29 +1591,21 @@ def run_deterministic_scenarios(
             }
         )
 
-        # Scenario 2: Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Wall + Roof + Windows + Building-Owned ITP)
-        wall_capex = _triple(
-            facade_area_m2 * wall_m["unit_cost_uah"]["low"],
-            facade_area_m2 * wall_m["unit_cost_uah"]["mid"],
-            facade_area_m2 * wall_m["unit_cost_uah"]["high"],
-        )
-        roof_capex = _triple(
-            roof_area_m2 * roof_m["unit_cost_uah"]["low"],
-            roof_area_m2 * roof_m["unit_cost_uah"]["mid"],
-            roof_area_m2 * roof_m["unit_cost_uah"]["high"],
+        # Scenario 2: Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Wall + Roof + Windows + optional Building-Owned ITP)
+        b_measures = ["wall_insulation_dbn_2021", "roof_attic_insulation", "windows_low_e"] + (
+            ["itp_weather_compensation"] if needs_itp else []
         )
         b_capex = _triple(
-            a_capex.low + wall_capex.low + roof_capex.low,
-            a_capex.mid + wall_capex.mid + roof_capex.mid,
-            a_capex.high + wall_capex.high + roof_capex.high,
+            wall_capex.low + roof_capex.low + win_capex.low + itp_capex.low,
+            wall_capex.mid + roof_capex.mid + win_capex.mid + itp_capex.mid,
+            wall_capex.high + roof_capex.high + win_capex.high + itp_capex.high,
         )
-        b_grant = pkg_b_grant_raw if include_grant_cofinancing else 0.0
+        b_grant = _resolve_grant(pkg_b_grant_raw)
         b_net = _triple(b_capex.low * (1 - b_grant), b_capex.mid * (1 - b_grant), b_capex.high * (1 - b_grant))
-        b_save_kwh = _triple(
-            baseline_heat_kwh * 0.42,
-            baseline_heat_kwh * 0.52,
-            baseline_heat_kwh * 0.62,
-        )
+        envelope_total_kwh = wall_delta_kwh + roof_delta_kwh + win_delta_kwh
+        b_itp_delta = round(max(0.0, baseline_heat_kwh - envelope_total_kwh) * 0.16, 2) if needs_itp else 0.0
+        b_mid_kwh = min(baseline_heat_kwh * 0.68, envelope_total_kwh + b_itp_delta)
+        b_save_kwh = _band(b_mid_kwh, max_cap=baseline_heat_kwh * 0.72)
         b_owner_uah = _triple(
             b_save_kwh.low * owner_heat_uah_per_kwh,
             b_save_kwh.mid * owner_heat_uah_per_kwh,
@@ -1392,33 +1618,57 @@ def run_deterministic_scenarios(
         )
         b_elig = ["energodim_package_b", "rivne_municipal_cofinancing"] if is_osbb else ["rivne_municipal_cofinancing"]
         b_elig_note = (
-            "Registered ОСББ (OSBB): eligible for Energodim Package B (indicative 50%, historically up to 70%; "
-            "confirm active wartime ceiling in Phase 2). Notice how municipal fiscal payback is substantially faster "
+            f"Registered ОСББ (OSBB): eligible for Energodim Package B (indicative {int(round(b_grant * 100))}%, historically up to 70%; "
+            f"confirm active wartime ceiling in Phase 2). {itp_status_note_en} Notice how municipal fiscal payback is substantially faster "
             "than subsidized residential tariff payback."
             if is_osbb
             else (
-                ZHBK_SCOPE_NOTICE
+                f"{ZHBK_SCOPE_NOTICE} {itp_status_note_en}"
                 if is_zhbk
-                else "Municipal building budget / co-financing route; full DBN V.2.6-31:2021 envelope compliance."
+                else f"Municipal building budget / co-financing route; full DBN V.2.6-31:2021 envelope compliance. {itp_status_note_en}"
+            )
+        )
+        b_elig_note_uk = (
+            f"Зареєстроване ОСББ: має право на участь у програмі Енергодім (Пакет Б, орієнтовно {int(round(b_grant * 100))}%, історично до 70%). "
+            f"{itp_status_note_uk} Муніципальна фіскальна окупність суттєво швидша за окупність при субсидованому тарифі."
+            if is_osbb
+            else (
+                f"ЖБК потребує підтвердження муніципального співфінансування або перетворення на ОСББ. {itp_status_note_uk}"
+                if is_zhbk
+                else f"Фінансування з муніципального бюджету та співфінансування; повна відповідність ДБН В.2.6-31:2021. {itp_status_note_uk}"
             )
         )
         scenarios.append(
             {
                 "scenario_id": "package_b_deep_retrofit",
-                "title_en": "Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Envelope + Building-Owned ITP)",
-                "title_uk": "Пакет Б: Комплексна термомодернізація (ДБН В.2.6-31:2021 + будинковий ІТП)",
-                "measures": [
-                    "wall_insulation_dbn_2021",
-                    "roof_attic_insulation",
-                    "windows_low_e",
-                    "itp_weather_compensation",
-                ],
+                "title_en": (
+                    "Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Envelope + Building-Owned ITP)"
+                    if needs_itp
+                    else "Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Full Envelope; ITP Not Needed)"
+                ),
+                "title_uk": (
+                    "Пакет Б: Комплексна термомодернізація (ДБН В.2.6-31:2021 + будинковий ІТП)"
+                    if needs_itp
+                    else "Пакет Б: Комплексна термомодернізація (ДБН В.2.6-31:2021; ІТП не потрібен)"
+                ),
+                "measures": b_measures,
+                "source_refs": _measure_refs(b_measures),
                 "measure_lifetime_years": 25,
                 "capex_uah": b_capex.model_dump(),
                 "net_capex_after_grant_uah": b_net.model_dump(),
                 "indicative_grant_share": b_grant,
                 "eligible_financing": b_elig,
                 "legal_form_eligibility_note": b_elig_note,
+                "legal_form_eligibility_note_uk": b_elig_note_uk,
+                "heat_balance_breakdown": {
+                    "method": "DBN V.2.6-31:2021 Zone I full envelope heat balance (HDD=3650 K*days)",
+                    "wall_delta_kwh": wall_delta_kwh,
+                    "roof_delta_kwh": roof_delta_kwh,
+                    "windows_delta_kwh": win_delta_kwh,
+                    "itp_delta_kwh": b_itp_delta,
+                    "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
+                    "specific_heat_after_kwh_m2": round(max(15.0, (baseline_heat_kwh - b_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                },
                 "annual_energy_savings_kwh": b_save_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(
                     b_save_kwh.low / GCAL_TO_KWH,
@@ -1448,7 +1698,7 @@ def run_deterministic_scenarios(
             }
         )
 
-        # Scenario 3: Phased Resilience (Building-Owned ITP + Attic Insulation + Essential-Load LFP Backup)
+        # Scenario 3: Phased Resilience (Optional Building-Owned ITP + Attic Insulation + Essential-Load LFP Backup)
         essential_kwh = round(max(10.0, min(40.0, floor_area_m2 / 220.0)), 1)
         essential_load_kw = round(max(1.5, essential_kwh / 6.0), 1)
         bat_capex = _triple(
@@ -1456,18 +1706,17 @@ def run_deterministic_scenarios(
             essential_kwh * bat_m["unit_cost_uah"]["mid"],
             essential_kwh * bat_m["unit_cost_uah"]["high"],
         )
+        c_measures = (["itp_weather_compensation"] if needs_itp else []) + ["roof_attic_insulation", "battery_backup_buffer"]
         c_capex = _triple(
             itp_capex.low + roof_capex.low + bat_capex.low,
             itp_capex.mid + roof_capex.mid + bat_capex.mid,
             itp_capex.high + roof_capex.high + bat_capex.high,
         )
-        c_grant = (0.30 if is_osbb else muni_share) if include_grant_cofinancing else 0.0
+        c_grant = _resolve_grant(0.30 if is_osbb else muni_share)
         c_net = _triple(c_capex.low * (1 - c_grant), c_capex.mid * (1 - c_grant), c_capex.high * (1 - c_grant))
-        c_save_kwh = _triple(
-            baseline_heat_kwh * 0.20,
-            baseline_heat_kwh * 0.28,
-            baseline_heat_kwh * 0.36,
-        )
+        c_itp_delta = round(max(0.0, baseline_heat_kwh - roof_delta_kwh) * 0.16, 2) if needs_itp else 0.0
+        c_mid_kwh = roof_delta_kwh + c_itp_delta
+        c_save_kwh = _band(c_mid_kwh, max_cap=baseline_heat_kwh * 0.50)
         c_owner_uah = _triple(
             c_save_kwh.low * owner_heat_uah_per_kwh,
             c_save_kwh.mid * owner_heat_uah_per_kwh,
@@ -1486,9 +1735,18 @@ def run_deterministic_scenarios(
         scenarios.append(
             {
                 "scenario_id": "phased_resilience_itp_roof_lfp",
-                "title_en": f"Phased Resilience (Building-Owned ITP + Roof Insulation + {essential_kwh} kWh LFP Backup)",
-                "title_uk": f"Поетапна стійкість (будинковий ІТП + утеплення даху + LFP резерв {essential_kwh} кВт·год)",
-                "measures": ["itp_weather_compensation", "roof_attic_insulation", "battery_backup_buffer"],
+                "title_en": (
+                    f"Phased Resilience (Building-Owned ITP + Roof Insulation + {essential_kwh} kWh LFP Backup)"
+                    if needs_itp
+                    else f"Phased Resilience (Roof Insulation + {essential_kwh} kWh LFP Backup; ITP Not Needed)"
+                ),
+                "title_uk": (
+                    f"Поетапна стійкість (будинковий ІТП + утеплення даху + LFP резерв {essential_kwh} кВт·год)"
+                    if needs_itp
+                    else f"Поетапна стійкість (утеплення даху + LFP резерв {essential_kwh} кВт·год; ІТП не потрібен)"
+                ),
+                "measures": c_measures,
+                "source_refs": _measure_refs(c_measures),
                 "measure_lifetime_years": 15,
                 "capex_uah": c_capex.model_dump(),
                 "net_capex_after_grant_uah": c_net.model_dump(),
@@ -1499,9 +1757,18 @@ def run_deterministic_scenarios(
                     else ["rivne_municipal_cofinancing", "national_decarbonization_sme_support"]
                 ),
                 "legal_form_eligibility_note": (
-                    "Keeps building-owned ІТП circulation pumps and common lighting running during grid outages "
-                    "without touching municipal ЦТП infrastructure."
+                    f"Keeps building circulation pumps and essential lighting running during grid outages without touching municipal ЦТП. {itp_status_note_en}"
                 ),
+                "legal_form_eligibility_note_uk": (
+                    f"Забезпечує роботу циркуляційних насосів та аварійного освітлення під час відключень без втручання в муніципальний ЦТП. {itp_status_note_uk}"
+                ),
+                "heat_balance_breakdown": {
+                    "method": "DBN V.2.6-31:2021 Zone I roof heat balance + optional ITP control",
+                    "roof_delta_kwh": roof_delta_kwh,
+                    "itp_delta_kwh": c_itp_delta,
+                    "specific_heat_before_kwh_m2": specific_heat_before_kwh_m2,
+                    "specific_heat_after_kwh_m2": round(max(20.0, (baseline_heat_kwh - c_save_kwh.mid) / max(1.0, floor_area_m2)), 1),
+                },
                 "annual_energy_savings_kwh": c_save_kwh.model_dump(),
                 "annual_heating_savings_gcal": _triple(
                     c_save_kwh.low / GCAL_TO_KWH,
@@ -1537,6 +1804,7 @@ def run_deterministic_scenarios(
         catalogue_version=catalogue["catalogue_version"],
         as_of=catalogue["as_of"],
         include_grant_cofinancing=include_grant_cofinancing,
+        grant_share_override=grant_share_override,
     )
 
     scope_notices: list[str] = []
@@ -1555,6 +1823,7 @@ def run_deterministic_scenarios(
         "as_of_date": catalogue["as_of"],
         "catalogue_stale_warning": catalogue["stale_warning"],
         "catalogue_staleness_notice": catalogue["staleness_notice"],
+        "grant_share_override": grant_share_override,
         "preliminary_not_an_energy_audit": True,
         "disclaimer_en": PRELIMINARY_DISCLAIMER_EN,
         "disclaimer_uk": PRELIMINARY_DISCLAIMER_UK,
@@ -1566,6 +1835,12 @@ def run_deterministic_scenarios(
             "estimated_roof_m2": roof_area_m2,
             "estimated_common_windows_m2": common_window_area_m2,
             "heating_system": heating_system,
+            "has_building_itp": has_building_itp,
+            "needs_building_itp": needs_itp,
+            "specific_heat_intensity_kwh_m2_yr": specific_heat_before_kwh_m2,
+            "dbn_zone1_hdd_k_days": RIVNE_ZONE1_HDD_K_DAYS,
+            "baseline_r_values_m2_k_per_w": r_before,
+            "target_dbn_r_values_m2_k_per_w": DBN_ZONE1_R_TARGETS,
             "annual_heating_kwh": baseline_heat_kwh,
             "annual_heating_gcal": baseline_heat_gcal,
             "annual_heating_mwh": gcal_to_mwh(baseline_heat_gcal),
@@ -1887,6 +2162,9 @@ def build_report_payload(
     stale = current_profile_version != run["profile_version"]
     if stale and not allow_stale:
         raise PermissionError("STALE_SCENARIO_RUN")
+    raw_snap = run["profile_snapshot"]
+    redacted_fields = {k: dict(v) for k, v in (raw_snap.get("fields") or {}).items() if k != "optional_address"}
+    redacted_snapshot = {**raw_snap, "fields": redacted_fields}
     return {
         "report_type": "rivne_preliminary_energy_advisory_report",
         "run_id": run["run_id"],
@@ -1895,6 +2173,7 @@ def build_report_payload(
         "current_profile_version": current_profile_version,
         "stale": stale,
         "stale_warning": "STALE: PROFILE EDITED AFTER SCENARIO RUN" if stale else None,
+        "stale_warning_uk": "ЗАСТАРІЛО: ПРОФІЛЬ ЗМІНЕНО ПІСЛЯ РОЗРАХУНКУ СЦЕНАРІЇВ" if stale else None,
         "inputs_hash": run["inputs_hash"],
         "catalogue_version": run["catalogue_version"],
         "catalogue_effective_date": run["catalogue_effective_date"],
@@ -1905,7 +2184,7 @@ def build_report_payload(
         "disclaimer_uk": PRELIMINARY_DISCLAIMER_UK,
         "disclaimer_en": PRELIMINARY_DISCLAIMER_EN,
         "scope_notices": run.get("scope_notices", []),
-        "profile_snapshot": run["profile_snapshot"],
+        "profile_snapshot": redacted_snapshot,
         "baseline_summary": run["baseline_summary"],
         "scenarios": run["scenarios"],
         "consultation_next_steps": [
@@ -1913,6 +2192,12 @@ def build_report_payload(
             "Confirm current active Energy Efficiency Fund (Energodim) reimbursement caps and municipal co-financing calls as of application date.",
             "Commission a certified energy auditor under DSTU 9190:2022 before signing design or construction contracts.",
             "For multi-apartment blocks, verify registered ОСББ (OSBB) legal status and restrict heating work to building-owned ІТП (never municipal ЦТП).",
+        ],
+        "consultation_next_steps_uk": [
+            "Принесіть цей попередній звіт та рахунки за тепло, газ і електроенергію за 12 місяців до Офісу з енергоефективності Рівного.",
+            "Підтвердьте чинні ліміти відшкодування Фонду енергоефективності (Енергодім) та муніципального співфінансування на дату подачі заявки.",
+            "Замовте сертифікований енергоаудит відповідно до ДСТУ 9190:2022 до підписання договорів проєктування чи будівництва.",
+            "Для багатоквартирних будинків перевірте реєстрацію ОСББ та плануйте модернізацію виключно будинкового ІТП (не муніципального ЦТП).",
         ],
     }
 
@@ -2014,13 +2299,21 @@ def _fmt_uah_range(r: dict[str, float]) -> str:
     return f"{r['low']:,.0f} / {r['mid']:,.0f} / {r['high']:,.0f}"
 
 
-def _fmt_pb(pb: dict[str, Any]) -> str:
-    return f"{pb['display_low']} / {pb['display_mid']} / {pb['display_high']}"
+def _fmt_pb(pb: dict[str, Any], *, lang: str = "en") -> str:
+    def _loc(val: str) -> str:
+        if lang == "uk":
+            if val == NOT_RECOVERED_LABEL:
+                return NOT_RECOVERED_LABEL_UK
+            return val.replace(" yr", " р.")
+        return val
+
+    return f"{_loc(pb['display_low'])} / {_loc(pb['display_mid'])} / {_loc(pb['display_high'])}"
 
 
 def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
-    """Render Cyrillic-safe downloadable PDF using ReportLab + Apache-2.0 Roboto TTF."""
+    """Render XML-escaped, Cyrillic-safe downloadable PDF using ReportLab + Apache-2.0 Roboto TTF."""
     font_reg, font_bold = _ensure_roboto_fonts()
+    is_uk = lang == "uk"
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf,
@@ -2058,22 +2351,22 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
     story: list[Any] = []
 
     if report["stale"]:
-        story.append(Paragraph(f"УВАГА / WARNING: {report['stale_warning']}", warn_style))
+        warn_msg = report.get("stale_warning_uk") if is_uk else report["stale_warning"]
+        story.append(Paragraph(xml_escape(f"{'УВАГА' if is_uk else 'WARNING'}: {warn_msg}"), warn_style))
         story.append(Spacer(1, 4))
 
     header_text = (
         "Рівне — Попередній звіт з енергомодернізації будівлі (Rivne Energy Advisory)"
-        if lang == "uk"
+        if is_uk
         else "Rivne Energy Advisory — Preliminary Building Modernization Report (Рівне)"
     )
-    story.append(Paragraph(header_text, title_style))
+    story.append(Paragraph(xml_escape(header_text), title_style))
     story.append(Spacer(1, 4))
 
-    # Prominent bilingual disclaimer so Cyrillic and English readers always see it.
     disc_box = Table(
         [
-            [Paragraph(report["disclaimer_uk"], disc_style)],
-            [Paragraph(report["disclaimer_en"], body_style)],
+            [Paragraph(xml_escape(report["disclaimer_uk"]), disc_style)],
+            [Paragraph(xml_escape(report["disclaimer_en"]), body_style)],
         ],
         colWidths=[182 * mm],
     )
@@ -2093,24 +2386,32 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
     story.append(Spacer(1, 6))
 
     meta_line = (
-        f"Run ID: {report['run_id']} | Profile: {report['profile_id']} (v{report['profile_version_at_run']}) | "
-        f"Catalogue: {report['catalogue_version']} (as of {report['as_of_date']}) | "
-        f"Inputs SHA-256: {report['inputs_hash'][:16]}"
+        f"{'Розрахунок' if is_uk else 'Run ID'}: {report['run_id']} | "
+        f"{'Профіль' if is_uk else 'Profile'}: {report['profile_id']} (v{report['profile_version_at_run']}) | "
+        f"{'Каталог' if is_uk else 'Catalogue'}: {report['catalogue_version']} ({report['as_of_date']}) | "
+        f"SHA-256: {report['inputs_hash'][:16]}"
     )
-    story.append(Paragraph(meta_line, body_style))
+    story.append(Paragraph(xml_escape(meta_line), body_style))
     if report.get("catalogue_staleness_notice"):
-        story.append(Paragraph(f"Staleness notice: {report['catalogue_staleness_notice']}", warn_style))
+        story.append(Paragraph(xml_escape(f"{'Застереження каталогу' if is_uk else 'Staleness notice'}: {report['catalogue_staleness_notice']}"), warn_style))
 
     # Section 1: Building Profile & Provenance
     snap = report["profile_snapshot"]
-    story.append(Paragraph("1. Профіль будівлі та походження даних / Building Profile & Provenance", h2_style))
-    missing_str = ", ".join(snap["missing_fields"]) if snap["missing_fields"] else "None"
-    comfort_str = ", ".join(snap.get("comfort_concerns") or []) or "None reported"
     story.append(
         Paragraph(
-            f"Повнота даних / Completeness: {snap['completeness_score']}% | "
-            f"Відсутні поля / Missing fields: {missing_str} | "
-            f"Комфорт / Comfort concerns: {comfort_str}",
+            xml_escape("1. Профіль будівлі та походження даних" if is_uk else "1. Building Profile & Provenance"),
+            h2_style,
+        )
+    )
+    missing_str = ", ".join(snap["missing_fields"]) if snap["missing_fields"] else ("Немає" if is_uk else "None")
+    comfort_str = ", ".join(snap.get("comfort_concerns") or []) or ("Не вказано" if is_uk else "None reported")
+    story.append(
+        Paragraph(
+            xml_escape(
+                f"{'Повнота даних' if is_uk else 'Completeness'}: {snap['completeness_score']}% | "
+                f"{'Відсутні поля' if is_uk else 'Missing fields'}: {missing_str} | "
+                f"{'Скарги на комфорт' if is_uk else 'Comfort concerns'}: {comfort_str}"
+            ),
             body_style,
         )
     )
@@ -2118,11 +2419,11 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
 
     prof_rows = [
         [
-            Paragraph("Поле / Field", cell_bold),
-            Paragraph("Значення / Value", cell_bold),
-            Paragraph("Джерело / Provenance", cell_bold),
-            Paragraph("Початкове / User Reported", cell_bold),
-            Paragraph("Примітка радника / Advisor Note", cell_bold),
+            Paragraph(xml_escape("Поле" if is_uk else "Field"), cell_bold),
+            Paragraph(xml_escape("Значення" if is_uk else "Value"), cell_bold),
+            Paragraph(xml_escape("Джерело" if is_uk else "Provenance"), cell_bold),
+            Paragraph(xml_escape("Вказано власником" if is_uk else "User Reported"), cell_bold),
+            Paragraph(xml_escape("Примітка радника" if is_uk else "Advisor Note"), cell_bold),
         ]
     ]
     for k, rec in sorted(snap["fields"].items()):
@@ -2130,17 +2431,17 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
             continue
         uval = "-" if rec.get("user_reported_value") is None else str(rec.get("user_reported_value"))
         note_disp = (
-            "Superseded by owner edit (re-verification required)"
+            ("Змінено власником (потрібна повторна верифікація)" if is_uk else "Superseded by owner edit (re-verification required)")
             if rec.get("advisor_verification_superseded")
             else str(rec.get("advisor_note") or "-")
         )
         prof_rows.append(
             [
-                Paragraph(str(k), cell_style),
-                Paragraph(str(rec.get("value")), cell_style),
-                Paragraph(str(rec.get("provenance")), cell_style),
-                Paragraph(uval, cell_style),
-                Paragraph(note_disp, cell_style),
+                Paragraph(xml_escape(str(k)), cell_style),
+                Paragraph(xml_escape(str(rec.get("value"))), cell_style),
+                Paragraph(xml_escape(str(rec.get("provenance"))), cell_style),
+                Paragraph(xml_escape(uval), cell_style),
+                Paragraph(xml_escape(note_disp), cell_style),
             ]
         )
     prof_tbl = Table(prof_rows, colWidths=[38 * mm, 26 * mm, 42 * mm, 26 * mm, 50 * mm])
@@ -2160,46 +2461,60 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
     # Section 2: Deterministic Scenario Comparison
     story.append(
         Paragraph(
-            "2. Порівняння сценаріїв (Мін / Середнє / Макс та подвійна окупність) / Scenario Comparison",
+            xml_escape(
+                "2. Порівняння сценаріїв (ДБН В.2.6-31:2021, Мін/Сер/Макс та подвійна окупність)"
+                if is_uk
+                else "2. Deterministic Scenario Comparison (DBN V.2.6-31:2021 Low/Mid/High & Dual Payback)"
+            ),
             h2_style,
         )
     )
     base = report["baseline_summary"]
-    story.append(Paragraph(f"Базове споживання / Baseline: {base['baseline_basis']}", body_style))
+    base_line = (
+        f"Базове споживання: {base['annual_heating_gcal']} Гкал/рік ({base['annual_heating_kwh']:,.0f} кВт·год/рік; "
+        f"{base.get('specific_heat_intensity_kwh_m2_yr', 0)} кВт·год/м²·рік; ГСОП={base.get('dbn_zone1_hdd_k_days', RIVNE_ZONE1_HDD_K_DAYS):.0f})"
+        if is_uk
+        else f"Baseline: {base['baseline_basis']} ({base.get('specific_heat_intensity_kwh_m2_yr', 0)} kWh/m2*yr)"
+    )
+    story.append(Paragraph(xml_escape(base_line), body_style))
     story.append(Spacer(1, 4))
 
     sc_rows = [
         [
-            Paragraph("Сценарій / Scenario", cell_bold),
-            Paragraph("Capex грн (L/M/H)", cell_bold),
-            Paragraph("Економія кВт·год/рік", cell_bold),
-            Paragraph("Окупність власника (без/після гранту)", cell_bold),
-            Paragraph("Муніципальна окупність", cell_bold),
+            Paragraph(xml_escape("Сценарій" if is_uk else "Scenario"), cell_bold),
+            Paragraph(xml_escape("Capex грн (L/M/H)" if is_uk else "Capex UAH (L/M/H)"), cell_bold),
+            Paragraph(xml_escape("Економія кВт·год/рік" if is_uk else "Savings kWh/yr"), cell_bold),
+            Paragraph(xml_escape("Окупність власника (без/після гранту)" if is_uk else "Owner Payback (gross/net)"), cell_bold),
+            Paragraph(xml_escape("Муніципальна окупність" if is_uk else "Municipal Fiscal Payback"), cell_bold),
         ]
     ]
     for sc in report["scenarios"]:
-        title_cell = f"{sc['title_uk']} ({sc['title_en']})"
+        title_cell = sc["title_uk"] if is_uk else sc["title_en"]
         if sc.get("outage_autonomy_hours"):
             ah = sc["outage_autonomy_hours"]
-            title_cell += f" | Автономність: {ah['low']:.1f}-{ah['high']:.1f} год"
+            title_cell += f" | {'Автономність' if is_uk else 'Autonomy'}: {ah['low']:.1f}-{ah['high']:.1f} {'год' if is_uk else 'h'}"
+        pb_gross = xml_escape(_fmt_pb(sc["owner_payback_years"], lang=lang))
+        pb_net = xml_escape(_fmt_pb(sc["owner_payback_after_grant_years"], lang=lang))
+        pb_muni = xml_escape(_fmt_pb(sc["municipal_fiscal_payback_years"], lang=lang))
         owner_cell = (
-            f"Без гранту: {_fmt_pb(sc['owner_payback_years'])}<br/>"
-            f"Після гранту ({int(sc['indicative_grant_share'] * 100)}%): {_fmt_pb(sc['owner_payback_after_grant_years'])}"
+            f"{'Без гранту' if is_uk else 'Gross'}: {pb_gross}<br/>"
+            f"{'Після гранту' if is_uk else 'After grant'} ({int(round(sc['indicative_grant_share'] * 100))}%): {pb_net}"
+        )
+        cap_cell = (
+            f"{'Брутто' if is_uk else 'Gross'}: {xml_escape(_fmt_uah_range(sc['capex_uah']))}<br/>"
+            f"{'Нетто' if is_uk else 'Net'}: {xml_escape(_fmt_uah_range(sc['net_capex_after_grant_uah']))}"
+        )
+        sav_cell = (
+            f"{xml_escape(_fmt_uah_range(sc['annual_energy_savings_kwh']))}<br/>"
+            f"CO2: {sc['annual_co2_reduction_tonnes']['low']:.1f}-{sc['annual_co2_reduction_tonnes']['high']:.1f} {'т/рік' if is_uk else 't/yr'}"
         )
         sc_rows.append(
             [
-                Paragraph(title_cell, cell_style),
-                Paragraph(
-                    f"Брутто: {_fmt_uah_range(sc['capex_uah'])}<br/>Нетто: {_fmt_uah_range(sc['net_capex_after_grant_uah'])}",
-                    cell_style,
-                ),
-                Paragraph(
-                    f"{_fmt_uah_range(sc['annual_energy_savings_kwh'])}<br/>"
-                    f"CO2: {sc['annual_co2_reduction_tonnes']['low']:.1f}-{sc['annual_co2_reduction_tonnes']['high']:.1f} т/рік",
-                    cell_style,
-                ),
+                Paragraph(xml_escape(title_cell), cell_style),
+                Paragraph(cap_cell, cell_style),
+                Paragraph(sav_cell, cell_style),
                 Paragraph(owner_cell, cell_style),
-                Paragraph(_fmt_pb(sc["municipal_fiscal_payback_years"]), cell_style),
+                Paragraph(pb_muni, cell_style),
             ]
         )
     sc_tbl = Table(sc_rows, colWidths=[46 * mm, 36 * mm, 32 * mm, 38 * mm, 30 * mm])
@@ -2217,20 +2532,36 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
     story.append(sc_tbl)
 
     # Section 3: Financing & Scope Notes
-    story.append(Paragraph("3. Фінансування, межі компетенції та наступні кроки / Financing & Next Steps", h2_style))
+    story.append(
+        Paragraph(
+            xml_escape(
+                "3. Фінансування, межі компетенції та наступні кроки"
+                if is_uk
+                else "3. Financing Eligibility, Scope Notices & Next Steps"
+            ),
+            h2_style,
+        )
+    )
     for sc in report["scenarios"]:
-        story.append(Paragraph(f"- {sc['title_uk']}: {sc['legal_form_eligibility_note']}", body_style))
+        sc_title = sc["title_uk"] if is_uk else sc["title_en"]
+        sc_note = sc.get("legal_form_eligibility_note_uk") if is_uk else sc["legal_form_eligibility_note"]
+        story.append(Paragraph(xml_escape(f"- {sc_title}: {sc_note or sc['legal_form_eligibility_note']}"), body_style))
     for notice in report.get("scope_notices", []):
-        story.append(Paragraph(f"- OPSEC / Scope: {notice}", body_style))
+        story.append(Paragraph(xml_escape(f"- {'Межі / OPSEC' if is_uk else 'OPSEC / Scope'}: {notice}"), body_style))
     story.append(Spacer(1, 3))
     story.append(
         Paragraph(
-            "Наступні кроки для консультації в Офісі з енергоефективності Рівного (ДБН В.2.6-31:2021, ДСТУ 9190:2022, Енергодім):",
+            xml_escape(
+                "Наступні кроки для консультації в Офісі з енергоефективності Рівного (ДБН В.2.6-31:2021, ДСТУ 9190:2022, Енергодім):"
+                if is_uk
+                else "Next steps for your Rivne Energy Efficiency Office consultation (DBN V.2.6-31:2021, DSTU 9190:2022, Energodim):"
+            ),
             cell_bold,
         )
     )
-    for idx, step in enumerate(report["consultation_next_steps"], start=1):
-        story.append(Paragraph(f"{idx}. {step}", body_style))
+    steps = report.get("consultation_next_steps_uk") if is_uk else report["consultation_next_steps"]
+    for idx, step in enumerate(steps or report["consultation_next_steps"], start=1):
+        story.append(Paragraph(xml_escape(f"{idx}. {step}"), body_style))
 
     doc.build(story)
     return buf.getvalue()

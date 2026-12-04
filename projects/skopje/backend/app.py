@@ -247,24 +247,39 @@ def build_app(
                     actor_roles=actor.roles,
                 )
                 if genie_doc is not None:
-                    genie_store.ingest_chunks(
-                        document_id=genie_doc["document_id"],
-                        document_name=genie_doc["document_name"],
-                        url=f"/v1/documents/{genie_doc['document_id']}/source",
-                        graph_name=genie_doc["graph_name"],
-                        language=genie_doc["language"],
-                        category_labels=genie_doc["category_labels"],
-                        service_labels=genie_doc["service_labels"],
-                        units=[
-                            (
-                                "permit:approved",
-                                genie_doc["english_text"],
-                                genie_doc["original_text"],
-                                genie_doc["metadata"],
-                            )
-                        ],
-                        entities=genie_doc["entities"],
-                    )
+                    try:
+                        genie_store.ingest_chunks(
+                            document_id=genie_doc["document_id"],
+                            document_name=genie_doc["document_name"],
+                            url=f"/v1/documents/{genie_doc['document_id']}/source",
+                            graph_name=genie_doc["graph_name"],
+                            language=genie_doc["language"],
+                            category_labels=genie_doc["category_labels"],
+                            service_labels=genie_doc["service_labels"],
+                            units=[
+                                (
+                                    "permit:approved",
+                                    genie_doc["english_text"],
+                                    genie_doc["original_text"],
+                                    genie_doc["metadata"],
+                                )
+                            ],
+                            entities=genie_doc["entities"],
+                        )
+                        domain_store.set_chat_index_status("proposal", proposal_id, "indexed")
+                        updated["chat_index_status"] = "indexed"
+                    except Exception as idx_exc:
+                        domain_store.set_chat_index_status("proposal", proposal_id, "pending_retry")
+                        updated["chat_index_status"] = "pending_retry"
+                        domain_store.record_external_audit(
+                            actor_sub=actor.sub,
+                            actor_name=actor.name,
+                            actor_roles=actor.roles,
+                            action="chat_index_failed_pending_retry",
+                            target_type="proposal",
+                            target_id=proposal_id,
+                            detail={"error": str(idx_exc)},
+                        )
                 return updated
         except DomainError as exc:
             _raise_http(exc)
@@ -297,15 +312,67 @@ def build_app(
         actor = _staff_actor(request)
         try:
             with lock:
-                return domain_store.update_obligation_status(
+                updated, genie_instr = domain_store.update_obligation_status(
                     obligation_id=obligation_id,
                     req=req,
                     actor_sub=actor.sub,
                     actor_name=actor.name,
                     actor_roles=actor.roles,
                 )
+                if genie_instr is not None:
+                    try:
+                        if genie_instr["action"] == "ingest":
+                            genie_store.ingest_chunks(
+                                document_id=genie_instr["document_id"],
+                                document_name=genie_instr["document_name"],
+                                url=f"/v1/documents/{genie_instr['document_id']}/source",
+                                graph_name=genie_instr["graph_name"],
+                                language=genie_instr["language"],
+                                category_labels=genie_instr["category_labels"],
+                                service_labels=genie_instr["service_labels"],
+                                units=[
+                                    (
+                                        "obligation:verified",
+                                        genie_instr["english_text"],
+                                        genie_instr["original_text"],
+                                        genie_instr["metadata"],
+                                    )
+                                ],
+                                entities=genie_instr["entities"],
+                            )
+                            domain_store.set_chat_index_status("obligation", obligation_id, "indexed")
+                            updated["chat_index_status"] = "indexed"
+                        elif genie_instr["action"] == "retract":
+                            genie_store.retract_document(genie_instr["document_id"])
+                            domain_store.set_chat_index_status("obligation", obligation_id, "retracted")
+                            updated["chat_index_status"] = "retracted"
+                    except Exception as idx_exc:
+                        domain_store.set_chat_index_status("obligation", obligation_id, "pending_retry")
+                        updated["chat_index_status"] = "pending_retry"
+                        domain_store.record_external_audit(
+                            actor_sub=actor.sub,
+                            actor_name=actor.name,
+                            actor_roles=actor.roles,
+                            action="chat_index_failed_pending_retry",
+                            target_type="obligation",
+                            target_id=obligation_id,
+                            detail={"error": str(idx_exc)},
+                        )
+                return updated
         except DomainError as exc:
             _raise_http(exc)
+
+    @router.get("/obligations/export.geojson")
+    def export_obligations_geojson(request: Request) -> Response:
+        _staff_actor(request)
+        with lock:
+            fc = domain_store.export_obligations_geojson()
+        body = json.dumps(fc, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        return Response(
+            content=body,
+            media_type="application/geo+json; charset=utf-8",
+            headers={"content-disposition": 'attachment; filename="skopje-compensatory-obligations.geojson"'},
+        )
 
     @router.get("/spatial/near")
     def spatial_near(
@@ -339,6 +406,18 @@ def build_app(
         _staff_actor(request)
         with lock:
             return domain_store.cumulative_impact_analytics()
+
+    @router.get("/analytics/priority-greening.geojson")
+    def export_priority_greening_geojson(request: Request) -> Response:
+        _staff_actor(request)
+        with lock:
+            fc = domain_store.export_priority_greening_geojson()
+        body = json.dumps(fc, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        return Response(
+            content=body,
+            media_type="application/geo+json; charset=utf-8",
+            headers={"content-disposition": 'attachment; filename="skopje-priority-greening.geojson"'},
+        )
 
     @router.get("/audit")
     def get_audit_log(request: Request, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:

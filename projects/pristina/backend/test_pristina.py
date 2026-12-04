@@ -306,10 +306,15 @@ def test_feedback_dashboard_enforces_k_ge_5_suppression_and_synthetic_dpia_badge
     data = resp.json()
     assert data["suppression_k"] == 5
     assert data["suppressed_cell_count"] >= 3
+    assert data["secondary_suppressed_count"] >= 1
     for cell in data["cells"]:
         if cell["suppressed"]:
             assert cell["count"] is None
-            assert "<5" in cell["display_value"]
+            if cell["suppression_reason"] == "primary_below_k":
+                assert "<5" in cell["display_value"]
+            else:
+                assert cell["suppression_reason"] == "secondary_complement"
+                assert "complement" in cell["display_value"]
         else:
             assert cell["count"] >= 5
     assert data["social_media_sentiment"]["data_origin"] == "synthetic_demo_only_requires_municipal_export_and_dpia"
@@ -434,3 +439,68 @@ def test_fable_r3_regressions_directives_analyst_isolation_dispositions_and_smal
     assert dm.metrics["complaints_30d"] == "<5 (suppressed)"
     assert dm.metrics["suppressed_under_k"] is True
     assert " 3 " not in dm.triggered_rule
+
+
+def test_immutable_flag_revisions_readonly_get_trilingual_packet_and_directive_bullet_hardening() -> None:
+    # Arbitrary `- **[fake]` bullet must NEVER bypass directive neutralization.
+    fake_bullet = "- **[fake] Line 4 should be rerouted to Kolovica."
+    cleaned = enforce_preparatory_only_en(fake_bullet, [])
+    assert "rerouted" not in cleaned.lower()
+
+    client = _client()
+    planner_h = _auth_headers("mobility_planner", sub="gent-1", name="Gent")
+    analyst_h = _auth_headers("mobility_analyst", sub="ana-1", name="Ana")
+
+    # GET /flags on unevaluated historical snapshot must be strictly read-only (persisted=False).
+    oct_get = client.get("/api/domain/pristina/flags?snapshot_id=2026-10-w4", headers=analyst_h)
+    assert oct_get.status_code == 200
+    assert oct_get.json()["persisted"] is False
+
+    # Re-evaluation with different thresholds creates a new immutable revision without overwriting the prior revision.
+    ev1 = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={"thresholds": {"threshold_profile_version": "placeholder-v1.0", "max_peak_delay_min": 8.0}},
+    ).json()
+    f1 = next(f for f in ev1["flags"] if f["location_id"] == "3" and f["flag_type"] == "peak_delay")
+    rev1 = f1["revision_id"]
+    assert rev1.startswith("rev-")
+
+    disp = client.post(
+        f"/api/domain/pristina/flags/{f1['flag_id']}/disposition",
+        headers=planner_h,
+        json={"status": "acknowledged", "note": "Signed against v1.0"},
+    )
+    assert disp.status_code == 200
+    assert disp.json()["revision_id"] == rev1
+
+    ev2 = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={"thresholds": {"threshold_profile_version": "placeholder-v2.0", "max_peak_delay_min": 5.0}},
+    ).json()
+    f2 = next(f for f in ev2["flags"] if f["flag_id"] == f1["flag_id"])
+    assert f2["revision_id"] != rev1
+
+    # Historical revision brief remains verbatim at placeholder-v1.0!
+    old_brief = client.get(
+        f"/api/domain/pristina/flags/{f1['flag_id']}/brief?format=md&lang=sq&revision_id={rev1}",
+        headers=planner_h,
+    )
+    assert old_brief.status_code == 200
+    assert "placeholder-v1.0" in old_brief.text
+    assert "Vetëm prova përgatitore" in old_brief.text
+
+    # Consolidated trilingual Monday Committee Packet for Line 3 renders in PDF & MD.
+    pkt_sr = client.get("/api/domain/pristina/routes/3/brief?format=pdf&lang=sr", headers=planner_h)
+    assert pkt_sr.status_code == 200
+    assert pkt_sr.content[:5] == b"%PDF-"
+    extracted = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(pkt_sr.content)).pages)
+    assert "Само припремни докази" in extracted
+    assert "1244" in extracted
+
+    # Snapshot diff returns telemetry delta between Oct and Nov snapshots.
+    diff = client.get("/api/domain/pristina/snapshots/diff?from_snapshot=2026-10-w4&to_snapshot=2026-11-w4", headers=analyst_h)
+    assert diff.status_code == 200
+    assert any(d["route_id"] == "3" and (d["delta_peak_delay_min"] or 0) > 0 for d in diff.json()["route_deltas"])
+
