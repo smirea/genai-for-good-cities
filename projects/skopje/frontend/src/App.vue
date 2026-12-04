@@ -78,12 +78,34 @@ interface ObligationItem {
   kp: string;
   required_trees: number;
   verified_trees: number;
+  unfulfilled_trees?: number;
   species_canonical: string;
   due_date: string | null;
   status: string;
+  effective_status?: string;
+  is_past_due?: boolean;
   lon: number;
   lat: number;
   counted_in_official_cadastre: boolean;
+}
+
+interface CadastreFeature {
+  id: string;
+  geometry: {
+    type: string;
+    coordinates: unknown;
+  };
+  properties: Record<string, unknown>;
+}
+
+interface AuditEntry {
+  audit_id: number;
+  timestamp: string;
+  actor_name: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  detail: Record<string, unknown>;
 }
 
 interface SpatialNearResult {
@@ -187,10 +209,48 @@ const chatPanelRef = ref<InstanceType<typeof GenieChatPanel> | null>(null);
 // Obligations state
 const obligations = ref<ObligationItem[]>([]);
 const obligationFilter = ref<string>("all");
+const verifyCounts = ref<Record<string, number>>({});
+const verifyNotes = ref<Record<string, string>>({});
 
-// Analytics state
+// Analytics + GeoJSON Map + Audit Drawer state
 const impactData = ref<ImpactResponse | null>(null);
+const cadastreFeatures = ref<CadastreFeature[]>([]);
+const auditEntries = ref<AuditEntry[]>([]);
+const showAuditDrawer = ref(false);
 const oidcBearerInput = ref("");
+
+function projectSkopjeSvg(lon: number, lat: number): { x: number; y: number } {
+  const minLon = 21.31;
+  const maxLon = 21.50;
+  const minLat = 41.965;
+  const maxLat = 42.055;
+  const x = 32 + ((lon - minLon) / (maxLon - minLon)) * 656;
+  const y = 304 - ((lat - minLat) / (maxLat - minLat)) * 272;
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+}
+
+function zonePolygonPoints(coords: unknown): string {
+  const rings = coords as number[][][];
+  if (!Array.isArray(rings) || !rings[0]) return "";
+  return rings[0]
+    .map((pt) => {
+      const p = projectSkopjeSvg(pt[0] ?? 21.43, pt[1] ?? 42.0);
+      return `${p.x},${p.y}`;
+    })
+    .join(" ");
+}
+
+function skopjeRadiusPx(): number {
+  // ~15.8 km across 656 px => ~0.0415 px/m.
+  return Math.max(10, Math.min(180, Math.round(spatialRadius.value * 0.0415)));
+}
+
+const mapTreeFeatures = computed(() =>
+  cadastreFeatures.value.filter((f) => f.properties.record_kind === "official_cadastre_tree"),
+);
+const mapZoneFeatures = computed(() =>
+  cadastreFeatures.value.filter((f) => f.properties.record_kind === "official_cadastre_green_zone"),
+);
 
 const copy = computed(() => SKOPJE_LOCALES[lang.value]);
 
@@ -200,17 +260,20 @@ const selectedProposal = computed(() =>
 
 const filteredObligations = computed(() => {
   if (obligationFilter.value === "all") return obligations.value;
-  return obligations.value.filter((o) => o.status === obligationFilter.value);
+  return obligations.value.filter(
+    (o) => (o.effective_status ?? o.status) === obligationFilter.value || o.status === obligationFilter.value,
+  );
 });
 
 const obligationStats = computed(() => ({
-  planned: obligations.value.filter((o) => o.status === "planned").length,
-  executed: obligations.value.filter((o) => o.status === "executed").length,
+  planned: obligations.value.filter((o) => (o.effective_status ?? o.status) === "planned").length,
+  executed: obligations.value.filter((o) => (o.effective_status ?? o.status) === "executed").length,
   verified: obligations.value.filter((o) => o.status === "verified").length,
-  overdue: obligations.value.filter((o) => o.status === "overdue").length,
-  excludedTrees: obligations.value
-    .filter((o) => !o.counted_in_official_cadastre)
-    .reduce((acc, o) => acc + o.required_trees, 0),
+  overdue: obligations.value.filter((o) => (o.effective_status ?? o.status) === "overdue").length,
+  excludedTrees: obligations.value.reduce(
+    (acc, o) => acc + (o.unfulfilled_trees ?? Math.max(0, o.required_trees - o.verified_trees)),
+    0,
+  ),
 }));
 
 function munName(row: { name_mk?: string; name_sq?: string; name_en?: string; municipality_name_mk?: string; municipality_name_sq?: string; municipality_name_en?: string }): string {
@@ -254,15 +317,24 @@ async function authenticateWithOidcBearer() {
 async function refreshAll() {
   if (!authReady.value) return;
   try {
-    const [propRes, oblRes, impRes] = await Promise.all([
+    const [propRes, oblRes, impRes, geoRes, audRes] = await Promise.all([
       client.getJson<{ cadastre_version: number; proposals: ProposalItem[] }>("/api/domain/skopje/proposals"),
       client.getJson<{ cadastre_version: number; obligations: ObligationItem[] }>("/api/domain/skopje/obligations"),
       client.getJson<ImpactResponse>("/api/domain/skopje/analytics/cumulative-impact"),
+      client.getJson<{ features: CadastreFeature[] }>("/api/domain/skopje/cadastre/export.geojson"),
+      client.getJson<{ entries: AuditEntry[] }>("/api/domain/skopje/audit?limit=40"),
     ]);
     cadastreVersion.value = propRes.cadastre_version;
     proposals.value = propRes.proposals;
     obligations.value = oblRes.obligations;
+    for (const o of oblRes.obligations) {
+      if (verifyCounts.value[o.obligation_id] === undefined) {
+        verifyCounts.value[o.obligation_id] = o.required_trees;
+      }
+    }
     impactData.value = impRes;
+    cadastreFeatures.value = geoRes.features;
+    auditEntries.value = audRes.entries;
     if (selectedProposal.value) {
       syncProposalEditor(selectedProposal.value);
     }
@@ -384,10 +456,10 @@ async function runDecision(action: "edit" | "approve" | "reject") {
   }
 }
 
-async function downloadGeoJson() {
+async function downloadGeoJson(endpoint = "/api/domain/skopje/cadastre/export.geojson", prefix = "skopje-green-cadastre") {
   globalError.value = "";
   try {
-    const resp = await fetch("/api/domain/skopje/cadastre/export.geojson", {
+    const resp = await fetch(endpoint, {
       headers: client.headers(),
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
@@ -395,12 +467,56 @@ async function downloadGeoJson() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `skopje-green-cadastre-v${cadastreVersion.value}.geojson`;
+    a.download = `${prefix}-v${cadastreVersion.value}.geojson`;
     a.click();
     URL.revokeObjectURL(url);
-    globalStatus.value = `Exported RFC 7946 GeoJSON (version ${cadastreVersion.value}).`;
+    globalStatus.value = `Exported ${prefix} RFC 7946 GeoJSON (version ${cadastreVersion.value}).`;
   } catch (err) {
     globalError.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function demoDxfOrDwg(kind: "dxf" | "dwg") {
+  decisionError.value = "";
+  decisionFeedback.value = "";
+  extracting.value = true;
+  try {
+    const form = new FormData();
+    if (kind === "dwg") {
+      form.append("file", new File([new Uint8Array([65, 67, 49, 48, 51, 50])], "site_plan_proprietary.dwg", { type: "application/acad" }));
+    } else {
+      const minimalDxf = [
+        "0", "SECTION", "2", "HEADER", "0", "ENDSEC",
+        "0", "SECTION", "2", "ENTITIES",
+        "0", "TEXT", "8", "TREES", "10", "21.4664", "20", "41.9860", "40", "1.0",
+        "1", "KO Aerodrom KP 882/3 removal 1 tree Tilia compensatory planting 3 trees due 2027-11-30",
+        "0", "ENDSEC", "0", "EOF",
+      ].join("\n");
+      form.append("file", new File([minimalDxf], "aerodrom_site_plan.dxf", { type: "application/dxf" }));
+      form.append("permit_no", "SKP-2026-DXF-DEMO");
+      form.append("issuing_authority", "City of Skopje");
+      form.append("language", "en");
+    }
+    const resp = await fetch("/api/domain/skopje/documents/extract", {
+      method: "POST",
+      headers: client.headers(),
+      body: form,
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+    }
+    const ext = (await resp.json()) as { extraction_id: string; permit_no: string };
+    const matched = await client.postJson<ProposalItem>(
+      `/api/domain/skopje/extractions/${encodeURIComponent(ext.extraction_id)}/match`,
+      {},
+    );
+    decisionFeedback.value = `DXF parsed & matched (${matched.permit_no}; flags: ${matched.uncertainty_flags.join(", ")}).`;
+    await refreshAll();
+    syncProposalEditor(matched);
+  } catch (err) {
+    decisionError.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    extracting.value = false;
   }
 }
 
@@ -435,10 +551,16 @@ async function advanceObligation(obligationId: string, status: "executed" | "ver
   globalError.value = "";
   globalStatus.value = "";
   try {
-    await client.postJson(`/api/domain/skopje/obligations/${encodeURIComponent(obligationId)}/status`, {
+    const payload: Record<string, unknown> = {
       status,
-      note: status === "verified" ? "Verified in field inspection." : "Marked planted pending verification.",
-    });
+      note:
+        (verifyNotes.value[obligationId] ?? "").trim() ||
+        (status === "verified" ? "Verified in field inspection." : "Marked planted pending verification."),
+    };
+    if (status === "verified" && verifyCounts.value[obligationId] !== undefined) {
+      payload.verified_trees = verifyCounts.value[obligationId];
+    }
+    await client.postJson(`/api/domain/skopje/obligations/${encodeURIComponent(obligationId)}/status`, payload);
     globalStatus.value = `Updated ${obligationId} -> ${status}.`;
     await refreshAll();
   } catch (err) {
@@ -487,9 +609,28 @@ onMounted(async () => {
 
         <div class="version-box">
           <span class="version-label">{{ copy.cadastreVersionLabel }}: <strong>v{{ cadastreVersion }}</strong></span>
-          <button type="button" class="genie-btn-secondary" @click="downloadGeoJson">
-            {{ copy.downloadGeoJson }}
-          </button>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px">
+            <button type="button" class="genie-btn-secondary small-btn" @click="downloadGeoJson()">
+              {{ copy.downloadGeoJson }}
+            </button>
+            <button
+              type="button"
+              class="genie-btn-secondary small-btn"
+              @click="downloadGeoJson('/api/domain/skopje/obligations/export.geojson', 'skopje-obligations')"
+            >
+              Obligations GeoJSON
+            </button>
+            <button
+              type="button"
+              class="genie-btn-secondary small-btn"
+              @click="downloadGeoJson('/api/domain/skopje/analytics/priority-greening.geojson', 'skopje-priority-greening')"
+            >
+              Priority GeoJSON
+            </button>
+            <button type="button" class="genie-btn-secondary small-btn" @click="showAuditDrawer = !showAuditDrawer">
+              Audit Log ({{ auditEntries.length }})
+            </button>
+          </div>
         </div>
       </div>
     </header>
@@ -500,6 +641,35 @@ onMounted(async () => {
 
     <p v-if="globalStatus" class="status-ok" role="status">{{ globalStatus }}</p>
     <p v-if="globalError" class="status-err" role="alert">{{ globalError }}</p>
+
+    <section v-if="showAuditDrawer" class="genie-card" role="region" aria-label="Append-Only Audit Log" style="margin-bottom: 14px; border-left: 4px solid var(--genie-primary)">
+      <div class="detail-head">
+        <h3>Append-Only Municipal Audit Log ({{ auditEntries.length }} recent events)</h3>
+        <button type="button" class="genie-btn-secondary small-btn" @click="showAuditDrawer = false">Close</button>
+      </div>
+      <div class="table-wrap" style="max-height: 220px; overflow-y: auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Timestamp</th>
+              <th>Actor</th>
+              <th>Action</th>
+              <th>Target</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="entry in auditEntries" :key="entry.audit_id">
+              <td><code>{{ entry.audit_id }}</code></td>
+              <td><code>{{ entry.timestamp.slice(0, 19) }}Z</code></td>
+              <td>{{ entry.actor_name }}</td>
+              <td><strong>{{ entry.action }}</strong></td>
+              <td><code>{{ entry.target_type }}:{{ entry.target_id }}</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
     <section v-if="!authReady" class="genie-card" style="margin-bottom: 1rem">
       <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center">
@@ -567,6 +737,12 @@ onMounted(async () => {
             </button>
             <button type="button" class="genie-chip" @click="loadSample('ocr')">
               {{ copy.review.loadSampleOcr }}
+            </button>
+            <button type="button" class="genie-chip" :disabled="extracting" @click="demoDxfOrDwg('dxf')">
+              Demo DXF (MIT ezdxf)
+            </button>
+            <button type="button" class="genie-chip" :disabled="extracting" @click="demoDxfOrDwg('dwg')">
+              Test DWG -> 415 GPL Block
             </button>
           </div>
 
@@ -778,6 +954,74 @@ onMounted(async () => {
             </button>
           </div>
 
+          <div v-if="cadastreFeatures.length" style="margin-bottom: 12px">
+            <svg
+              viewBox="0 0 720 330"
+              style="width: 100%; max-width: 720px; height: auto; background: #f8fafc; border: 1px solid var(--genie-border); border-radius: 8px; display: block"
+              role="img"
+              aria-label="Skopje Green Cadastre trees, green zones, and excluded compensatory obligations spatial map"
+            >
+              <polygon
+                v-for="z in mapZoneFeatures"
+                :key="z.id"
+                :points="zonePolygonPoints(z.geometry.coordinates)"
+                fill="rgba(22, 163, 74, 0.22)"
+                stroke="#15803d"
+                stroke-width="1.5"
+              >
+                <title>{{ z.properties.name }}</title>
+              </polygon>
+              <circle
+                :cx="projectSkopjeSvg(spatialLon, spatialLat).x"
+                :cy="projectSkopjeSvg(spatialLon, spatialLat).y"
+                :r="skopjeRadiusPx()"
+                fill="rgba(37, 99, 235, 0.08)"
+                stroke="#2563eb"
+                stroke-width="1.5"
+                stroke-dasharray="5 3"
+              />
+              <circle
+                v-for="tr in mapTreeFeatures"
+                :key="tr.id"
+                :cx="projectSkopjeSvg((tr.geometry.coordinates as number[])[0] ?? 21.43, (tr.geometry.coordinates as number[])[1] ?? 42.0).x"
+                :cy="projectSkopjeSvg((tr.geometry.coordinates as number[])[0] ?? 21.43, (tr.geometry.coordinates as number[])[1] ?? 42.0).y"
+                r="4.5"
+                :fill="tr.properties.status === 'active' ? '#16a34a' : '#9ca3af'"
+                stroke="#ffffff"
+                stroke-width="1.2"
+                style="cursor: pointer"
+                @click="setSpatialPreset((tr.geometry.coordinates as number[])[0] ?? 21.43, (tr.geometry.coordinates as number[])[1] ?? 42.0, spatialRadius)"
+              >
+                <title>{{ tr.properties.tree_id }} ({{ tr.properties.species_canonical }}, {{ tr.properties.status }})</title>
+              </circle>
+              <g v-for="obl in obligations" :key="obl.obligation_id">
+                <rect
+                  :x="projectSkopjeSvg(obl.lon, obl.lat).x - 5"
+                  :y="projectSkopjeSvg(obl.lon, obl.lat).y - 5"
+                  width="10"
+                  height="10"
+                  :transform="`rotate(45 ${projectSkopjeSvg(obl.lon, obl.lat).x} ${projectSkopjeSvg(obl.lon, obl.lat).y})`"
+                  :fill="obl.counted_in_official_cadastre ? '#0d9488' : '#d97706'"
+                  stroke="#ffffff"
+                  stroke-width="1.3"
+                  style="cursor: pointer"
+                  @click="setSpatialPreset(obl.lon, obl.lat, spatialRadius)"
+                >
+                  <title>Obligation {{ obl.permit_no }}: {{ obl.required_trees }} trees ({{ obl.effective_status ?? obl.status }})</title>
+                </rect>
+              </g>
+              <circle
+                :cx="projectSkopjeSvg(spatialLon, spatialLat).x"
+                :cy="projectSkopjeSvg(spatialLon, spatialLat).y"
+                r="4"
+                fill="#2563eb"
+              />
+            </svg>
+            <p class="muted small-note" style="margin-top: 4px">
+              Green circles: official active Cadastre trees · Gray circles: removed · Green polygons: parks/corridors · Amber diamonds: compensatory obligations (excluded from Cadastre until verified). Click any marker to run EPSG:32634 polygon-edge spatial query.
+            </p>
+          </div>
+
           <div class="spatial-form">
             <label class="field-block">
               <span>{{ copy.query.lonLabel }}</span>
@@ -913,14 +1157,14 @@ onMounted(async () => {
                 <td>{{ munName(obl) }}</td>
                 <td>{{ obl.ko_display }} / {{ obl.kp }}</td>
                 <td><em>{{ obl.species_canonical }}</em></td>
-                <td>{{ obl.required_trees }} / {{ obl.verified_trees }}</td>
+                <td>{{ obl.required_trees }} / {{ obl.verified_trees }} (rem: {{ obl.unfulfilled_trees ?? Math.max(0, obl.required_trees - obl.verified_trees) }})</td>
                 <td>{{ obl.due_date || "TBD" }}</td>
                 <td>
                   <span
                     class="genie-badge"
-                    :class="obl.status === 'verified' ? 'genie-badge-grounded' : obl.status === 'overdue' ? 'genie-badge-danger' : 'genie-badge-abstained'"
+                    :class="obl.status === 'verified' ? 'genie-badge-grounded' : (obl.effective_status ?? obl.status) === 'overdue' ? 'genie-badge-danger' : 'genie-badge-abstained'"
                   >
-                    {{ obl.status }}
+                    {{ obl.effective_status ?? obl.status }}
                   </span>
                 </td>
                 <td>
@@ -937,14 +1181,30 @@ onMounted(async () => {
                   >
                     {{ copy.obligations.markExecutedBtn }}
                   </button>
-                  <button
-                    v-if="obl.status === 'executed' || obl.status === 'planned'"
-                    type="button"
-                    class="genie-btn small-btn"
-                    @click="advanceObligation(obl.obligation_id, 'verified')"
-                  >
-                    {{ copy.obligations.verifyIntoCadastreBtn }}
-                  </button>
+                  <template v-if="obl.status === 'executed'">
+                    <input
+                      v-model.number="verifyCounts[obl.obligation_id]"
+                      type="number"
+                      min="1"
+                      :max="obl.required_trees"
+                      aria-label="Verified tree count"
+                      style="width: 56px; padding: 3px 6px"
+                    />
+                    <input
+                      v-model="verifyNotes[obl.obligation_id]"
+                      type="text"
+                      placeholder="Field note"
+                      aria-label="Field verification note"
+                      style="width: 110px; padding: 3px 6px"
+                    />
+                    <button
+                      type="button"
+                      class="genie-btn small-btn"
+                      @click="advanceObligation(obl.obligation_id, 'verified')"
+                    >
+                      {{ copy.obligations.verifyIntoCadastreBtn }}
+                    </button>
+                  </template>
                 </td>
               </tr>
             </tbody>

@@ -51,6 +51,7 @@ interface RouteProfile extends RouteSummary {
 interface DispositionRecord {
   audit_id: number;
   flag_id: string;
+  revision_id?: string;
   status: string;
   note: string;
   actor_sub: string;
@@ -60,6 +61,7 @@ interface DispositionRecord {
 
 interface RouteFlagItem {
   flag_id: string;
+  revision_id?: string;
   flag_type: string;
   location_type: "route" | "neighborhood";
   location_id: string;
@@ -73,6 +75,56 @@ interface RouteFlagItem {
   evidence_doc_ids: string[];
   underreporting_caveat: string;
   disposition: DispositionRecord | null;
+  disposition_history?: DispositionRecord[];
+}
+
+interface SpatialCorridorsData {
+  snapshot_id: string;
+  catchment_walk_radius_m: number;
+  borders_drawn: boolean;
+  routes: Array<{
+    route_id: string;
+    label: string;
+    data_status: string;
+    headway_variance_pct: number | null;
+    stops: BusStopItem[];
+  }>;
+  neighborhoods: Array<{
+    neighborhood_id: string;
+    name_sq: string;
+    name_sr_latn: string;
+    name_sr_cyrl: string;
+    lon: number;
+    lat: number;
+    nearest_stop_distance_m: number;
+    outside_catchment: boolean;
+    complaints_30d_display: string;
+    growth_note: string;
+  }>;
+}
+
+interface SnapshotDiffData {
+  from_snapshot_id: string;
+  to_snapshot_id: string;
+  route_deltas: Array<{
+    route_id: string;
+    from_data_status: string;
+    to_data_status: string;
+    delta_headway_variance_pct: number | null;
+    delta_peak_delay_min: number | null;
+    delta_complaints_30d: number;
+  }>;
+  newly_triggered_flags: Array<{ location_type: string; location_id: string; flag_type: string }>;
+  resolved_flags: Array<{ location_type: string; location_id: string; flag_type: string }>;
+}
+
+interface EvidenceChunkItem {
+  document_id: string;
+  document_name: string;
+  locator: string;
+  original_language: string;
+  snippet: string;
+  original_excerpt?: string;
 }
 
 interface FeedbackCell {
@@ -146,8 +198,45 @@ const bearerTokenInput = ref("");
 const dispositionDrafts = reactive<Record<string, { status: string; note: string }>>({});
 const dispositionFeedback = reactive<Record<string, string>>({});
 
-// Optional Resident Feedback Dashboard state.
+// Optional Resident Feedback Dashboard + Spatial Corridor Map + Evidence Drawer state.
 const feedbackData = ref<FeedbackDashboardData | null>(null);
+const spatialData = ref<SpatialCorridorsData | null>(null);
+const snapshotDiff = ref<SnapshotDiffData | null>(null);
+const mapCatchmentM = ref(500);
+const inspectingEvidence = ref<{ document_id: string; chunks: EvidenceChunkItem[] } | null>(null);
+const mapRouteColors: Record<string, string> = {
+  "1": "#0b4f8c",
+  "1A": "#2563eb",
+  "3": "#dc2626",
+  "3B": "#ea580c",
+  "3C": "#7c3aed",
+  "4": "#6b7280",
+  "7C": "#0d9488",
+};
+
+function projectPristinaSvg(lon: number, lat: number): { x: number; y: number } {
+  const minLon = 21.125;
+  const maxLon = 21.215;
+  const minLat = 42.615;
+  const maxLat = 42.685;
+  const x = 34 + ((lon - minLon) / (maxLon - minLon)) * 652;
+  const y = 306 - ((lat - minLat) / (maxLat - minLat)) * 276;
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+}
+
+function polylinePoints(stops: BusStopItem[]): string {
+  return stops
+    .map((st) => {
+      const p = projectPristinaSvg(st.lon, st.lat);
+      return `${p.x},${p.y}`;
+    })
+    .join(" ");
+}
+
+function catchmentRadiusPx(): number {
+  // ~7.4 km longitude span across 652 px => ~0.088 px/m.
+  return Math.max(8, Math.round(mapCatchmentM.value * 0.088));
+}
 
 async function signInAs(role: "mobility_planner" | "mobility_analyst") {
   authError.value = "";
@@ -242,6 +331,7 @@ async function submitDisposition(flagId: string) {
   try {
     const res = await client.postJson<{
       current_disposition: DispositionRecord;
+      audit_history: DispositionRecord[];
       audit_entries_total: number;
     }>(`/api/domain/pristina/flags/${encodeURIComponent(flagId)}/disposition`, {
       status: draft.status,
@@ -250,6 +340,7 @@ async function submitDisposition(flagId: string) {
     const target = flags.value.find((f) => f.flag_id === flagId);
     if (target) {
       target.disposition = res.current_disposition;
+      target.disposition_history = res.audit_history;
     }
     draft.note = "";
     dispositionFeedback[flagId] = `Recorded (${res.current_disposition.status}, audit #${res.audit_entries_total}).`;
@@ -262,7 +353,7 @@ async function downloadBrief(flagId: string, format: "md" | "pdf") {
   flagError.value = "";
   try {
     const resp = await fetch(
-      `/api/domain/pristina/flags/${encodeURIComponent(flagId)}/brief?format=${format}`,
+      `/api/domain/pristina/flags/${encodeURIComponent(flagId)}/brief?format=${format}&lang=${encodeURIComponent(locale.value)}`,
       { headers: client.headers() },
     );
     if (!resp.ok) {
@@ -272,7 +363,7 @@ async function downloadBrief(flagId: string, format: "md" | "pdf") {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${flagId}-brief.${format}`;
+    a.download = `${flagId}-${locale.value}-brief.${format}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -282,12 +373,69 @@ async function downloadBrief(flagId: string, format: "md" | "pdf") {
   }
 }
 
+async function downloadRoutePacket(routeId: string, format: "md" | "pdf") {
+  flagError.value = "";
+  try {
+    const resp = await fetch(
+      `/api/domain/pristina/routes/${encodeURIComponent(routeId)}/brief?format=${format}&lang=${encodeURIComponent(locale.value)}&snapshot=${encodeURIComponent(selectedSnapshot.value)}`,
+      { headers: client.headers() },
+    );
+    if (!resp.ok) {
+      throw new Error(`Packet export failed (HTTP ${resp.status}): ${await resp.text()}`);
+    }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pristina-line-${routeId}-${locale.value}-committee-packet.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    flagError.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function inspectEvidenceDoc(docId: string) {
+  flagError.value = "";
+  try {
+    inspectingEvidence.value = await client.getJson<{ document_id: string; chunks: EvidenceChunkItem[] }>(
+      `/api/domain/pristina/documents/${encodeURIComponent(docId)}/chunks`,
+    );
+  } catch (err) {
+    flagError.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function loadSpatialCorridors() {
+  spatialData.value = await client.getJson<SpatialCorridorsData>(
+    `/api/domain/pristina/spatial/corridors?snapshot=${encodeURIComponent(selectedSnapshot.value)}&catchment_m=${encodeURIComponent(String(mapCatchmentM.value))}`,
+  );
+}
+
+async function loadSnapshotDiff() {
+  try {
+    snapshotDiff.value = await client.getJson<SnapshotDiffData>(
+      "/api/domain/pristina/snapshots/diff?from_snapshot=2026-10-w4&to_snapshot=2026-11-w4",
+    );
+  } catch {
+    snapshotDiff.value = null;
+  }
+}
+
 async function loadFeedbackDashboard() {
   feedbackData.value = await client.getJson<FeedbackDashboardData>("/api/domain/pristina/feedback/dashboard");
 }
 
 async function loadAllDomainData() {
-  await Promise.all([loadRoutesAndProfile(), loadFlags(), loadFeedbackDashboard()]);
+  await Promise.all([
+    loadRoutesAndProfile(),
+    loadFlags(),
+    loadFeedbackDashboard(),
+    loadSpatialCorridors(),
+    loadSnapshotDiff(),
+  ]);
 }
 
 function localizedRouteName(r: RouteSummary): string {
@@ -318,6 +466,13 @@ watch(selectedSnapshot, () => {
   if (signedInActor.value) {
     void loadRoutesAndProfile();
     void loadFlags();
+    void loadSpatialCorridors();
+  }
+});
+
+watch(mapCatchmentM, () => {
+  if (signedInActor.value) {
+    void loadSpatialCorridors();
   }
 });
 
@@ -519,14 +674,15 @@ onMounted(() => {
                   {{ t.flags.flagTypes[flag.flag_type] ?? flag.flag_type }}
                 </span>
                 <span class="meta-code">{{ flag.flag_id }}</span>
+                <span v-if="flag.revision_id" class="meta-code">{{ flag.revision_id }}</span>
                 <h3>{{ flag.location_label }}</h3>
               </div>
               <div class="brief-actions">
                 <button type="button" class="genie-btn-secondary" @click="downloadBrief(flag.flag_id, 'md')">
-                  {{ t.flags.downloadMd }}
+                  {{ t.flags.downloadMd }} ({{ locale }})
                 </button>
                 <button type="button" class="genie-btn" @click="downloadBrief(flag.flag_id, 'pdf')">
-                  {{ t.flags.downloadPdf }}
+                  {{ t.flags.downloadPdf }} ({{ locale }})
                 </button>
               </div>
             </div>
@@ -538,6 +694,18 @@ onMounted(() => {
                 <span class="metric-key">{{ key }}</span>
                 <strong class="metric-val">{{ typeof val === "object" ? JSON.stringify(val) : String(val) }}</strong>
               </div>
+            </div>
+
+            <div v-if="flag.evidence_doc_ids.length" class="route-chips" style="margin: 8px 0">
+              <button
+                v-for="docId in flag.evidence_doc_ids"
+                :key="docId"
+                type="button"
+                class="genie-chip"
+                @click="inspectEvidenceDoc(docId)"
+              >
+                Inspect source: {{ docId }}
+              </button>
             </div>
 
             <p class="caveat-line">{{ flag.underreporting_caveat }}</p>
@@ -552,6 +720,12 @@ onMounted(() => {
                 <em>{{ flag.disposition.note }}</em>
               </p>
               <p v-else class="muted-line">{{ t.flags.noDisposition }}</p>
+
+              <ul v-if="flag.disposition_history && flag.disposition_history.length > 1" class="muted-line" style="margin: 6px 0; padding-left: 18px">
+                <li v-for="hist in flag.disposition_history" :key="hist.audit_id">
+                  <code>#{{ hist.audit_id }}</code> {{ hist.recorded_at.slice(0, 19) }}Z [{{ hist.status }}] {{ hist.actor_name }}: {{ hist.note }}
+                </li>
+              </ul>
 
               <p v-if="activeRole === 'mobility_analyst'" class="analyst-warn">
                 {{ t.flags.analystReadOnlyNote }}
@@ -582,21 +756,129 @@ onMounted(() => {
             </div>
           </article>
         </div>
+
+        <div v-if="inspectingEvidence" class="genie-card" role="region" aria-label="Linked Evidence Drawer" style="margin-top: 14px; border-left: 4px solid var(--genie-primary)">
+          <div class="panel-head">
+            <h3>Source Evidence: {{ inspectingEvidence.document_id }} ({{ inspectingEvidence.chunks.length }} chunks)</h3>
+            <button type="button" class="genie-btn-secondary" @click="inspectingEvidence = null">Close</button>
+          </div>
+          <div v-for="ch in inspectingEvidence.chunks" :key="ch.locator" style="margin-top: 8px; padding: 8px; background: var(--genie-surface-alt); border-radius: 6px">
+            <div class="meta-code">{{ ch.document_name }} | {{ ch.locator }} | original={{ ch.original_language }}</div>
+            <p style="margin: 4px 0">{{ ch.snippet }}</p>
+            <p v-if="ch.original_excerpt" class="muted-line" style="margin: 4px 0">Original: {{ ch.original_excerpt }}</p>
+          </div>
+        </div>
       </section>
 
-      <!-- Tab 3: Deterministic Route Profiles (MVP) -->
+      <!-- Tab 3: Deterministic Route Profiles, Zero-Border Corridor Map & Monday Committee Packet -->
       <section v-show="activeTab === 'profiles'" class="tab-panel">
+        <div v-if="spatialData" class="genie-card" style="margin-bottom: 14px">
+          <div class="panel-head">
+            <h2>Corridor &amp; Walking Catchment Map (No Political Borders)</h2>
+            <label class="inline-select">
+              <span>Catchment radius: <strong>{{ mapCatchmentM }} m</strong></span>
+              <input v-model.number="mapCatchmentM" type="range" min="200" max="1500" step="50" aria-label="Catchment walk radius meters" />
+            </label>
+          </div>
+          <svg
+            viewBox="0 0 720 330"
+            style="width: 100%; max-width: 720px; height: auto; background: #f8fafc; border: 1px solid var(--genie-border); border-radius: 8px; display: block"
+            role="img"
+            aria-label="Pristina municipal transit corridors and walking catchment schematic without national borders"
+          >
+            <g v-for="r in spatialData.routes" :key="r.route_id">
+              <polyline
+                :points="polylinePoints(r.stops)"
+                fill="none"
+                :stroke="mapRouteColors[r.route_id] ?? '#0b4f8c'"
+                :stroke-width="selectedRouteId === r.route_id ? 4.5 : 2.2"
+                :stroke-dasharray="r.data_status === 'insufficient_evidence' ? '6 4' : undefined"
+                :opacity="selectedRouteId === r.route_id ? 1 : 0.6"
+                style="cursor: pointer"
+                @click="loadRouteProfile(r.route_id)"
+              />
+              <g v-for="st in r.stops" :key="`${r.route_id}-${st.stop_id}`">
+                <circle
+                  v-if="st.inside_pristina_jurisdiction"
+                  :cx="projectPristinaSvg(st.lon, st.lat).x"
+                  :cy="projectPristinaSvg(st.lon, st.lat).y"
+                  :r="catchmentRadiusPx()"
+                  fill="rgba(11, 79, 140, 0.06)"
+                  stroke="rgba(11, 79, 140, 0.2)"
+                  stroke-dasharray="3 3"
+                />
+                <circle
+                  :cx="projectPristinaSvg(st.lon, st.lat).x"
+                  :cy="projectPristinaSvg(st.lon, st.lat).y"
+                  :r="selectedRouteId === r.route_id ? 5 : 3.5"
+                  :fill="st.inside_pristina_jurisdiction ? (mapRouteColors[r.route_id] ?? '#0b4f8c') : '#9ca3af'"
+                  stroke="#ffffff"
+                  stroke-width="1.2"
+                  style="cursor: pointer"
+                  @click="loadRouteProfile(r.route_id)"
+                >
+                  <title>{{ st.name_sq }} / {{ st.name_sr_latn }} (Line {{ r.route_id }})</title>
+                </circle>
+              </g>
+            </g>
+            <g v-for="nbh in spatialData.neighborhoods" :key="nbh.neighborhood_id">
+              <rect
+                :x="projectPristinaSvg(nbh.lon, nbh.lat).x - 6"
+                :y="projectPristinaSvg(nbh.lon, nbh.lat).y - 6"
+                width="12"
+                height="12"
+                rx="2"
+                :fill="nbh.outside_catchment ? '#d97706' : '#15803d'"
+                stroke="#ffffff"
+                stroke-width="1.4"
+              >
+                <title>{{ nbh.name_sq }} / {{ nbh.name_sr_latn }}: {{ nbh.nearest_stop_distance_m }} m to nearest stop</title>
+              </rect>
+              <text
+                :x="projectPristinaSvg(nbh.lon, nbh.lat).x + 9"
+                :y="projectPristinaSvg(nbh.lon, nbh.lat).y + 4"
+                font-size="10"
+                :fill="nbh.outside_catchment ? '#9a3412' : '#1f2937'"
+                font-weight="600"
+              >
+                {{ nbh.name_sq.split(" — ")[0] }} ({{ Math.round(nbh.nearest_stop_distance_m) }}m)
+              </text>
+            </g>
+          </svg>
+          <p class="muted-line" style="margin-top: 6px; font-size: 0.84rem">
+            Green squares: within {{ mapCatchmentM }} m stop catchment. Amber squares: beyond {{ mapCatchmentM }} m walking catchment. Dashed corridor: stale GPS (Line 4). Municipal stop schematic only (zero political/national borders). {{ t.footnote }}
+          </p>
+        </div>
+
         <div class="genie-card">
           <div class="panel-head">
             <h2>{{ t.profiles.heading }}</h2>
-            <label class="inline-select">
-              <span>{{ t.flags.snapshotLabel }}:</span>
-              <select v-model="selectedSnapshot">
-                <option v-for="snap in snapshots" :key="snap.snapshot_id" :value="snap.snapshot_id">
-                  {{ snap.snapshot_id }}
-                </option>
-              </select>
-            </label>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+              <label class="inline-select">
+                <span>{{ t.flags.snapshotLabel }}:</span>
+                <select v-model="selectedSnapshot">
+                  <option v-for="snap in snapshots" :key="snap.snapshot_id" :value="snap.snapshot_id">
+                    {{ snap.snapshot_id }}
+                  </option>
+                </select>
+              </label>
+              <button
+                v-if="routeProfile"
+                type="button"
+                class="genie-btn"
+                @click="downloadRoutePacket(routeProfile.route_id, 'pdf')"
+              >
+                Committee Packet PDF (Line {{ routeProfile.route_id }}, {{ locale }})
+              </button>
+              <button
+                v-if="routeProfile"
+                type="button"
+                class="genie-btn-secondary"
+                @click="downloadRoutePacket(routeProfile.route_id, 'md')"
+              >
+                Packet MD
+              </button>
+            </div>
           </div>
 
           <div class="route-chips" role="group" :aria-label="t.profiles.selectRoute">
@@ -686,6 +968,32 @@ onMounted(() => {
                         {{ st.inside_pristina_jurisdiction ? t.profiles.inJurisdiction : t.profiles.outsideJurisdiction }}
                       </span>
                     </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div v-if="snapshotDiff" style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--genie-border)">
+            <h4>Period-over-Period Snapshot Delta ({{ snapshotDiff.from_snapshot_id }} -> {{ snapshotDiff.to_snapshot_id }})</h4>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Line</th>
+                    <th>Status Change</th>
+                    <th>Delta Headway Var</th>
+                    <th>Delta Peak Delay</th>
+                    <th>Delta 30d Complaints</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="d in snapshotDiff.route_deltas" :key="d.route_id">
+                    <td><strong>Line {{ d.route_id }}</strong></td>
+                    <td>{{ d.from_data_status }} -> {{ d.to_data_status }}</td>
+                    <td>{{ d.delta_headway_variance_pct !== null ? `${d.delta_headway_variance_pct > 0 ? "+" : ""}${d.delta_headway_variance_pct}%` : "N/A" }}</td>
+                    <td>{{ d.delta_peak_delay_min !== null ? `${d.delta_peak_delay_min > 0 ? "+" : ""}${d.delta_peak_delay_min} min` : "N/A" }}</td>
+                    <td>{{ d.delta_complaints_30d > 0 ? `+${d.delta_complaints_30d}` : d.delta_complaints_30d }}</td>
                   </tr>
                 </tbody>
               </table>

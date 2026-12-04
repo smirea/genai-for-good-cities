@@ -12,6 +12,7 @@ export interface SourceDocumentChip {
 
 export interface ChatMetadata {
   retrieval_confidence_score: number;
+  retrieval_quality_band?: "high" | "moderate" | "low" | "none" | string;
   confidence_score: number;
   is_grounded: boolean;
   query_translation_status: string;
@@ -113,12 +114,14 @@ export class GenieBffClient {
       language: string;
       categoryLabels?: string[];
       stickyGraphs?: string[];
+      profileId?: string;
+      extraHeaders?: Record<string, string>;
     },
     onDelta: (delta: string) => void,
   ): Promise<ChatTurnResult> {
     const resp = await fetch(`${this.baseUrl}/api/chat`, {
       method: "POST",
-      headers: this.headers({ "content-type": "application/json" }),
+      headers: this.headers({ "content-type": "application/json", ...params.extraHeaders }),
       body: JSON.stringify({
         messages: params.messages,
         language: params.language,
@@ -127,6 +130,7 @@ export class GenieBffClient {
           language: params.language,
           categoryLabels: params.categoryLabels,
           sticky_graph_names: params.stickyGraphs,
+          profile_id: params.profileId,
         },
       }),
     });

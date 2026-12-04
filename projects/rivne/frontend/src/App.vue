@@ -60,12 +60,23 @@ interface ScenarioItem {
   title_en: string;
   title_uk: string;
   measures: string[];
+  source_refs?: string[];
   measure_lifetime_years: number;
   capex_uah: RangeTriple;
   net_capex_after_grant_uah: RangeTriple;
   indicative_grant_share: number;
   eligible_financing: string[];
   legal_form_eligibility_note: string;
+  legal_form_eligibility_note_uk?: string;
+  heat_balance_breakdown?: {
+    method: string;
+    specific_heat_before_kwh_m2: number;
+    specific_heat_after_kwh_m2: number;
+    wall_delta_kwh?: number;
+    roof_delta_kwh?: number;
+    windows_delta_kwh?: number;
+    itp_delta_kwh?: number;
+  };
   annual_energy_savings_kwh: RangeTriple;
   annual_heating_savings_gcal: RangeTriple;
   annual_co2_reduction_tonnes: RangeTriple;
@@ -205,11 +216,60 @@ const form = reactive({
 
 const scenarioAsOf = ref("2026-12-04");
 const includeGrants = ref(true);
+const grantShareOverride = ref<number | null>(null);
 const catalogueAsOf = ref("2026-12-04");
+const freeTextIntake = ref("");
 
 const advisorPatchField = ref("annual_heating_gcal");
 const advisorPatchValue = ref("560");
 const advisorPatchNote = ref("Verified from annual district heating utility bill");
+
+function paybackBarWidth(years: number | null, maxYears = 30): number {
+  if (years === null) return 260;
+  return Math.max(12, Math.min(260, Math.round((years / maxYears) * 260)));
+}
+
+async function applyFreeTextIntake() {
+  if (!freeTextIntake.value.trim()) return;
+  busy.value = true;
+  errorBanner.value = "";
+  try {
+    const res = await client.postJson<{ parsed_fields: Record<string, unknown>; field_count: number }>(
+      "/api/domain/rivne/profiles/parse-intake",
+      { text: freeTextIntake.value.trim() },
+    );
+    const p = res.parsed_fields;
+    if (p.track) form.track = p.track as typeof form.track;
+    if (p.legal_form) form.legal_form = p.legal_form as typeof form.legal_form;
+    if (p.building_type) form.building_type = String(p.building_type);
+    if (typeof p.construction_year === "number") form.construction_year = p.construction_year;
+    if (typeof p.floors === "number") form.floors = p.floors;
+    if (typeof p.floor_area_m2 === "number") form.floor_area_m2 = p.floor_area_m2;
+    if (p.heating_system) form.heating_system = p.heating_system as typeof form.heating_system;
+    if (typeof p.has_building_itp === "boolean") form.has_building_itp = p.has_building_itp;
+    if (typeof p.connected_to_municipal_ctp === "boolean") form.connected_to_municipal_ctp = p.connected_to_municipal_ctp;
+    if (typeof p.annual_heating_gcal === "number") form.annual_heating_gcal = p.annual_heating_gcal;
+    if (typeof p.annual_gas_m3 === "number") form.annual_gas_m3 = p.annual_gas_m3;
+    if (typeof p.critical_load_kw === "number") form.critical_load_kw = p.critical_load_kw;
+    if (typeof p.outage_hours_per_day === "number") form.outage_hours_per_day = p.outage_hours_per_day;
+    if (typeof p.diesel_generator_litres_per_month === "number") {
+      form.diesel_generator_litres_per_month = p.diesel_generator_litres_per_month;
+    }
+    statusBanner.value = `Parsed ${res.field_count} building profile fields deterministically (review and click Create & Run Scenarios).`;
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function setGrantSensitivity(override: number | null) {
+  grantShareOverride.value = override;
+  includeGrants.value = override === null ? true : override > 0;
+  if (currentProfile.value) {
+    await runScenarios();
+  }
+}
 
 const isRunStale = computed(() => {
   if (!currentProfile.value || !currentRun.value) return false;
@@ -308,6 +368,7 @@ async function runScenarios() {
       {
         as_of: scenarioAsOf.value || null,
         include_grant_cofinancing: includeGrants.value,
+        grant_share_override: grantShareOverride.value,
       },
       authOrCapHeaders(),
     );
@@ -395,6 +456,29 @@ async function loadPersonaIryna() {
   await submitProfile(true);
 }
 
+async function loadPersonaKindergarten() {
+  form.track = "municipal_building";
+  form.legal_form = "municipal";
+  form.district = "Basiv Kut (synthetic fixture)";
+  form.building_type = "kindergarten";
+  form.construction_year = 1982;
+  form.floors = 2;
+  form.floor_area_m2 = 1450;
+  form.heating_system = "district_heating";
+  form.has_building_itp = false;
+  form.connected_to_municipal_ctp = true;
+  form.annual_heating_gcal = 215;
+  form.annual_gas_m3 = null;
+  form.annual_electricity_kwh = null;
+  form.heating_season_days_observed = 180;
+  form.critical_load_kw = null;
+  form.outage_hours_per_day = null;
+  form.diesel_generator_litres_per_month = null;
+  form.include_industrial_process_audit = false;
+  form.comfort_concerns = ["low_indoor_temperature", "window_drafts"];
+  await submitProfile(true);
+}
+
 async function signInAdvisor(role: "energy_advisor" | "municipal_energy_manager", name: string) {
   busy.value = true;
   errorBanner.value = "";
@@ -473,6 +557,7 @@ async function submitAdvisorPatch() {
       `/api/domain/rivne/profiles/${encodeURIComponent(currentProfile.value.profile_id)}`,
       {
         updates: { [advisorPatchField.value]: parsedVal },
+        expected_version: currentProfile.value.version,
         note: advisorPatchNote.value,
       },
     );
@@ -537,6 +622,9 @@ onMounted(() => {
         <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaIryna">
           {{ t.personaIryna }}
         </button>
+        <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaKindergarten">
+          {{ locale === "uk" ? "ДНЗ / Комунальний садок (2 пов., 1450 м²)" : "Municipal Kindergarten (2 fl, 1450 m²)" }}
+        </button>
         <button
           type="button"
           class="genie-chip"
@@ -576,6 +664,23 @@ onMounted(() => {
         <h2>{{ t.profile.heading }}</h2>
         <p class="info-note">{{ t.privacyNote }}</p>
         <p class="info-note">{{ t.opsecCtpNotice }}</p>
+
+        <div style="margin: 10px 0 14px; padding: 10px; background: var(--genie-surface-alt); border-radius: 8px; border: 1px solid var(--genie-border)">
+          <label class="field">
+            <span>{{ locale === "uk" ? "Швидке заповнення з опису (укр. або англ.)" : "Guided Free-Text Intake (Ukrainian or English)" }}</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px">
+              <input
+                v-model="freeTextIntake"
+                type="text"
+                style="flex: 1; min-width: 220px"
+                :placeholder="locale === 'uk' ? 'Напр.: 9-поверховий панельний будинок ОСББ 1978 р., 4200 м2, 540 Гкал, немає ІТП' : 'e.g. 9-floor OSBB panel block 1978, 4200 m2, district heating, 540 Gcal, no ITP'"
+              />
+              <button type="button" class="genie-btn-secondary" :disabled="busy || !freeTextIntake.trim()" @click="applyFreeTextIntake">
+                {{ locale === "uk" ? "Заповнити форму" : "Parse into Form" }}
+              </button>
+            </div>
+          </label>
+        </div>
 
         <form class="form-grid" @submit.prevent="submitProfile(true)">
           <label class="field">
@@ -780,6 +885,26 @@ onMounted(() => {
             <input v-model="includeGrants" type="checkbox" />
             <span>{{ t.scenarios.includeGrantsLabel }}</span>
           </label>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+            <span style="font-size: 0.85rem; font-weight: 600">{{ locale === "uk" ? "Чутливість гранту:" : "Grant Sensitivity:" }}</span>
+            <button
+              v-for="opt in [
+                { label: locale === 'uk' ? 'Авто' : 'Auto', val: null },
+                { label: '0%', val: 0.0 },
+                { label: '40%', val: 0.4 },
+                { label: '50%', val: 0.5 },
+                { label: '70%', val: 0.7 },
+              ]"
+              :key="opt.label"
+              type="button"
+              class="genie-chip"
+              :style="grantShareOverride === opt.val ? 'background: var(--genie-primary); color: var(--genie-primary-text)' : ''"
+              :disabled="busy"
+              @click="setGrantSensitivity(opt.val)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
           <button type="button" class="genie-btn" :disabled="busy" @click="runScenarios">
             {{ t.scenarios.runBtn }}
           </button>
@@ -821,6 +946,45 @@ onMounted(() => {
               {{ t.scenarios.downloadJson }}
             </button>
           </div>
+        </section>
+
+        <section class="genie-card" aria-label="Dual Payback vs Measure Lifetime Visual">
+          <h3>{{ locale === "uk" ? "Візуалізація подвійної окупності проти строку служби (роки, сер.)" : "Dual Payback vs. Measure Lifetime (Mid-Range Years)" }}</h3>
+          <p class="info-note">
+            {{ locale === "uk" ? "Червоний: власник (без гранту) · Синій: власник (після гранту) · Зелений: муніципальна фіскальна окупність (3850 грн/Гкал). Пунктир: строк служби." : "Red: Owner Gross (subsidized tariff) · Blue: Owner After Grant · Green: Municipal Fiscal Payback (3850 UAH/Gcal actual cost). Dashed line: measure lifetime." }}
+          </p>
+          <svg
+            :viewBox="`0 0 700 ${currentRun.scenarios.length * 76 + 26}`"
+            style="width: 100%; max-width: 700px; height: auto; display: block"
+            role="img"
+            aria-label="Dual payback comparison against measure lifetime"
+          >
+            <g v-for="(sc, idx) in currentRun.scenarios" :key="sc.scenario_id" :transform="`translate(0, ${10 + idx * 76})`">
+              <text x="6" y="14" font-size="11.5" font-weight="700" fill="#111827">
+                {{ (locale === "uk" ? sc.title_uk : sc.title_en).slice(0, 62) }} ({{ sc.measure_lifetime_years }}y)
+              </text>
+              <line
+                :x1="210 + paybackBarWidth(sc.measure_lifetime_years)"
+                y1="20"
+                :x2="210 + paybackBarWidth(sc.measure_lifetime_years)"
+                y2="68"
+                stroke="#6b7280"
+                stroke-width="1.5"
+                stroke-dasharray="4 3"
+              />
+              <text x="6" y="33" font-size="10" fill="#991b1b">Owner Gross</text>
+              <rect x="210" y="23" :width="paybackBarWidth(sc.owner_payback_years.mid_years)" height="12" rx="3" :fill="sc.owner_payback_years.mid_years === null ? '#dc2626' : '#f87171'" />
+              <text :x="216 + paybackBarWidth(sc.owner_payback_years.mid_years)" y="33" font-size="10" fill="#111827">{{ sc.owner_payback_years.display_mid }}</text>
+
+              <text x="6" y="49" font-size="10" fill="#1d4ed8">Owner After Grant</text>
+              <rect x="210" y="39" :width="paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" height="12" rx="3" fill="#2563eb" />
+              <text :x="216 + paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" y="49" font-size="10" fill="#111827">{{ sc.owner_payback_after_grant_years.display_mid }}</text>
+
+              <text x="6" y="65" font-size="10" fill="#15803d">Municipal Fiscal</text>
+              <rect x="210" y="55" :width="paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" height="12" rx="3" fill="#16a34a" />
+              <text :x="216 + paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" y="65" font-size="10" fill="#111827">{{ sc.municipal_fiscal_payback_years.display_mid }}</text>
+            </g>
+          </svg>
         </section>
 
         <section class="scenario-grid" aria-label="Deterministic scenario comparison cards">
@@ -888,6 +1052,8 @@ onMounted(() => {
         <GenieChatPanel
           :client="client"
           :language="locale"
+          :profile-id="currentProfile?.profile_id"
+          :extra-headers="authOrCapHeaders()"
           :placeholder="t.chat.placeholder"
           :suggested-prompts="t.chat.suggestedPrompts"
           :footer-note="t.chat.footerNote"

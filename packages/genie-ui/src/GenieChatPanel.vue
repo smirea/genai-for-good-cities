@@ -16,6 +16,8 @@ const props = defineProps<{
   placeholder?: string;
   categoryLabels?: string[];
   stickyGraphs?: string[];
+  profileId?: string;
+  extraHeaders?: Record<string, string>;
   suggestedPrompts?: string[];
   footerNote?: string;
 }>();
@@ -50,6 +52,8 @@ async function sendPrompt(text?: string) {
         language: props.language,
         categoryLabels: props.categoryLabels,
         stickyGraphs: props.stickyGraphs,
+        profileId: props.profileId,
+        extraHeaders: props.extraHeaders,
       },
       (delta) => {
         assistantMsg.content += delta;
@@ -104,7 +108,7 @@ defineExpose({ sendPrompt });
             {{ msg.metadata.is_grounded ? "Grounded" : "Abstained / Clarification" }}
           </span>
           <span class="meta-item">
-            Confidence: {{ Math.round(msg.metadata.confidence_score * 100) }}%
+            Retrieval: {{ msg.metadata.retrieval_quality_band ?? (msg.metadata.confidence_score >= 0.65 ? "high" : msg.metadata.confidence_score >= 0.35 ? "moderate" : "low") }}
           </span>
           <span class="meta-item">Mode: {{ msg.metadata.runtime_mode }}</span>
           <span
