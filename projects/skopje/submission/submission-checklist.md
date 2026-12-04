@@ -31,12 +31,13 @@ Publish `exports/skopje-submission/` to a clean public Apache 2.0 Git repository
 
 Run these commands inside the repository root (and re-run inside the exported single-city folder):
 
+- [ ] Frozen lockfile install clean (matches exported CI): `uv sync --frozen && bun install --frozen-lockfile`
 - [ ] Python lint clean: `uv run ruff check projects/skopje` (0 errors)
-- [ ] Skopje domain & governance tests pass: `uv run pytest projects/skopje/backend/test_skopje.py -v` (10 passed)
+- [ ] Skopje domain & governance tests pass: `uv run pytest projects/skopje/backend/test_skopje.py -v` (11 passed)
 - [ ] Frontend production build clean: `bun run --cwd projects/skopje/frontend build` (0 errors)
 - [ ] Frontend lint clean: `bunx oxlint projects/skopje/frontend/src` (0 errors)
 - [ ] License audit clean (Official Rules Section 9, zero GPL/AGPL/LGPL): `bun scripts/audit-licenses.ts`
-- [ ] Submission compliance audit clean (Official Rules Sections 7, 16B, 16E): `bun scripts/audit-submissions.ts`
+- [ ] Submission compliance audit clean (Official Rules Sections 7, 16B, 16E automated checks): `bun scripts/audit-submissions.ts`
 - [ ] Live end-to-end smoke check passed (401 unauth, ambiguous `КП 1234/1`, 403/422/409 byte-identical Cadastre, 200 approve -> obligations only, RFC 7946 GeoJSON, `/spatial/near`, reviewed `/api/chat` citation).
 
 ---
@@ -60,6 +61,6 @@ Run these commands inside the repository root (and re-run inside the exported si
   - `projects/skopje/submission/genie-ai-integration.md`
   - `projects/skopje/submission/pilot-and-budget-plan.md`
   - `projects/skopje/submission/pitch-deck.md`
-- [ ] Confirm zero commercial cloud, bank, or vendor brand names appear anywhere in the final portal text (Official Rules Section 16E).
+- [ ] Confirm zero commercial cloud, bank, or vendor brand names appear anywhere in the final portal text (Official Rules Section 16E). Before uploading, confirm via the official IEEE Challenge Inquiry Form whether Section 16(E) permits naming open-source stack components (`Keycloak`, `ArangoDB`, `vLLM`, `Vue 3`, `Roboto`, `ibm-granite`) and public municipal entities (`PE Parks and Greenery`, `City of Skopje`), and redact any restricted names if organizers request it.
 - [ ] Confirm every synthetic dataset, placeholder tree ID (`SKP-TREE-*`), experimental CAD flag (`experimental_cad_requires_representative_validation`), and unmeasured pilot outcome (`PHASE4_PILOT`) is disclosed accurately.
 - [ ] Confirm the linked public repository is the exported standalone Skopje repository (`exports/skopje-submission`) under Apache License 2.0.

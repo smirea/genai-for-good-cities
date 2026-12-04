@@ -30,20 +30,20 @@ Objective: Harden the working local stack (`PROVEN`) into a production-deployed 
 
 ## 3. Phase 4 City Pilot (Up to $30,000 USD Award through 31 December 2027, `PHASE4_PILOT`)
 
-Objective: Operate a controlled production pilot with the Rivne Energy Efficiency Office and Office for Decarbonisation from Q2 2027 through 31 December 2027, culminating in municipal handover and public Digital Public Good release.
+Objective: Operate a controlled production pilot with the Rivne Energy Efficiency Office and Office for Decarbonisation from Phase 3 selection through 31 December 2027, culminating in municipal handover and public Digital Public Good release.
 
-### Phased pilot schedule
+### Phased pilot schedule (sized to the remaining calendar window through 31 December 2027)
 
-1. **Stage 4.1: Assisted-Use Soft Launch (Months 1 to 2, `PHASE4_PILOT`).** Advisors (Olena and colleagues) run the assistant internally during walk-in and phone consultations for 4 weeks to establish baseline consultation timing, catch phrasing gaps, and verify that every exported PDF matches advisor hand checks.
-2. **Stage 4.2: Public Beta for `OSBB` and SME Premises (Months 3 to 6, `PHASE4_PILOT`).** Open anonymous capability-token access on the Rivne municipal portal for residential `OSBB`/`ЖБК` chairs and SME premises owners. Enforce quarterly dated-catalogue updates so `age_days` stays below the 180-day wartime inflation threshold.
-3. **Stage 4.3: Municipal Building Track and Optional Anonymised Overview (Months 7 to 9, `PHASE4_PILOT`).** Onboard `municipal_energy_manager` accounts for Rivne schools and kindergartens. Enable district-level anonymised retrofit aggregates ONLY if Rivne municipal security officers approve the `k >= 10` suppression schema with zero outage or generator data.
-4. **Stage 4.4: Evaluation, Upstream PRs, and Municipal Handover (Months 10 to 12, ending 31 December 2027, `PHASE4_PILOT`).** Publish anonymized pilot evaluation report, submit the Ukrainian `language-registry.json` patch and `EntityGlossary` hook upstream to ITU GENIE.AI, and complete municipal operations training.
+1. **Stage 4.1: Assisted-Use Soft Launch (Weeks 1 to 4, `PHASE4_PILOT`).** Advisors (Olena and colleagues) run the assistant internally during walk-in and phone consultations for 4 weeks to establish baseline consultation timing, catch phrasing gaps, and verify that every exported PDF matches advisor hand checks.
+2. **Stage 4.2: Public Beta for `OSBB` and SME Premises (Months 2 to 4, `PHASE4_PILOT`).** Open anonymous capability-token access on the Rivne municipal portal for residential `OSBB`/`ЖБК` chairs and SME premises owners. Enforce quarterly dated-catalogue updates so `age_days` stays below the 180-day wartime inflation threshold.
+3. **Stage 4.3: Municipal Building Track and Optional Anonymised Overview (Months 5 to 6, `PHASE4_PILOT`).** Onboard `municipal_energy_manager` accounts for Rivne schools and kindergartens. Enable district-level anonymised retrofit aggregates ONLY if Rivne municipal security officers approve the `k >= 10` suppression schema with zero outage or generator data.
+4. **Stage 4.4: Evaluation, Upstream PRs, and Municipal Handover (Final 2 months ending 31 December 2027, `PHASE4_PILOT`).** Publish anonymized pilot evaluation report, submit the Ukrainian `language-registry.json` patch and `EntityGlossary` hook upstream to ITU GENIE.AI, and complete municipal operations training.
 
 ### Phase 4 itemized zero-profit budget ($30,000 USD ceiling)
 
 | Category | Allocation (USD) | Scope and cost basis |
 | --- | ---: | --- |
-| Production sovereign GPU and HA hosting (12 months through Dec 2027) | $9,600 | Dedicated GPU inference host, ArangoDB 3.11 backups, Keycloak HA, and VictoriaMetrics/VictoriaTraces storage in a European sovereign data center or Rivne municipal infrastructure. |
+| Production sovereign GPU and HA hosting (billed monthly at $1,200/month across up to 8 remaining pilot months through 31 Dec 2027) | $9,600 | Dedicated GPU inference host, ArangoDB 3.11 backups, Keycloak HA, and VictoriaMetrics/VictoriaTraces storage in a European sovereign data center or Rivne municipal infrastructure, pro-rated to exact pilot months after Phase 3 selection. |
 | Pilot operations, quarterly catalogue updates, and defect fixes | $8,400 | Quarterly tariff/cost/grant-cap catalogue releases, automated RAG evaluation sweeps, and bug fixes from advisor feedback. |
 | Municipal staff training, SOPs, and Ukrainian documentation | $4,200 | Training workshops for Rivne Energy Efficiency Office advisors and IT operators, Ukrainian admin handbook, and catalogue-update runbooks. |
 | On-site co-design, pilot workshops, and handover travel | $3,800 | Economy travel and local workshop logistics for team collaboration with Rivne municipal owners and IEEE/UNDP pilot reviews. |

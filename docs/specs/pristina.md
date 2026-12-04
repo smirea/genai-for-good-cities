@@ -1,9 +1,9 @@
-# Implementation & Submission Spec: Pristina, Kosovo¹ — Transit Route Planning AI Assistant
+# Implementation & Submission Spec: Pristina, Kosovo¹: Transit Route Planning AI Assistant
 
 **Owner:** Dedicated `neon-pristina` worker (`projects/pristina/` ONLY)
 **Ports:** OPEA `8101` | BFF `3101` | Frontend `5101`
-**Access Mode:** `staff_only` (target users: municipal mobility planners & authorized staff — **NO public resident UI!** Fatlume is an indirect beneficiary, not a direct app user.)
-**Languages:** `sq` (Albanian, default), `sr` (Serbian — BOTH Latin and Cyrillic scripts first-class!), `en` (English)
+**Access Mode:** `staff_only` (target users: municipal mobility planners & authorized staff: **NO public resident UI!** Fatlume is an indirect beneficiary, not a direct app user.)
+**Languages:** `sq` (Albanian, default), `sr` (Serbian: BOTH Latin and Cyrillic scripts first-class!), `en` (English)
 **Mandatory Legal/Political Footnote on EVERY surface (UI footer, manifest, every submission doc, pitch slides):**
 > `¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).`
 - NEVER call Kosovo a "country". Use "Pristina", "Kosovo¹", or "municipality".
@@ -13,17 +13,17 @@
 ## 1. Frozen Typed Domain Endpoints (`/api/domain/pristina/*`)
 Everything natural-language (including explaining a route flag) goes through the unchanged GENIE.AI `/api/chat` with `::labels:` / `::sticky:` scoping. Typed endpoints handle ONLY deterministic metrics, gated writes, and reproducible brief exports:
 
-1. `GET /api/domain/pristina/routes` — lists synthetic Trafiku Urban routes (`1`, `1A`, `3`, `3B`, `3C`, `4`, `7C` — explicitly marked `synthetic_fixture: true` until real municipal feeds arrive in Phase 2) and active snapshot metadata.
-2. `GET /api/domain/pristina/routes/{route_id}/profile?snapshot=<id>` — returns deterministic metrics only (scheduled vs observed headway, mean peak delay, GPS freshness status, complaint count by neighborhood, stop list with coordinates, evidence document IDs). If GPS feed is stale (>72h or missing), sets `data_status: "insufficient_evidence"` (NEVER "clean"!).
-3. `POST /api/domain/pristina/flags/evaluate` — deterministic **Route Review Flagging Engine** evaluating versioned, planner-editable thresholds (shipped explicitly marked `threshold_profile_status: "placeholder_not_municipal_policy"`):
+1. `GET /api/domain/pristina/routes`: lists synthetic Trafiku Urban routes (`1`, `1A`, `3`, `3B`, `3C`, `4`, `7C`: explicitly marked `synthetic_fixture: true` until real municipal feeds arrive in Phase 2) and active snapshot metadata.
+2. `GET /api/domain/pristina/routes/{route_id}/profile?snapshot=<id>`: returns deterministic metrics only (scheduled vs observed headway, mean peak delay, GPS freshness status, complaint count by neighborhood, stop list with coordinates, evidence document IDs). If GPS feed is stale (>72h or missing), sets `data_status: "insufficient_evidence"` (NEVER "clean"!).
+3. `POST /api/domain/pristina/flags/evaluate`: deterministic **Route Review Flagging Engine** evaluating versioned, planner-editable thresholds (shipped explicitly marked `threshold_profile_status: "placeholder_not_municipal_policy"`):
    - **Existing-route flag families (`headway_variance`, `peak_delay`, `complaint_surge`, `insufficient_evidence`):** evaluates observed route metrics per `snapshot_id`, `threshold_profile_version`, `engine_version` (identical inputs -> identical deterministic flags!).
-   - **Coverage-gap flag family (`demand_mismatch`):** detects neighborhoods (e.g. Fatlume's fast-growing edge neighborhood Veternik / Kalabria / Mati 2) with high complaint/service-request clusters AND no bus stop within configurable walking catchment (default 500 m, computed via `haversine_m` on stop coordinates — stop coordinates are route data, keeping GIS layers outside MVP scope!).
+   - **Coverage-gap flag family (`demand_mismatch`):** detects neighborhoods (e.g. Fatlume's fast-growing edge neighborhood Veternik / Kalabria / Mati 2) with high complaint/service-request clusters AND no bus stop within configurable walking catchment (default 500 m, computed via `haversine_m` on stop coordinates: stop coordinates are route data, keeping GIS layers outside MVP scope!).
    - Every flag is a **strictly structured object** (`flag_id`, `flag_type` enum, `location_type`, `location_id`, `snapshot_id`, `threshold_profile_version`, `engine_version`, `metrics`, `evidence_doc_ids`, `underreporting_caveat`, `disposition`) with **NO `proposed_action` or recommendation field!**
-4. `GET /api/domain/pristina/flags` — lists evaluated flags with current human disposition.
-5. `POST /api/domain/pristina/flags/{flag_id}/disposition` — gated to `mobility_planner` role (`403` for `mobility_analyst`!): records human-in-the-loop disposition (`acknowledged`, `scheduled_for_review`, `needs_field_check`, `dismissed`) + planner rationale + timestamp + actor `sub` in an append-only audit log.
-6. `GET /api/domain/pristina/flags/{flag_id}/brief?format=md|pdf` — generates Gent's route-review-ready **Evidence Brief** (frozen deterministic metrics table + linked source citations + mandatory preparatory-only disclaimer + UNSCR 1244 footnote; real PDF generated with `reportlab` + bundled Apache-2.0 `Roboto-Regular.ttf` / `Roboto-Bold.ttf` supporting Albanian `ë`/`ç` and Serbian Cyrillic!).
-7. `GET /api/domain/pristina/feedback/dashboard` (optional feature tab) — neighborhood complaint themes with **small-count suppression (`k >= 5` per neighborhood-theme cell)**, synthetic social-media sentiment explicitly badged `synthetic_demo_only_requires_municipal_export_and_dpia`, and explicit digital-divide / underreporting caveat.
-   - Note: Cross-department urban development/permitting retrieval is NOT a separate endpoint — it is a manifest/UI chat scope toggle adding `categoryLabels: ["permitting"]` (off by default to respect MVP budget exclusions!).
+4. `GET /api/domain/pristina/flags`: lists evaluated flags with current human disposition.
+5. `POST /api/domain/pristina/flags/{flag_id}/disposition`: gated to `mobility_planner` role (`403` for `mobility_analyst`!): records human-in-the-loop disposition (`acknowledged`, `scheduled_for_review`, `needs_field_check`, `dismissed`) + planner rationale + timestamp + actor `sub` in an append-only audit log.
+6. `GET /api/domain/pristina/flags/{flag_id}/brief?format=md|pdf`: generates Gent's route-review-ready **Evidence Brief** (frozen deterministic metrics table + linked source citations + mandatory preparatory-only disclaimer + UNSCR 1244 footnote; real PDF generated with `reportlab` + bundled Apache-2.0 `Roboto-Regular.ttf` / `Roboto-Bold.ttf` supporting Albanian `ë`/`ç` and Serbian Cyrillic!).
+7. `GET /api/domain/pristina/feedback/dashboard` (optional feature tab): neighborhood complaint themes with **small-count suppression (`k >= 5` per neighborhood-theme cell)**, synthetic social-media sentiment explicitly badged `synthetic_demo_only_requires_municipal_export_and_dpia`, and explicit digital-divide / underreporting caveat.
+   - Note: Cross-department urban development/permitting retrieval is NOT a separate endpoint: it is a manifest/UI chat scope toggle adding `categoryLabels: ["permitting"]` (off by default to respect MVP budget exclusions!).
 
 ## 2. Mandatory Guardrails & EntityGlossary Collision Invariants
 - **Dual-Pass Directive Validator (`enforce_preparatory_only`):**
@@ -57,4 +57,4 @@ Everything natural-language (including explaining a route flag) goes through the
   - Tab 4 (Optional): **Resident Feedback Dashboard** (neighborhood complaint themes with `k >= 5` suppression + explicit underreporting caveat & synthetic social-sentiment banner).
 
 ## 4. Submission Dossier (`projects/pristina/submission/`)
-All 6 docs (`narrative-proposal.md`, `responsible-ai-ethics.md`, `genie-ai-integration.md`, `pilot-and-budget-plan.md`, `pitch-deck.md`, `submission-checklist.md`) — unslopped, claims-honest (`PROVEN`/`BUILT_SYNTHETIC`/`PHASE2_DATA`/`PHASE4_PILOT`), MVP-first (explicitly noting GIS layers, unstructured planning docs, and passenger counts are excluded from initial MVP scope), UNSCR 1244 footnote on every doc, zero third-party brand names, `[FILL_IN]` slots for team capability, and exact `export-city.ts pristina` instruction!
+All 6 docs (`narrative-proposal.md`, `responsible-ai-ethics.md`, `genie-ai-integration.md`, `pilot-and-budget-plan.md`, `pitch-deck.md`, `submission-checklist.md`): unslopped, claims-honest (`PROVEN`/`BUILT_SYNTHETIC`/`PHASE2_DATA`/`PHASE4_PILOT`), MVP-first (explicitly noting GIS layers, unstructured planning docs, and passenger counts are excluded from initial MVP scope), UNSCR 1244 footnote on every doc, zero third-party brand names, `[FILL_IN]` slots for team capability, and exact `export-city.ts pristina` instruction!

@@ -27,6 +27,28 @@
         "vue": "^3.5.0",
       },
     },
+    "projects/pristina/frontend": {
+      "name": "@genai-cities/pristina-frontend",
+      "version": "0.1.0",
+    },
+    "projects/rivne/frontend": {
+      "name": "@genai-cities/rivne-frontend",
+      "version": "0.1.0",
+      "dependencies": {
+        "vue": "^3.5.13",
+      },
+    },
+    "projects/skopje/frontend": {
+      "name": "@genai-cities/skopje-frontend",
+      "version": "0.1.0",
+      "dependencies": {
+        "vue": "^3.5.13",
+      },
+      "devDependencies": {
+        "@vitejs/plugin-vue": "^5.2.1",
+        "vite": "^6.2.0",
+      },
+    },
   },
   "packages": {
     "@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.17", "", {}, "sha512-iY5lvqFhfgMXp4o4zWads4NvQZXizBxzCoADPOgFMcMwk1XefAdBJbc9i1y94aflY57lokjOjRTa3AOOW9R7BQ=="],
@@ -92,6 +114,12 @@
     "@genai-cities/genie-bff": ["@genai-cities/genie-bff@workspace:packages/genie-bff"],
 
     "@genai-cities/genie-ui": ["@genai-cities/genie-ui@workspace:packages/genie-ui"],
+
+    "@genai-cities/pristina-frontend": ["@genai-cities/pristina-frontend@workspace:projects/pristina/frontend"],
+
+    "@genai-cities/rivne-frontend": ["@genai-cities/rivne-frontend@workspace:projects/rivne/frontend"],
+
+    "@genai-cities/skopje-frontend": ["@genai-cities/skopje-frontend@workspace:projects/skopje/frontend"],
 
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.6.0", "", {}, "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=="],
 

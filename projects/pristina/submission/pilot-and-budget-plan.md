@@ -29,13 +29,13 @@ Deliverables:
 
 ### Phase 4: Municipal Pilot through 31 December 2027 (up to $30,000 USD innovation award, `PHASE4_PILOT`)
 
-Objective: Operate a 12-to-15-month supervised pilot inside the Pristina Mobility Department, measure real operational outcomes against pre-pilot baselines, and hand over sustainable municipal operations.
+Objective: Operate a supervised pilot inside the Pristina Mobility Department from Phase 3 selection through 31 December 2027, measure real operational outcomes against pre-pilot baselines, and hand over sustainable municipal operations.
 
-Milestones through 31 December 2027:
-- **Q1 2027 (Pilot launch and baseline capture):** Log pre-pilot baseline effort for route review preparation; onboard Mobility Department planners and analysts; establish weekly scheduled GPS and feedback snapshot ingestion.
-- **Q2 2027 (Mid-pilot audit and edge-coverage field checks):** Review all `demand_mismatch` and `insufficient_evidence` flags with municipal planners; track field-verification outcomes (`needs_field_check` dispositions) in underserved edge neighborhoods (such as Veternik, Mati 2, and Kalabria); publish mid-pilot responsible AI audit covering bias, citation accuracy, and `k >= 5` suppression.
-- **Q3 2027 (Optional extensions if approved by municipality):** Evaluate enabling the optional cross-department urban permitting toggle (`categoryLabels: ["permitting"]`) and expanded bilingual review workflows only after core MVP metrics meet targets.
-- **Q4 2027 (Handover and open-source release by 31 December 2027):** Complete municipal IT handover runbooks, backup/restore drills for ArangoDB and disposition audit logs, upstream Apache 2.0 PRs to ITU GENIE.AI (`language_registry.json` + `EntityGlossary`), and final Phase 4 pilot evaluation report.
+Milestones from Phase 3 selection through 31 December 2027 (sized to the remaining calendar window after Phase 2 sprint and Phase 3 prototype judging):
+- **Stage 4.1 (Launch and baseline capture, first 4 to 6 weeks):** Log pre-pilot baseline effort for route review preparation; onboard Mobility Department planners and analysts; establish weekly scheduled GPS and feedback snapshot ingestion.
+- **Stage 4.2 (Mid-pilot audit and edge-coverage field checks):** Review all `demand_mismatch` and `insufficient_evidence` flags with municipal planners; track field-verification outcomes (`needs_field_check` dispositions) in underserved edge neighborhoods (such as Veternik, Mati 2, and Kalabria); publish mid-pilot responsible AI audit covering bias, citation accuracy, and `k >= 5` suppression.
+- **Stage 4.3 (Optional extensions if approved by municipality):** Evaluate enabling the optional cross-department urban permitting toggle (`categoryLabels: ["permitting"]`) and expanded bilingual review workflows only after core MVP metrics meet targets.
+- **Stage 4.4 (Handover and open-source release by 31 December 2027):** Complete municipal IT handover runbooks, backup/restore drills for ArangoDB and disposition audit logs, upstream Apache 2.0 PRs to ITU GENIE.AI (`language_registry.json` + `EntityGlossary`), and final Phase 4 pilot evaluation report.
 
 ---
 
@@ -58,7 +58,7 @@ All figures below allocate 100% of funds to direct implementation, compute, muni
 
 | Category | Allocation (USD) | Specific purpose |
 | --- | ---: | --- |
-| Sovereign production hosting & encrypted backups (12-15 months) | $9,600 | Dedicated GPU inference node, ArangoDB/SQLite backup storage, staging environment, and TLS/monitoring operations |
+| Sovereign production hosting & encrypted backups (billed monthly at $1,200/month across up to 8 remaining pilot months through 31 Dec 2027) | $9,600 | Dedicated GPU inference node, ArangoDB/SQLite backup storage, staging environment, and TLS/monitoring operations sized to the post-Phase 3 pilot window |
 | Iterative engineering & municipal connector maintenance | $8,400 | Feed reliability updates, schema drift handling, `EntityGlossary` maintenance, and upstream GENIE.AI alignment |
 | Field validation, equity outreach & planner training | $5,500 | Non-digital rider outreach sessions to counter digital-divide underreporting, field verification support, and staff training materials in `sq` and `sr` |
 | Independent responsible AI, privacy & evaluation audit | $4,000 | Mid-pilot and end-of-pilot audits covering IEEE 7001/7003, citation faithfulness, directive-guardrail red teaming, and DPIA compliance |

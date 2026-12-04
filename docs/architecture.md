@@ -55,10 +55,10 @@ projects/<city>/
 ## 4. Non-Negotiable Compliance Rules Across ALL 3 Cities
 1. **Apache 2.0 + Permissive Licenses Only:** Every new `.py` and `.ts` file starts with `# SPDX-License-Identifier: Apache-2.0` or `// SPDX-License-Identifier: Apache-2.0`. Add ZERO new npm or PyPI dependencies without coordinator approval (everything needed is already installed at root: FastAPI, Pydantic, pypdf, pdfplumber, python-docx, openpyxl, reportlab + Apache-2.0 Roboto TTFs, pyproj, ezdxf, Vue 3, Vite).
 2. **Claims Honesty Tags in Submission Dossiers:** Use ONLY these four tags:
-   - `PROVEN` — backed by a real artifact path, command, and output from this build
-   - `BUILT_SYNTHETIC` — runs on clearly labelled synthetic municipal fixtures (never phrased as real municipal data!)
-   - `PHASE2_DATA` — depends on municipal sprint data, formats, thresholds, or expert validation
-   - `PHASE4_PILOT` — outcome metrics measured only during piloting (NEVER invent percentages like "saves 60% of time"!)
+   - `PROVEN`: backed by a real artifact path, command, and output from this build
+   - `BUILT_SYNTHETIC`: runs on clearly labelled synthetic municipal fixtures (never phrased as real municipal data!)
+   - `PHASE2_DATA`: depends on municipal sprint data, formats, thresholds, or expert validation
+   - `PHASE4_PILOT`: outcome metrics measured only during piloting (NEVER invent percentages like "saves 60% of time"!)
 3. **Official Rules §16(B) & §16(E):**
    - ZERO real PII emails/names/phones in code, seed fixtures, or submission docs. Use `[FILL_IN: ...]` slots for team capability sections.
    - ZERO third-party commercial cloud/bank/supplier/contractor brand names (say "GPU cloud instance", never AWS/GCP/Azure; never name commercial banks or contractors).

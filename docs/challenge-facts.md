@@ -11,7 +11,7 @@ Verified facts extracted directly from the official IEEE HT × UNDP PDFs, Zindi 
   - All Submission code produced during the challenge MUST be publicly released under **Apache 2.0** (standard boilerplate).
   - Any data used to fine-tune embedding, reranking, language, or AI models MUST be publicly released under **Apache 2.0**.
   - Third-party code, tools, and resources MUST use **Apache 2.0, MIT, or other non-exclusive, permissive, non-copyleft, OSI-approved licenses** (NO GPL, AGPL, LGPL).
-  - Limited closed-source exceptions require proving non-dependency, no vendor lock-in, and clear necessity (e.g., local language TTS/STT with no open equivalent) — our architecture avoids closed-source dependencies completely.
+  - Limited closed-source exceptions require proving non-dependency, no vendor lock-in, and clear necessity (e.g., local language TTS/STT with no open equivalent): our architecture avoids closed-source dependencies completely.
 - **No PII in Submission (§16B):** Submission artifacts/code/data must not contain real personally identifying information about team members or third parties (team names/emails go only in the Funding Portal registration form).
 - **Mandatory Footnote (Kosovo):** Every mention of Pristina/Kosovo must include the UN Security Council resolution 1244 (1999) reference footnote.
 
@@ -21,7 +21,7 @@ Verified facts extracted directly from the official IEEE HT × UNDP PDFs, Zindi 
 - **Use Case Alignment (20%):** Clear understanding of the city use case and how directly the solution addresses its key challenges.
 - **Team Capability (20%):** Technical expertise, related experience, readiness to collaborate with the city use case owner (includes portfolio/GitHub link in Funding Portal).
 
-## 3. Phase 1 Step 1 — Zindi Technical Assessment Rules
+## 3. Phase 1 Step 1: Zindi Technical Assessment Rules
 - **Gate:** Top 100 provisional teams on Zindi advance to panel evaluation of their Narrative Proposal (48-hour code submission window for top 100 reproducibility verification).
 - **Task:** Build a generative AI QA system answering municipal questions across transport, buildings/energy, and urban greenery using documents, tables, maps, spatial datasets, scans, and plans (`Train.csv`, `Test.csv`, `SourceMaterials.zip`, `SourceManifest.csv`, `AllowedDatasets.csv`, `SampleSubmission.md`, `StarterNotebook.ipynb`).
 - **Hard Model & Compute Limits:**
@@ -59,25 +59,25 @@ Verified facts extracted directly from the official IEEE HT × UNDP PDFs, Zindi 
   - Non-English queries translated to English before embedding/retrieval (`HISTORY_TRANSLATION_TARGET="en"`).
   - English answers translated back to user's locale at rendering edge (`STREAMING_TRANSLATION_ENABLED=1` or post-stream).
 - **CRITICAL UPSTREAM GAP WE DISCOVERED:** Upstream GENIE.AI `language-registry.json` has 41 languages but is **MISSING** all four required pilot languages:
-  - `sq` (Albanian, Latn — NLLB `als_Latn`, Gemma-3 `sq`) — Pristina & Skopje
-  - `sr` (Serbian, Cyrl — NLLB `srp_Cyrl`, Gemma-3 `sr`) — Pristina
-  - `uk` (Ukrainian, Cyrl — NLLB `ukr_Cyrl`, Gemma-3 `uk`) — Rivne
-  - `mk` (Macedonian, Cyrl — NLLB `mkd_Cyrl`, Gemma-3 `mk`) — Skopje
+  - `sq` (Albanian, Latn: NLLB `als_Latn`, Gemma-3 `sq`): Pristina & Skopje
+  - `sr` (Serbian, Cyrl: NLLB `srp_Cyrl`, Gemma-3 `sr`): Pristina
+  - `uk` (Ukrainian, Cyrl: NLLB `ukr_Cyrl`, Gemma-3 `uk`): Rivne
+  - `mk` (Macedonian, Cyrl: NLLB `mkd_Cyrl`, Gemma-3 `mk`): Skopje
   Our common overlay ships the exact upstream-compatible `language-registry.json` extension!
 
 ## 5. Summary of the 3 City Use Cases
-1. **Pristina, Kosovo¹ — Transit Route Planning AI Assistant**
+1. **Pristina, Kosovo¹: Transit Route Planning AI Assistant**
    - Personas: Gent (57, Mobility Planner) & Fatlume (29, resident in new suburban neighborhood).
    - Languages: Albanian (`sq`), Serbian (`sr`), English (`en`).
-   - MVP: Natural-language evidence retrieval over approved municipal sources (bus routes/schedules, traffic monitoring, GPS tracking, IoT Hub, resident feedback — GIS layers & unstructured planning docs explicitly outside initial MVP budget); Evidence summaries with clickable source attribution; **Route Review Flagging** (flags candidate routes needing review WITHOUT recommending or making route changes); Human-in-the-Loop preparatory evidence only.
+   - MVP: Natural-language evidence retrieval over approved municipal sources (bus routes/schedules, traffic monitoring, GPS tracking, IoT Hub, resident feedback: GIS layers & unstructured planning docs explicitly outside initial MVP budget); Evidence summaries with clickable source attribution; **Route Review Flagging** (flags candidate routes needing review WITHOUT recommending or making route changes); Human-in-the-Loop preparatory evidence only.
    - Optional: Multilingual expansion, Resident Feedback Dashboard (neighborhood themes + social media sentiment), Cross-Department Query Support (urban development/permitting).
-   - Real local context: Trafiku Urban lines (Line 1 Bregu i Diellit–Fushë Kosovë, 1A Airport, 3 Rrethi i Matit–Veternik, 3B, 3C, 4 Matiqan–Gërmia, 7C), Prishtina Smart City (`prishtinasmartcity.com`), Kuleta Digjitale.
-2. **Rivne, Ukraine — Energy Advisory AI Assistant**
+   - Real local context: Trafiku Urban lines (Line 1 Bregu i Diellit-Fushë Kosovë, 1A Airport, 3 Rrethi i Matit-Veternik, 3B, 3C, 4 Matiqan-Gërmia, 7C), Prishtina Smart City (`prishtinasmartcity.com`), Kuleta Digjitale.
+2. **Rivne, Ukraine: Energy Advisory AI Assistant**
    - Personas: Olena (57, 22-year advisor at Energy Efficiency Office / Office for Decarbonisation), Andriy (52, HOA/OSBB chair), Iryna (41, small bakery owner running fuel generator during wartime outages).
    - Languages: Ukrainian (`uk`), English (`en`).
    - MVP: Guided Building Profile questionnaire (type, age, floors, heating, bills, comfort concerns, missing-data flags); Measure Comparison based on Ukrainian state standards (**DBN V.2.6-31**, DSTU) & past energy audits; **Deterministic Indicative Cost, Effect & Payback Engine** (strict separation: verified records vs. user-reported vs. dated reference assumptions vs. calculated results; clearly labelled preliminary, NOT a substitute for an energy audit); **Exportable Structured Report (PDF + Markdown/JSON)** ready for consultations/contractors/banks.
    - Optional: Assisted-Use Mode (authorized municipal advisors), Financing Options Explainer (Energy Efficiency Fund / Energodim up to 70% reimbursement, Ukrainian Decarbonization Fund, municipal co-financing, bank loans), SME/Business Building Track (premises only, explicitly excluding industrial/production process audits), Municipal Building Track + anonymised Citywide Energy Overview.
-3. **Skopje, North Macedonia — Green Infrastructure AI Assistant**
+3. **Skopje, North Macedonia: Green Infrastructure AI Assistant**
    - Personas: Elena (44, PE Parks and Greenery Green Cadastre specialist) & Vesna (61, resident in dense low-canopy central neighborhood).
    - Languages: Macedonian (`mk`, primary), Albanian (`sq`), English (`en` technical terms).
    - Target users: Internal municipal / PE Parks and Greenery / GIS / planning staff ONLY (**no public-facing app in v1**).

@@ -6,7 +6,7 @@ This playbook translates the official IEEE Humanitarian Technologies × UNDP rul
 - **Deadline (BOTH portals):** **13 December 2026, 23:59 EST** (`2026-12-14T04:59:00Z` on Zindi). Incomplete or late applications are void.
 - **One City Only (Official Rules §7):** A team may submit **ONE** application for **ONE** Use Case, and each person may belong to **ONE** team only. Keep this 3-city monorepo private; export ONLY your chosen city via `bun scripts/export-city.ts <city>`.
 - **Team Size:** 2 to 4 individuals, all 18+ (or age of majority), non-OFAC-sanctioned jurisdictions, applying as individuals (no companies/organizations). IEEE membership is NOT required.
-- **Zindi Team Lock:** No additional team members may join a Zindi team during the **final 5 days** before the deadline — form your 2-person team on Zindi immediately!
+- **Zindi Team Lock:** No additional team members may join a Zindi team during the **final 5 days** before the deadline; form your 2-person team on Zindi immediately!
 
 ---
 
@@ -37,8 +37,8 @@ Only the provisional top 100 teams on Zindi advance to panel evaluation of their
    ```bash
    bun scripts/export-city.ts <city> --out ~/code/genai-for-good-<city>
    ```
-3. Verify the standalone export has ZERO references to the other two cities (`ls ~/code/genai-for-good-<city>/projects/` shows ONLY `<city>`), and run `uv sync && uv run pytest && bun install && bun run build:frontend` inside the exported directory.
-4. Before publishing the exported repo publicly on GitHub/GitLab, consider submitting a quick check via the [IEEE Inquiry Form](https://docs.google.com/forms/d/e/1FAIpQLSfMrjn9ikUHIULDSoL2DUW2Ngt7s1WeC6r5Fsb3g-6_RGyuJA/viewform?usp=dialog) confirming whether a public prototype repo before 13 December conflicts with Official Rules §16 ("has not been previously published").
+3. Verify the standalone export has ZERO references to the other two cities (`ls ~/code/genai-for-good-<city>/projects/` shows ONLY `<city>`), and run `uv sync --frozen && uv run pytest && bun install --frozen-lockfile && bun run build:frontend` inside the exported directory.
+4. Before publishing the exported repo publicly on GitHub/GitLab or uploading dossier text, submit a quick check via the [IEEE Inquiry Form](https://docs.google.com/forms/d/e/1FAIpQLSfMrjn9ikUHIULDSoL2DUW2Ngt7s1WeC6r5Fsb3g-6_RGyuJA/viewform?usp=dialog) confirming both (a) whether a public prototype repo before 13 December conflicts with Official Rules §16 ("has not been previously published") and (b) how Official Rules §16(E) applies to named open-source stack components (`Keycloak`, `ArangoDB`, `vLLM`, `Vue 3`, `Roboto`, `ibm-granite`) and public municipal entities.
 
 ---
 

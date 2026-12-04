@@ -32,9 +32,11 @@ Deliverables within the Phase 3 window:
 
 ### Phase 4: Controlled municipal pilot through 31 December 2027 (up to $30,000 USD)
 
-1. **Months 1 to 3 (Pilot onboarding and parallel run):** Deploy strictly internal `staff_only` instance for PE Parks and Greenery and City of Skopje GIS staff in 2 to 3 initial priority municipalities (for example `Карпош`, `Центар`, `Чаир`). Run parallel verification comparing assistant-prepared proposals against existing manual Cadastre entry.
-2. **Months 4 to 9 (Citywide 10-municipality expansion):** Expand permit extraction, review queue, and Obligations Register tracking across all 10 constituent municipalities of the City of Skopje. Integrate real UHI and Biotope layers into Tab 4 once validated in Phase 2.
-3. **Months 10 to 15 (Operational handover and sustainability):** Deliver Macedonian, Albanian, and English operator runbooks, Keycloak administration guide, backup/restore procedures for ArangoDB 3.11 and PostgreSQL/SQLite domain tables, and train municipal IT administrators to operate the open-source stack independently after 31 December 2027.
+Phased to fit the remaining calendar window from Phase 3 selection through 31 December 2027:
+
+1. **Stage 4.1 (Weeks 1 to 6: Pilot onboarding and parallel run):** Deploy strictly internal `staff_only` instance for PE Parks and Greenery and City of Skopje GIS staff in 2 to 3 initial priority municipalities (for example `Карпош`, `Центар`, `Чаир`). Run parallel verification comparing assistant-prepared proposals against existing manual Cadastre entry.
+2. **Stage 4.2 (Mid-pilot: Citywide 10-municipality expansion):** Expand permit extraction, review queue, and Obligations Register tracking across all 10 constituent municipalities of the City of Skopje. Integrate real UHI and Biotope layers into Tab 4 once validated in Phase 2.
+3. **Stage 4.3 (Final 2 months ending 31 December 2027: Operational handover and sustainability):** Deliver Macedonian, Albanian, and English operator runbooks, Keycloak administration guide, backup/restore procedures for ArangoDB 3.11 and PostgreSQL/SQLite domain tables, and train municipal IT administrators to operate the open-source stack independently after 31 December 2027.
 
 ---
 
@@ -58,7 +60,7 @@ All figures are non-profit cost estimates in USD. No commercial cloud vendor or 
 
 | Line item | Cost (USD) | Scope and basis |
 | --- | ---: | --- |
-| Sovereign GPU & staging/production infrastructure (15 to 18 months) | $11,400 | Dedicated European GPU host (`vllm` + `arangodb:3.11.14` + `keycloak` + `victoriametrics`/`victoriatraces`), encrypted backups, and failover staging |
+| Sovereign GPU & staging/production infrastructure (billed monthly at $1,425/month across up to 8 remaining pilot months through 31 Dec 2027) | $11,400 | Dedicated European GPU host (`vllm` + `arangodb:3.11.14` + `keycloak` + `victoriametrics`/`victoriatraces`), encrypted backups, and failover staging sized to the post-Phase 3 pilot window |
 | Municipal IT integration, GIS sync & handover engineering | $6,800 | Connectors between Green Cadastre GeoJSON/PostGIS exports, municipal OIDC directory, and automated backup scripts |
 | Bilingual staff training and field-verification workshops (10 municipalities) | $5,400 | On-site training in Skopje for PE Parks and Greenery specialists, GIS planners, and approving authorities; printed/digital `mk` and `sq` manuals |
 | Pilot evaluation, RAGAS / citation quality audits & OCR error review | $3,400 | Quarterly accuracy audits measuring reviewer override rates, abstention rates, and multilingual parity across `mk` and `sq` |

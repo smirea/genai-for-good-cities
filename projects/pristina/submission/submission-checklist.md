@@ -27,6 +27,8 @@ Inspect the exported directory (`exports/pristina/`):
 Run all commands below inside the exported repository (or workspace root) and verify zero errors:
 
 ```bash
+uv sync --frozen
+bun install --frozen-lockfile
 uv run ruff check projects/pristina
 uv run pytest projects/pristina/backend/test_pristina.py -v
 bun run --cwd projects/pristina/frontend build
@@ -39,7 +41,7 @@ bun scripts/audit-submissions.ts
 Verify live end-to-end runtime (OPEA + Bun BFF):
 - Unauthenticated `POST /api/chat` returns HTTP `401`.
 - Authenticated `POST /api/chat` (`stream: true`, `language: "sq"`) returns SSE frames ending in `data: [DONE]` with `"is_grounded": true`.
-- `POST /api/domain/pristina/flags/evaluate` emits both `demand_mismatch` and `insufficient_evidence` flags with `threshold_profile_status: "placeholder_not_municipal_policy"` and zero `proposed_action` fields.
+- `POST /api/domain/pristina/flags/evaluate` (`mobility_planner` only; returns HTTP `403` for `mobility_analyst`, which uses non-persisting `POST /api/domain/pristina/flags/preview`) emits both `demand_mismatch` and `insufficient_evidence` flags with `threshold_profile_status: "placeholder_not_municipal_policy"` and zero `proposed_action` fields.
 - `POST /api/domain/pristina/flags/{flag_id}/disposition` returns HTTP `403` for `mobility_analyst` and HTTP `200` for `mobility_planner`.
 - `GET /api/domain/pristina/flags/{flag_id}/brief?format=pdf` returns valid `%PDF-` bytes with Albanian diacritics, Serbian Cyrillic, preparatory disclaimer, and UNSCR 1244 footnote.
 
@@ -51,7 +53,7 @@ Verify live end-to-end runtime (OPEA + Bun BFF):
 - [ ] **Official Rules Section 8 (Team Size & Eligibility):** Informal team of 2 to 4 individuals, all age 18+ (or age of majority), non-OFAC-sanctioned jurisdictions, no corporate entity applicant.
 - [ ] **Official Rules Section 9 (Apache 2.0 & OSI-Permissive Licensing):** Every `.py`, `.ts`, and `.vue` file carries `SPDX-License-Identifier: Apache-2.0`; `THIRD_PARTY.md` passes `audit-licenses.ts` with zero GPL/AGPL/LGPL, CC BY-NC, or source-available dependencies.
 - [ ] **Official Rules Section 16(B) (No PII in Artifacts):** Confirmed zero real team emails, phone numbers, or personal names appear in code, fixtures, or submission markdown; `[FILL_IN: ...]` team fields completed ONLY inside the IEEE Funding Portal form.
-- [ ] **Official Rules Section 16(E) (No Third-Party Commercial Brands):** Confirmed zero commercial cloud, bank, or contractor brand names appear in the narrative, ethics, integration, budget, or pitch documents.
+- [ ] **Official Rules Section 16(E) (No Third-Party Commercial Brands & Open-Source Naming Confirmation):** Confirmed zero commercial cloud, bank, or contractor brand names appear in the narrative, ethics, integration, budget, or pitch documents. Before uploading, submit a quick question via the official IEEE Challenge Inquiry Form confirming whether Section 16(E) permits naming open-source stack components (`Keycloak`, `ArangoDB`, `vLLM`, `Vue 3`, `Roboto`, `ibm-granite`) and public municipal operators/services (`Trafiku Urban`, `Kuleta Digjitale`), and redact any restricted names if organizers request it.
 - [ ] **UNSCR 1244 (1999) Legal/Political Compliance:** Confirmed every document, manifest, UI footer, and PDF/MD brief carries the exact UNSCR 1244 (1999) footnote, never calls Kosovo a "country", renders no national borders, and treats dual neighborhood names (`Arbëria` / `Dragodan`, `Bregu i Diellit` / `Sunčani Breg`) neutrally.
 - [ ] **Claims Honesty Check:** Confirmed every claim uses `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DATA`, or `PHASE4_PILOT`, synthetic fixtures are clearly labelled, and zero unmeasured pilot percentage outcomes are claimed.
 

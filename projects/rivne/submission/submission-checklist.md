@@ -30,7 +30,11 @@ Verify the exported directory (`exports/rivne/`):
 Run all checks below and confirm zero errors before uploading any dossier file:
 
 ```bash
-# Python lint and Rivne decision-rule tests (homoglyph, math, 422, 409, Cyrillic PDF, ru block)
+# Frozen lockfile install (same commands as exported CI)
+uv sync --frozen
+bun install --frozen-lockfile
+
+# Python lint and Rivne decision-rule tests (homoglyph, math, PATCH/update 422, 409, numeric traceability, Cyrillic PDF, ru block)
 uv run ruff check projects/rivne
 uv run pytest projects/rivne/backend/test_rivne.py -v
 
@@ -58,6 +62,6 @@ Replace all `[FILL_IN: ...]` placeholders inside the portal form (keep real PII 
 ## 5. Claims honesty and compliance final scan
 
 - [ ] Verify every claim in the submitted proposal matches its evidence tag (`PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DATA`, `PHASE4_PILOT`) with zero fabricated pilot savings percentages.
-- [ ] Verify zero third-party commercial cloud, bank, supplier, or contractor names appear anywhere in the submission (Official Rules Section 16(E)).
+- [ ] Verify zero third-party commercial cloud, bank, supplier, or contractor names appear anywhere in the submission (Official Rules Section 16(E)). Before uploading, confirm via the official IEEE Challenge Inquiry Form whether Section 16(E) permits naming open-source stack components (`Keycloak`, `ArangoDB`, `vLLM`, `Vue 3`, `Roboto`, `ibm-granite`) and public programmes (`Energodim`, Energy Efficiency Fund), and replace any restricted names with generic terms if requested.
 - [ ] Verify zero copyrighted DSTU full texts appear in `seed.py` or `submission/` (clause references and `draft_pending_energy_efficiency_office_validation` parameter tables only).
 - [ ] Verify Phase 1 Step 1 Zindi Technical Assessment submission (`SampleSubmission.md` + <=3B Apache-2.0 model notebook, max 15 calls and 12,000 tokens per question, strict Train/Test separation) is uploaded to Zindi before `2026-12-14T04:59:00Z`.

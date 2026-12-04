@@ -10,8 +10,8 @@ Apache-2.0 monorepo implementing the recommended **GENIE.AI + OPEA** stack, the 
 
 - **Challenge:** [IEEE Humanitarian Technologies × UNDP GenAI for Good Challenge: Cities Edition](https://ieeeht.org/get-involved/funding-opportunities/genai-for-good/) (up to **$40,000 USD** per winning track: **$10,000** Phase 3 prototype grant for 9 Finalists + up to **$30,000** Phase 4 pilot award for 3 Winners through **31 December 2027**).
 - **Deadline (BOTH portals):** **13 December 2026, 23:59 EST** (`2026-12-14T04:59:00Z` on Zindi).
-- **Phase 1 Gate #1 — Zindi Technical Assessment:** Top 100 provisional teams advance to panel review. Strict limits: **1 generative model <= 3.0B parameters**, **<= 15 calls**, **<= 12,000 generated tokens/question**, open-source tools only, zero custom packages in notebook. Ready at [packages/zindi-assessment/notebooks/ZindiSubmission.ipynb](packages/zindi-assessment/notebooks/ZindiSubmission.ipynb).
-- **Phase 1 Gate #2 — IEEE Funding Portal Narrative:** Scored on Technical Approach (35%), Impact Potential (25%), Use Case Alignment (20%), and Team Capability (20%). Complete 6-document dossiers live in `projects/<city>/submission/`.
+- **Phase 1 Gate #1 (Zindi Technical Assessment):** Top 100 provisional teams advance to panel review. Strict limits: **1 generative model <= 3.0B parameters**, **<= 15 calls**, **<= 12,000 generated tokens/question**, open-source tools only, zero custom packages in notebook. Ready at [packages/zindi-assessment/notebooks/ZindiSubmission.ipynb](packages/zindi-assessment/notebooks/ZindiSubmission.ipynb).
+- **Phase 1 Gate #2 (IEEE Funding Portal Narrative):** Scored on Technical Approach (35%), Impact Potential (25%), Use Case Alignment (20%), and Team Capability (20%). Complete 6-document dossiers live in `projects/<city>/submission/`.
 - **GENIE.AI Upstream Gap Solved:** Upstream ITU GENIE.AI (`0908ca9c`, 41 languages) omits all four pilot languages (`sq`, `sr`, `uk`, `mk`). Our shared overlay (`packages/genie-overlay`) ships the upstream-compatible `language_registry.json` patch, entity-safe English SSOT glossary, and OSI-permissive Docker Compose override (pinning ArangoDB 3.11 Apache-2.0, Apache-2.0 Granite/Qwen models, Apache-2.0 VictoriaMetrics/VictoriaTraces, and Apache-2.0 Roboto TTF fonts; zero GPL/AGPL/LGPL/CC-BY-NC dependencies).
 
 ---
@@ -22,9 +22,9 @@ Full analysis and pre-submission schedule: [docs/city-comparison.md](docs/city-c
 
 | City Track | Languages | Access Model (v1) | Key Verified Capabilities (`BUILT_SYNTHETIC` / `PROVEN`) | Standalone Export |
 | --- | --- | --- | --- | --- |
-| **[Pristina, Kosovo¹](projects/pristina/README.md)** — Transit Route Planning | `sq`, `sr` (Latin+Cyrillic), `en` | `staff_only` (Mobility Dept.) | Trilingual entity-safe GENIE.AI chat, deterministic route-review & `demand_mismatch` coverage-gap flags, stale-GPS `insufficient_evidence`, dual-pass `en`/`sq`/`sr` non-recommendation guard, `k >= 5` feedback dashboard, Cyrillic/Albanian PDF Evidence Brief | `bun scripts/export-city.ts pristina` |
-| **[Rivne, Ukraine](projects/rivne/README.md)** — Energy Advisory | `uk`, `en` (no `ru`) | `public_with_staff_mode` (anonymous capability token + authenticated advisors) | Guided building profile (HOA, SME premises, municipal) rejecting industrial process audits (422), 4-tier provenance, deterministic `DBN V.2.6-31:2021` engine with dual Owner + Municipal fiscal payback, 409 stale-report lock, Ukrainian Cyrillic PDF report | `bun scripts/export-city.ts rivne` |
-| **[Skopje, North Macedonia](projects/skopje/README.md)** — Green Infrastructure | `mk`, `sq`, `en` | `staff_only` (PE Parks & Greenery, no public app in v1) | Macedonian/Albanian permit & experimental DXF extractor with investor PII redaction & permit dedup, `(КО, КП)` parcel ambiguity detection, 403/409/422 approval gates keeping Cadastre byte-identical, separate anti-greenwashing Obligations register, `/spatial/near`, RFC 7946 GeoJSON export, approved-only chat (`review_status_approved`) | `bun scripts/export-city.ts skopje` |
+| **[Pristina, Kosovo¹](projects/pristina/README.md):** Transit Route Planning | `sq`, `sr` (Latin+Cyrillic), `en` | `staff_only` (Mobility Dept.) | Trilingual entity-safe GENIE.AI chat, deterministic route-review & `demand_mismatch` coverage-gap flags, stale-GPS `insufficient_evidence`, dual-pass `en`/`sq`/`sr` non-recommendation guard, `k >= 5` feedback dashboard, Cyrillic/Albanian PDF Evidence Brief | `bun scripts/export-city.ts pristina` |
+| **[Rivne, Ukraine](projects/rivne/README.md):** Energy Advisory | `uk`, `en` (no `ru`) | `public_with_staff_mode` (anonymous capability token + authenticated advisors) | Guided building profile (HOA, SME premises, municipal) rejecting industrial process audits (422), 4-tier provenance, deterministic `DBN V.2.6-31:2021` engine with dual Owner + Municipal fiscal payback, 409 stale-report lock, Ukrainian Cyrillic PDF report | `bun scripts/export-city.ts rivne` |
+| **[Skopje, North Macedonia](projects/skopje/README.md):** Green Infrastructure | `mk`, `sq`, `en` | `staff_only` (PE Parks & Greenery, no public app in v1) | Macedonian/Albanian permit & experimental DXF extractor with investor PII redaction & permit dedup, `(КО, КП)` parcel ambiguity detection, 403/409/422 approval gates keeping Cadastre byte-identical, separate anti-greenwashing Obligations register, `/spatial/near`, RFC 7946 GeoJSON export, approved-only chat (`review_status_approved`) | `bun scripts/export-city.ts skopje` |
 
 ---
 
@@ -65,7 +65,7 @@ Full analysis and pre-submission schedule: [docs/city-comparison.md](docs/city-c
 ```bash
 uv sync
 bun install
-bun scripts/verify-all.ts        # oxlint, bun check, bun test, ruff, pytest (40 tests), license & submission audits
+bun scripts/verify-all.ts        # oxlint, bun check, bun test, ruff, pytest (49 tests), license & submission audits
 bun scripts/smoke-cities.ts      # boots all 3 real OPEA + BFF stacks and exercises live APIs & PDF/GeoJSON exports
 bun scripts/verify-export.ts     # exports all 3 cities into isolated temp dirs and verifies standalone build + tests
 ```
