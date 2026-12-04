@@ -32,8 +32,8 @@ Preparatory evidence workspace for Pristina Mobility Department planners, built 
 Start the three local processes in separate terminals from the repository root:
 
 ```bash
-uv run uvicorn projects.pristina.backend.app:app --host 127.0.0.1 --port 8101
-bun packages/genie-bff/src/cli.ts --manifest projects/pristina/city.manifest.json
+GENIE_AUTH_MODE=dev uv run uvicorn projects.pristina.backend.app:app --host 127.0.0.1 --port 8101
+GENIE_AUTH_MODE=dev bun packages/genie-bff/src/cli.ts --manifest projects/pristina/city.manifest.json
 bun run --cwd projects/pristina/frontend dev
 ```
 

@@ -36,10 +36,10 @@ Start the three local processes from the repository root (or from an exported si
 
 ```bash
 # Terminal 1: Python GENIE.AI OPEA + Rivne domain backend (port 8102)
-uv run uvicorn projects.rivne.backend.app:app --host 127.0.0.1 --port 8102
+GENIE_AUTH_MODE=dev uv run uvicorn projects.rivne.backend.app:app --host 127.0.0.1 --port 8102
 
 # Terminal 2: Shared Bun BFF configured by city.manifest.json (port 3102)
-bun packages/genie-bff/src/cli.ts --manifest projects/rivne/city.manifest.json
+GENIE_AUTH_MODE=dev bun packages/genie-bff/src/cli.ts --manifest projects/rivne/city.manifest.json
 
 # Terminal 3: Vue 3 SPA dev server (port 5102, proxies /api to 127.0.0.1:3102)
 bun run --cwd projects/rivne/frontend dev

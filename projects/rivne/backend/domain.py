@@ -1605,10 +1605,10 @@ _STANDARD_OR_DATE_RE = re.compile(
     re.IGNORECASE,
 )
 
-_NUM_TOKEN = r"\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?"
+_NUM_TOKEN = r"(?:(?<!\d)[-−])?(?:\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)"
 
 _PREFIX_CURRENCY_RE = re.compile(
-    rf"(?<![\w])(?:UAH|грн)\s*({_NUM_TOKEN})(?:\s*/\s*(m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л))?",
+    rf"(?<![\w])(?P<sign>[-−])?(?:UAH|грн)\s*({_NUM_TOKEN})(?:\s*/\s*(m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л))?",
     re.IGNORECASE,
 )
 
@@ -1645,7 +1645,7 @@ _WORD_QUANT_RE = re.compile(
 
 
 def _parse_locale_number(raw: str) -> float:
-    s = raw.strip().replace(" ", "")
+    s = raw.strip().replace("−", "-").replace(" ", "")
     if "," in s and "." in s:
         s = s.replace(",", "")
     elif "," in s:
@@ -1655,10 +1655,28 @@ def _parse_locale_number(raw: str) -> float:
     return float(s)
 
 
+def _normalize_rate_denom(denom: str) -> str:
+    d = re.sub(r"\s+", "", denom).lower().split("_", 1)[0]
+    if d in {"m2", "m²", "м2", "м²"}:
+        return "uah_per_m2"
+    if d in {"kwh", "квт·год", "квт.год", "квтгод"}:
+        return "uah_per_kwh"
+    if d in {"kw", "квт"}:
+        return "uah_per_kw"
+    if d in {"gcal", "гкал"}:
+        return "uah_per_gcal"
+    if d in {"m3", "m³", "м3", "м³", "куб.м"}:
+        return "uah_per_m3"
+    if d in {"l", "л", "litre", "liter", "litres", "liters"} or d.startswith("літр"):
+        return "uah_per_litre"
+    return f"uah_per_{d}" if d else "uah_per_unit"
+
+
 def _normalize_unit_family(raw_unit: str) -> str:
     u = re.sub(r"\s+", "", raw_unit).lower()
     if "/" in u and (u.startswith("uah") or u.startswith("грн")):
-        return "uah_per_unit"
+        _, denom = u.split("/", 1)
+        return _normalize_rate_denom(denom)
     if u in {"uah", "грн"}:
         return "uah"
     if u in {"%", "percent", "pct"} or u.startswith("відсотк"):
@@ -1696,14 +1714,18 @@ def extract_quantitative_numbers(text: str) -> list[tuple[str, float, str]]:
         return any(not (b <= s or a >= e) for s, e in used_spans)
 
     for m in _PREFIX_CURRENCY_RE.finditer(cleaned):
-        raw_num = m.group(1)
-        denom = m.group(2)
+        prefix_sign = m.group("sign")
+        raw_num = m.group(2)
+        denom = m.group(3)
         try:
             val = _parse_locale_number(raw_num)
+            if prefix_sign and val > 0:
+                val = -val
         except ValueError:
             continue
-        unit_family = "uah_per_unit" if denom else "uah"
-        label = f"UAH/{denom} {raw_num}" if denom else f"UAH {raw_num}"
+        unit_family = _normalize_rate_denom(denom) if denom else "uah"
+        sign_lbl = "-" if (prefix_sign and not raw_num.lstrip().startswith(("-", "−"))) else ""
+        label = f"{sign_lbl}UAH/{denom} {raw_num}" if denom else f"{sign_lbl}UAH {raw_num}"
         found.append((label, val, unit_family))
         used_spans.append(m.span())
 
@@ -1759,13 +1781,15 @@ def _collect_allowed_quantities(
     _add("kwh", conv.get("gcal_to_kwh"))
     _add("kwh", conv.get("natural_gas_kwh_per_m3"))
     _add("kwh", conv.get("diesel_generator_kwh_per_litre"))
-    for _k, tv in (conv.get("tariffs_uah") or {}).items():
+    for tk, tv in (conv.get("tariffs_uah") or {}).items():
+        unit_fam = _normalize_rate_denom(tk.rsplit("_per_", 1)[1]) if "_per_" in tk else "uah_per_unit"
         if isinstance(tv, dict):
-            _add_triple("uah_per_unit", tv)
+            _add_triple(unit_fam, tv)
         else:
-            _add("uah_per_unit", tv)
+            _add(unit_fam, tv)
     for m in catalogue.get("measures") or []:
-        _add_triple("uah_per_unit", m.get("unit_cost_uah"))
+        m_unit = _normalize_unit_family(str(m.get("units") or "UAH/unit"))
+        _add_triple(m_unit, m.get("unit_cost_uah"))
 
     # 2. Explicit unit-bound numbers appearing verbatim in retrieved source chunks.
     for src in source_texts:

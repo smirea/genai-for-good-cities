@@ -66,6 +66,18 @@ for (const city of cities) {
       }
     }
 
+    // Verify Keycloak realm emits city_scope claim and Zindi local data/outputs are excluded.
+    const realmTxt = readFileSync(join(tmp, "infra/keycloak/realm-cities-template.json"), "utf8");
+    if (!realmTxt.includes('"claim.name": "city_scope"') || !realmTxt.includes(`"claim.value": "${city}"`)) {
+      throw new Error(`Exported Keycloak realm for ${city} missing city_scope protocol mapper`);
+    }
+    if (
+      existsSync(join(tmp, "packages/zindi-assessment/data/raw")) ||
+      existsSync(join(tmp, "packages/zindi-assessment/outputs"))
+    ) {
+      throw new Error(`Export for ${city} leaked local Zindi data/raw or outputs directories`);
+    }
+
     // Run the exact CI frozen installs + lint + typecheck + tests + frontend build + audits.
     runChecked(["uv", "sync", "--frozen"], tmp, `uv sync --frozen (${city})`);
     runChecked(["uv", "run", "ruff", "check", "packages", "projects", "infra"], tmp, `ruff (${city})`);

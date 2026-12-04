@@ -27,7 +27,23 @@
         "pkce.code.challenge.method": "S256"
       },
       "redirectUris": ["http://localhost:5101/*", "http://localhost:5102/*", "http://localhost:5103/*"],
-      "webOrigins": ["http://localhost:5101", "http://localhost:5102", "http://localhost:5103"]
+      "webOrigins": ["http://localhost:5101", "http://localhost:5102", "http://localhost:5103"],
+      "protocolMappers": [
+        {
+          "name": "city-scope-user-attribute",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "city_scope",
+            "claim.name": "city_scope",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "genie-dataprep-service",
@@ -35,7 +51,23 @@
       "publicClient": false,
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
-      "clientAuthenticatorType": "client-secret"
+      "clientAuthenticatorType": "client-secret",
+      "protocolMappers": [
+        {
+          "name": "city-scope-user-attribute",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "city_scope",
+            "claim.name": "city_scope",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
     }
   ]
 }

@@ -143,12 +143,54 @@ def assert_inference_only(row: QuestionRow, *, mode: str) -> None:
         )
 
 
-def _extract_source_excerpt(fpath: Path, *, max_chars: int = 3000) -> tuple[str, str]:
-    """Read bounded, format-aware text/table excerpts from PDF, XLSX, CSV, JSON, JSONL, or plain text."""
+_QUERY_STOPWORDS = frozenset(
+    {
+        "the", "and", "for", "with", "from", "that", "this", "what", "when", "where", "which",
+        "how", "many", "much", "does", "are", "was", "were", "have", "has", "had", "into",
+        "under", "per", "about", "between", "within", "using", "only", "provided", "source",
+    }
+)
+
+
+def _query_keywords(query_text: str) -> set[str]:
+    return {
+        tok
+        for tok in re.findall(r"[a-z0-9]{3,}", query_text.lower())
+        if tok not in _QUERY_STOPWORDS
+    }
+
+
+def _score_text_for_query(text: str, keywords: set[str]) -> tuple[int, int]:
+    if not keywords:
+        return (0, 0)
+    low = text.lower()
+    distinct = sum(1 for kw in keywords if kw in low)
+    total = sum(low.count(kw) for kw in keywords)
+    return (distinct, total)
+
+
+def _format_page_locator(page_nums: list[int]) -> str:
+    if not page_nums:
+        return "no pages included"
+    ordered = sorted(set(page_nums))
+    if len(ordered) == 1:
+        return f"page {ordered[0]}"
+    if ordered == list(range(ordered[0], ordered[-1] + 1)):
+        return f"pages {ordered[0]}-{ordered[-1]}"
+    return "pages " + ", ".join(str(p) for p in ordered)
+
+
+def _extract_source_excerpt(fpath: Path, *, query_text: str = "", max_chars: int = 3000) -> tuple[str, str]:
+    """Read bounded, question-aware text/table excerpts with a locator matching ONLY included pages/rows."""
     suffix = fpath.suffix.lower()
+    keywords = _query_keywords(query_text)
+
     if suffix == ".pdf":
         pages = extract_pdf_tables_and_text(fpath)
-        parts: list[str] = []
+        if not pages:
+            return "", "empty PDF"
+
+        rendered_pages: list[tuple[int, str]] = []
         for page in pages:
             page_lines: list[str] = [f"[Page {page['page']}]"]
             if page["text"]:
@@ -158,45 +200,96 @@ def _extract_source_excerpt(fpath: Path, *, max_chars: int = 3000) -> tuple[str,
                     cells = [str(c).strip() if c is not None else "" for c in row]
                     if any(cells):
                         page_lines.append(" | ".join(cells))
-            parts.append("\n".join(page_lines))
-        text = "\n\n".join(parts)[:max_chars]
-        locator = f"pages 1-{len(pages)}" if pages else "empty PDF"
-        return text, locator
+            rendered_pages.append((int(page["page"]), "\n".join(page_lines)))
+
+        # Rank pages by question relevance so a long boilerplate Page 1 never drops the answer on Page 2+.
+        ranked = sorted(
+            rendered_pages,
+            key=lambda item: (*_score_text_for_query(item[1], keywords), -item[0]),
+            reverse=True,
+        )
+        selected: list[tuple[int, str]] = []
+        remaining = max_chars
+        for page_num, page_text in ranked:
+            if remaining <= 0:
+                break
+            sep_cost = 2 if selected else 0
+            if remaining <= sep_cost:
+                break
+            budget = remaining - sep_cost
+            if len(page_text) <= budget:
+                selected.append((page_num, page_text))
+                remaining -= len(page_text) + sep_cost
+            elif not selected or _score_text_for_query(page_text, keywords)[0] > 0:
+                # Preserve at least the matching window of a relevant page rather than dropping it.
+                selected.append((page_num, page_text[:budget]))
+                remaining = 0
+
+        selected.sort(key=lambda item: item[0])
+        included_nums = [p for p, _ in selected]
+        return "\n\n".join(txt for _, txt in selected), _format_page_locator(included_nums)
 
     if suffix == ".xlsx":
         tbl = read_xlsx_table(fpath)
         lines: list[str] = []
+        included_rows: list[int] = []
         for row_idx, row in enumerate(tbl["rows"], start=1):
             cells = [str(c).strip() if c is not None else "" for c in row]
             if any(cells):
-                lines.append(f"Row {row_idx}: " + " | ".join(cells))
-            if sum(len(x) for x in lines) >= max_chars:
-                break
-        return "\n".join(lines)[:max_chars], f"sheet {tbl['sheet']}"
+                entry = f"Row {row_idx}: " + " | ".join(cells)
+                if lines and sum(len(x) + 1 for x in lines) + len(entry) > max_chars:
+                    break
+                lines.append(entry)
+                included_rows.append(row_idx)
+        row_span = f"rows {included_rows[0]}-{included_rows[-1]}" if included_rows else "empty sheet"
+        return "\n".join(lines)[:max_chars], f"sheet {tbl['sheet']} ({row_span})"
 
     if suffix == ".csv":
         lines = []
+        included_rows = []
         with fpath.open("r", encoding="utf-8", errors="replace", newline="") as fh:
             for row_idx, row in enumerate(csv.reader(fh), start=1):
                 if any(c.strip() for c in row):
-                    lines.append(f"Row {row_idx}: " + " | ".join(c.strip() for c in row))
-                if sum(len(x) for x in lines) >= max_chars:
-                    break
-        return "\n".join(lines)[:max_chars], f"rows 1-{len(lines)}"
+                    entry = f"Row {row_idx}: " + " | ".join(c.strip() for c in row)
+                    if lines and sum(len(x) + 1 for x in lines) + len(entry) > max_chars:
+                        break
+                    lines.append(entry)
+                    included_rows.append(row_idx)
+        row_span = f"rows {included_rows[0]}-{included_rows[-1]}" if included_rows else "empty CSV"
+        return "\n".join(lines)[:max_chars], row_span
 
     if suffix == ".jsonl":
         lines = []
+        included_lines: list[int] = []
         with fpath.open("r", encoding="utf-8", errors="replace") as fh:
             for line_num, line in enumerate(fh, start=1):
                 if line.strip():
-                    lines.append(f"Line {line_num}: {line.strip()[:600]}")
-                if sum(len(x) for x in lines) >= max_chars:
-                    break
-        return "\n".join(lines)[:max_chars], f"lines 1-{len(lines)}"
+                    entry = f"Line {line_num}: {line.strip()[:600]}"
+                    if lines and sum(len(x) + 1 for x in lines) + len(entry) > max_chars:
+                        break
+                    lines.append(entry)
+                    included_lines.append(line_num)
+        line_span = f"lines {included_lines[0]}-{included_lines[-1]}" if included_lines else "empty JSONL"
+        return "\n".join(lines)[:max_chars], line_span
 
     with fpath.open("rb") as fh:
-        raw = fh.read(max_chars * 2)
-    return raw.decode("utf-8", errors="replace")[:max_chars], f"first {max_chars} chars"
+        raw = fh.read(max(max_chars * 8, 65_536))
+    decoded = raw.decode("utf-8", errors="replace")
+    if len(decoded) <= max_chars or not keywords:
+        return decoded[:max_chars], f"chars 0-{min(len(decoded), max_chars)}"
+
+    # Pick the highest-scoring window in long plain-text files.
+    step = max(256, max_chars // 2)
+    best_start = 0
+    best_score = (-1, -1)
+    for start in range(0, len(decoded), step):
+        chunk = decoded[start : start + max_chars]
+        sc = _score_text_for_query(chunk, keywords)
+        if sc > best_score:
+            best_score = sc
+            best_start = start
+    end = min(len(decoded), best_start + max_chars)
+    return decoded[best_start:end], f"chars {best_start}-{end}"
 
 
 def _deterministic_tool_solve(
@@ -366,10 +459,11 @@ def _deterministic_tool_solve(
                         [],
                     )
 
-    # Fallback: extract format-aware excerpts (PDF/XLSX/CSV/JSON/JSONL/text) to ground the generative model.
+    # Fallback: extract question-aware excerpts (PDF/XLSX/CSV/JSON/JSONL/text) with exact included locators.
     excerpts: list[str] = []
+    query_text = f"{row.question} {row.context}".strip()
     for sid, fpath in resolved_files:
-        txt, locator = _extract_source_excerpt(fpath)
+        txt, locator = _extract_source_excerpt(fpath, query_text=query_text)
         if txt.strip():
             excerpts.append(f"[{sid} {fpath.name} ({locator})]\n{txt.strip()}")
             evidence.append(f"{sid} ({fpath.name}, {locator})")

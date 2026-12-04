@@ -711,7 +711,7 @@ def test_fable_r3_regressions_multi_obligation_lifecycle_pii_dedup_typed_edits_a
         json={
             "permit_no": "SKP-BODY-PII-2026-1",
             "issuing_authority": "City of Skopje",
-            "text": "Барање поднесено од Петар Петровски за сеча на 1 дрво липа на КО Аеродром, КП 882/3.",
+            "text": "Дозволата ја достави Петар Петровски за сеча на 1 дрво липа на КО Аеродром, КП 882/3.",
         },
     ).json()
     assert "pii_manual_review_required" in body_pii["extraction_flags"]
@@ -724,6 +724,31 @@ def test_fable_r3_regressions_multi_obligation_lifecycle_pii_dedup_typed_edits_a
         ).status_code
         == 422
     )
+
+    # Sol audit regressions: single-clause multi-obligation parsing + "Signed by <Name>" redaction.
+    single_clause = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-SINGLE-CLAUSE-2026-1",
+            "issuing_authority": "City of Skopje",
+            "language": "mk",
+            "text": (
+                "Одобрение за сеча на 2 дрвја на КО Карпош 1, КП 1234/1. "
+                "Задолжително заменско садење: 10 дрвја липа до 2027-06-30 и 5 дрвја платан до 2027-09-30. "
+                "Signed by Drita Berisha."
+            ),
+        },
+    ).json()
+    assert len(single_clause["compensatory_planting_obligations"]) == 2
+    assert single_clause["compensatory_planting_obligations"][0]["required_trees"] == 10
+    assert single_clause["compensatory_planting_obligations"][0]["species_canonical"] == "Tilia spp."
+    assert single_clause["compensatory_planting_obligations"][0]["due_date"] == "2027-06-30"
+    assert single_clause["compensatory_planting_obligations"][1]["required_trees"] == 5
+    assert single_clause["compensatory_planting_obligations"][1]["species_canonical"] == "Platanus spp."
+    assert single_clause["compensatory_planting_obligations"][1]["due_date"] == "2027-09-30"
+    assert "Drita Berisha" not in single_clause["redacted_text"]
+    assert "[REDACTED_INVESTOR]" in single_clause["redacted_text"]
 
     # 4.7 empty/unstructured XLSX lowers confidence and flags manual review instead of 0.96 silent success.
     wb_empty = openpyxl.Workbook()

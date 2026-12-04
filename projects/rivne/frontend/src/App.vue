@@ -179,6 +179,7 @@ const catalogue = ref<CataloguePayload | null>(null);
 
 const advisorSession = ref<{ name: string; roles: string[] } | null>(null);
 const advisorProfiles = ref<AdvisorProfileSummary[]>([]);
+const advisorBearerInput = ref("");
 
 const form = reactive({
   track: "residential_hoa" as "residential_hoa" | "sme_premises" | "municipal_building",
@@ -400,6 +401,22 @@ async function signInAdvisor(role: "energy_advisor" | "municipal_energy_manager"
   try {
     const res = await client.mintDevToken(role, name);
     advisorSession.value = { name: res.name, roles: res.roles };
+    await loadAdvisorProfiles();
+    activeTab.value = "advisor";
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function signInAdvisorBearer() {
+  busy.value = true;
+  errorBanner.value = "";
+  try {
+    const ctx = await client.authenticateWithBearer(advisorBearerInput.value);
+    advisorSession.value = { name: ctx.name || ctx.sub, roles: ctx.roles };
+    advisorBearerInput.value = "";
     await loadAdvisorProfiles();
     activeTab.value = "advisor";
   } catch (err) {
@@ -979,6 +996,19 @@ onMounted(() => {
           </button>
           <button v-if="advisorSession" type="button" class="genie-btn-secondary" @click="signOutAdvisor">
             {{ t.advisor.signOut }}
+          </button>
+        </div>
+
+        <div class="action-row" style="margin-top: 0.65rem">
+          <input
+            v-model="advisorBearerInput"
+            type="password"
+            placeholder="Keycloak OIDC Bearer JWT (production)"
+            aria-label="Keycloak OIDC Bearer JWT"
+            style="min-width: 18rem; padding: 0.45rem 0.65rem"
+          />
+          <button type="button" class="genie-btn-secondary" :disabled="busy" @click="signInAdvisorBearer">
+            Sign in with OIDC Bearer
           </button>
         </div>
 

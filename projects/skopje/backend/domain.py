@@ -545,7 +545,9 @@ _PUBLIC_INSTITUTION_HINTS = (
 
 _INVESTOR_LINE_RE = re.compile(
     r"(?P<label>(?:Инвеститор(?:от)?|Подносител(?:\s+на\s+барање)?|Барател|Сопственик|Корисник|"
-    r"Investitor(?:i)?|Aplikant(?:i)?|Pronar(?:i)?|Investor|Applicant|Owner|Submitted\s+by)\s*(?:[:\-]\s*|\s+))"
+    r"Потпишал|Потписано\s+од|Поднел|Поднесено\s+од|Управител|Полномошник|"
+    r"Investitor(?:i)?|Aplikant(?:i)?|Pronar(?:i)?|Nënshkruar\s+nga|Nenshkruar\s+nga|Përfaqësues(?:i)?|Perfaqesues(?:i)?|"
+    r"Investor|Applicant|Owner|Submitted\s+by|Signed\s+by|Prepared\s+by|Issued\s+to|Representative)\s*(?:[:\-]\s*|\s+))"
     r"(?P<value>[^\n;]+?)(?=(?:\s*(?:,|;|\n|$|"
     r"(?<!\bд-р)(?<!\bм-р)(?<!\bинж)(?<!\bул)(?<!\bбул)(?<!\bбр)(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\btel)(?<!\bтел)(?<!\b[A-ZА-ЯЃЌЅЉЊЏ])\.|"
     r"\b(?:ЕМБГ|EMBG|JMBG|КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|phone|адреса|adresa|ул\.|бул\.|rr\.|"
@@ -567,10 +569,13 @@ _ADDRESS_PERSONAL_RE = re.compile(
 )
 _RESIDUAL_PII_CUE_RE = re.compile(
     r"(?:\b(?:д-р|м-р|г-дин|Dr|Mr|Ms)\.\s+[А-ЯЃЌЅЉЊЏA-Z][а-яѓќѕљњџa-z]+|"
-    r"\b(?:Инвеститор|Подносител|Барател|Сопственик|Investitor|Investitori|Pronar|Pronari|Investor|Applicant|Owner)\b"
+    r"\b(?:Инвеститор|Подносител|Барател|Сопственик|Потпишал|Поднел|Управител|Полномошник|"
+    r"Investitor|Investitori|Pronar|Pronari|Nënshkruar\s+nga|Nenshkruar\s+nga|"
+    r"Investor|Applicant|Owner|Signed\s+by|Submitted\s+by|Prepared\s+by|Issued\s+to)\b"
     r"(?!\s*[:\-]?\s*\[REDACTED_INVESTOR\])|"
+    r"\b(?:by|од|nga)\s+[A-ZА-ЯЃЌЅЉЊЏ][a-zа-яѓќѕљњџ]{2,}\s+[A-ZА-ЯЃЌЅЉЊЏ][a-zа-яѓќѕљњџ]{2,}\b|"
     r"\b[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}\s+[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}(?:ски|ска|ов|ова|ев|ева|иќ)\b|"
-    r"\b[A-Z][a-z]{2,}\s+(?:[A-Z]\.\s+)?[A-Z][a-z]{2,}(?:ski|ska|ov|ova|ev|eva|iq|iqi|aj)\b)",
+    r"\b[A-Z][a-z]{2,}\s+(?:[A-Z]\.\s+)?[A-Z][a-z]{2,}(?:ski|ska|ov|ova|ev|eva|iq|iqi|aj|sha|shi)\b)",
 )
 
 
@@ -994,10 +999,53 @@ _COMPENSATORY_RE = re.compile(
     r"(?:дрвја|садници|pemë|peme|fidanë|trees?|saplings?)?",
     re.IGNORECASE,
 )
+_OBLIGATION_ITEM_RE = re.compile(
+    r"(?P<count>\d+)\s*(?:дрвја|дрво|садници|стебла|pemë|peme|fidanë|fidane|trees?|saplings?)\b",
+    re.IGNORECASE,
+)
 _EXECUTED_PLANTING_RE = re.compile(
     r"(?:извршено\s+и\s+потврдено\s+садење|verified\s+executed\s+planting|mbjellje\s+e\s+verifikuar)\s*[:\-]?\s*(?P<count>\d+)",
     re.IGNORECASE,
 )
+
+
+def _extract_obligations_from_clause(clause: str, fallback_text: str, locator: str) -> list[ObligationExtractModel]:
+    """Extract one or more per-species/per-date planting obligations from a single planting clause."""
+    item_matches = list(_OBLIGATION_ITEM_RE.finditer(clause))
+    if not item_matches:
+        return []
+    out: list[ObligationExtractModel] = []
+    for idx, item in enumerate(item_matches):
+        req_count = int(item.group("count"))
+        sub_start = item.start()
+        sub_end = item_matches[idx + 1].start() if idx + 1 < len(item_matches) else len(clause)
+        sub = clause[sub_start:sub_end].strip(" ,;")
+        due_date: str | None = None
+        dm_iso = _DUE_DATE_ISO_RE.search(sub) or (_DUE_DATE_ISO_RE.search(clause) if len(item_matches) == 1 else None)
+        if dm_iso:
+            due_date = dm_iso.group(1)
+        else:
+            dm_dmy = _DUE_DATE_DMY_RE.search(sub) or (_DUE_DATE_DMY_RE.search(clause) if len(item_matches) == 1 else None)
+            if dm_dmy:
+                due_date = f"{dm_dmy.group(3)}-{dm_dmy.group(2)}-{dm_dmy.group(1)}"
+        canonical_sp, _, _ = resolve_botanical_species(sub)
+        if canonical_sp == "Unclassified spp." or canonical_sp == sub.strip():
+            canonical_sp, _, _ = resolve_botanical_species(clause if len(item_matches) == 1 else fallback_text)
+        if canonical_sp == "Unclassified spp." or canonical_sp == clause.strip() or canonical_sp == fallback_text.strip():
+            canonical_sp, _, _ = resolve_botanical_species(fallback_text)
+        if canonical_sp == "Unclassified spp." or canonical_sp == fallback_text.strip():
+            canonical_sp = "Tilia spp."
+        out.append(
+            ObligationExtractModel(
+                required_trees=req_count,
+                species_raw=canonical_sp,
+                species_canonical=canonical_sp,
+                due_date=due_date,
+                source_locator=locator,
+                source_snippet=sub[:220],
+            )
+        )
+    return out
 _DUE_DATE_ISO_RE = re.compile(r"(?:до|deri(?:\s+më)?|by|due(?:\s+date)?)\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})", re.IGNORECASE)
 _DUE_DATE_DMY_RE = re.compile(r"(?:до|deri(?:\s+më)?|by|due)\s*[:\-]?\s*(\d{2})\.(\d{2})\.(\d{4})", re.IGNORECASE)
 _COORD_PAIR_RE = re.compile(
@@ -1181,47 +1229,49 @@ def parse_permit_units(
 
         comp_matches = list(_COMPENSATORY_RE.finditer(txt))
         for idx_c, comp in enumerate(comp_matches):
-            req_count = int(comp.group("count"))
             clause_start = comp.start()
             clause_end = comp_matches[idx_c + 1].start() if idx_c + 1 < len(comp_matches) else len(txt)
             local_clause = txt[clause_start:clause_end]
-            # Further stop at sentence/semicolon/newline boundary if another unrelated clause follows.
             clause_cut = re.split(r"[;\n]|\.\s+(?=[А-ЯЃЌЅЉЊЏA-Z])", local_clause, maxsplit=1)[0]
-            due_date: str | None = None
-            dm_iso = _DUE_DATE_ISO_RE.search(clause_cut) or _DUE_DATE_ISO_RE.search(local_clause)
-            if dm_iso:
-                due_date = dm_iso.group(1)
-            else:
-                dm_dmy = _DUE_DATE_DMY_RE.search(clause_cut) or _DUE_DATE_DMY_RE.search(local_clause)
-                if dm_dmy:
-                    due_date = f"{dm_dmy.group(3)}-{dm_dmy.group(2)}-{dm_dmy.group(1)}"
-            canonical_sp, _, _ = resolve_botanical_species(clause_cut)
-            if canonical_sp == "Unclassified spp." or canonical_sp == clause_cut.strip():
-                canonical_sp, _, _ = resolve_botanical_species(local_clause)
-            if canonical_sp == "Unclassified spp." or canonical_sp == local_clause.strip():
-                canonical_sp, _, _ = resolve_botanical_species(txt)
-            if canonical_sp == "Unclassified spp." or canonical_sp == txt.strip():
-                canonical_sp = "Tilia spp."
-            obl = ObligationExtractModel(
-                required_trees=req_count,
-                species_raw=canonical_sp,
-                species_canonical=canonical_sp,
-                due_date=due_date,
-                source_locator=u.locator,
-                source_snippet=clause_cut[:220],
-            )
-            obligations.append(obl)
-            provenance.append(
-                FieldProvenance(
-                    field="compensatory_planting_obligations",
-                    value=obl.model_dump(),
-                    source_locator=u.locator,
-                    source_snippet=clause_cut[:220],
-                    extraction_method=extraction_method,
-                    confidence=base_confidence,
-                    needs_manual_verification=needs_manual,
+            extracted_obls = _extract_obligations_from_clause(clause_cut, txt, u.locator)
+            if not extracted_obls:
+                req_count = int(comp.group("count"))
+                due_date: str | None = None
+                dm_iso = _DUE_DATE_ISO_RE.search(clause_cut) or _DUE_DATE_ISO_RE.search(local_clause)
+                if dm_iso:
+                    due_date = dm_iso.group(1)
+                else:
+                    dm_dmy = _DUE_DATE_DMY_RE.search(clause_cut) or _DUE_DATE_DMY_RE.search(local_clause)
+                    if dm_dmy:
+                        due_date = f"{dm_dmy.group(3)}-{dm_dmy.group(2)}-{dm_dmy.group(1)}"
+                canonical_sp, _, _ = resolve_botanical_species(clause_cut)
+                if canonical_sp == "Unclassified spp." or canonical_sp == clause_cut.strip():
+                    canonical_sp, _, _ = resolve_botanical_species(txt)
+                if canonical_sp == "Unclassified spp." or canonical_sp == txt.strip():
+                    canonical_sp = "Tilia spp."
+                extracted_obls = [
+                    ObligationExtractModel(
+                        required_trees=req_count,
+                        species_raw=canonical_sp,
+                        species_canonical=canonical_sp,
+                        due_date=due_date,
+                        source_locator=u.locator,
+                        source_snippet=clause_cut[:220],
+                    )
+                ]
+            for obl in extracted_obls:
+                obligations.append(obl)
+                provenance.append(
+                    FieldProvenance(
+                        field="compensatory_planting_obligations",
+                        value=obl.model_dump(),
+                        source_locator=u.locator,
+                        source_snippet=obl.source_snippet[:220],
+                        extraction_method=extraction_method,
+                        confidence=base_confidence,
+                        needs_manual_verification=needs_manual,
+                    )
                 )
-            )
 
         for exec_m in _EXECUTED_PLANTING_RE.finditer(txt):
             count = int(exec_m.group("count"))

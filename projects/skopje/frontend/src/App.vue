@@ -190,6 +190,7 @@ const obligationFilter = ref<string>("all");
 
 // Analytics state
 const impactData = ref<ImpactResponse | null>(null);
+const oidcBearerInput = ref("");
 
 const copy = computed(() => SKOPJE_LOCALES[lang.value]);
 
@@ -228,6 +229,21 @@ async function authenticateAs(role: "cadastre_approver" | "cadastre_reviewer" | 
       gis_planner: "City of Skopje GIS Planner",
     };
     await client.mintDevToken(role, staffNames[role]);
+    authReady.value = true;
+    await refreshAll();
+  } catch (err) {
+    globalError.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function authenticateWithOidcBearer() {
+  globalError.value = "";
+  try {
+    const ctx = await client.authenticateWithBearer(oidcBearerInput.value);
+    if (ctx.roles.includes("cadastre_approver")) activeRole.value = "cadastre_approver";
+    else if (ctx.roles.includes("cadastre_reviewer")) activeRole.value = "cadastre_reviewer";
+    else activeRole.value = "gis_planner";
+    oidcBearerInput.value = "";
     authReady.value = true;
     await refreshAll();
   } catch (err) {
@@ -484,6 +500,21 @@ onMounted(async () => {
 
     <p v-if="globalStatus" class="status-ok" role="status">{{ globalStatus }}</p>
     <p v-if="globalError" class="status-err" role="alert">{{ globalError }}</p>
+
+    <section v-if="!authReady" class="genie-card" style="margin-bottom: 1rem">
+      <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center">
+        <input
+          v-model="oidcBearerInput"
+          type="password"
+          placeholder="Keycloak OIDC Bearer JWT (production)"
+          aria-label="Keycloak OIDC Bearer JWT"
+          style="min-width: 18rem; padding: 0.45rem 0.65rem"
+        />
+        <button type="button" class="genie-btn" @click="authenticateWithOidcBearer">
+          Sign in with OIDC Bearer
+        </button>
+      </div>
+    </section>
 
     <nav class="tab-bar" aria-label="Workspace sections">
       <button

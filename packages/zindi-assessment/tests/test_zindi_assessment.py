@@ -339,7 +339,50 @@ def test_general_pdf_and_text_excerpts_reach_model_and_strip_think_blocks() -> N
         assert "<think>" not in md
         assert "38 EUR" in md
         assert "450 EUR per household" in md
-        assert "pages 1-1" in md
+        assert "page 1" in md
+
+        # Sol audit regression: long boilerplate page 1 (>4000 chars) must NOT drop answer on page 2 or mis-cite pages.
+        mp_pdf = sources / "long_tariff.pdf"
+        c2 = rl_canvas.Canvas(str(mp_pdf))
+        y = 780
+        for line_i in range(65):
+            c2.drawString(40, y, f"Boilerplate municipal governance preamble clause {line_i:02d} " + ("alpha beta gamma " * 4))
+            y -= 11
+            if y < 60:
+                break
+        c2.showPage()
+        c2.drawString(72, 720, "Municipal ferry commuter pass fee is 24 EUR per month.")
+        c2.save()
+
+        mp_manifest = root / "mp_manifest.csv"
+        mp_manifest.write_text("source_id,filename\nSRC_FERRY,long_tariff.pdf\n", encoding="utf-8")
+        mp_qcsv = root / "mp_test.csv"
+        mp_qcsv.write_text(
+            "ID,domain,question,context,source_ids\nQ_FERRY,transport,What is the municipal ferry commuter pass fee?,,SRC_FERRY\n",
+            encoding="utf-8",
+        )
+        ferry_prompts: list[str] = []
+
+        def ferry_spy(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
+            _ = (max_new_tokens, seed)
+            ferry_prompts.append(prompt)
+            return RawModelOutput(text="The municipal ferry commuter pass fee is 24 EUR per month.", generated_token_count=12)
+
+        mp_out = root / "mp_submission.md"
+        run_zindi_pipeline(
+            questions_csv=mp_qcsv,
+            manifest_csv=mp_manifest,
+            sources_dir=sources,
+            output_md=mp_out,
+            gateway=GenerationGateway("Qwen/Qwen3-1.7B", seed=42),
+            model_invoke_fn=ferry_spy,
+        )
+        assert "24 EUR per month" in ferry_prompts[0]
+        assert "[Page 2]" in ferry_prompts[0]
+        mp_md = mp_out.read_text(encoding="utf-8")
+        assert "page 2" in mp_md or "pages 1-2" in mp_md
+        if "[Page 1]" not in ferry_prompts[0]:
+            assert "pages 1-2" not in mp_md and "page 2" in mp_md
 
         clean, thought = strip_thinking_blocks("<think>unclosed reasoning")
         assert clean == "" and thought == "unclosed reasoning"

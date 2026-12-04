@@ -25,8 +25,8 @@ The portal and `EntityGlossary` (`projects/skopje/backend/domain.py`) support Ma
 
 | Service | Port | Command |
 | --- | --- | --- |
-| OPEA FastAPI + Skopje domain router | `8103` | `uv run uvicorn projects.skopje.backend.app:app --host 127.0.0.1 --port 8103` |
-| Shared Bun BFF | `3103` | `bun packages/genie-bff/src/cli.ts --manifest projects/skopje/city.manifest.json` |
+| OPEA FastAPI + Skopje domain router | `8103` | `GENIE_AUTH_MODE=dev uv run uvicorn projects.skopje.backend.app:app --host 127.0.0.1 --port 8103` |
+| Shared Bun BFF | `3103` | `GENIE_AUTH_MODE=dev bun packages/genie-bff/src/cli.ts --manifest projects/skopje/city.manifest.json` |
 | Vue 3 staff portal (Vite) | `5103` | `bun run --cwd projects/skopje/frontend dev` |
 
 ## Verification commands

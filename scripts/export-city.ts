@@ -34,12 +34,19 @@ mkdirSync(outDir, { recursive: true });
 function copyFiltered(src: string, dst: string) {
   cpSync(src, dst, {
     recursive: true,
-    filter: (p) =>
-      !p.includes("node_modules") &&
-      !p.includes("__pycache__") &&
-      !p.includes(".pytest_cache") &&
-      !p.includes(".venv") &&
-      !p.includes("/dist"),
+    filter: (p) => {
+      const norm = p.replaceAll("\\", "/");
+      return (
+        !norm.includes("/node_modules") &&
+        !norm.includes("/__pycache__") &&
+        !norm.includes("/.pytest_cache") &&
+        !norm.includes("/.venv") &&
+        !norm.includes("/dist") &&
+        !norm.includes("/.audit") &&
+        !norm.includes("/packages/zindi-assessment/data/raw") &&
+        !norm.includes("/packages/zindi-assessment/outputs")
+      );
+    },
   });
 }
 
@@ -101,19 +108,40 @@ if (existsSync(realmPath)) {
   const realm = JSON.parse(readFileSync(realmPath, "utf8")) as {
     displayName?: string;
     roles?: { realm?: Array<{ name: string; description: string }> };
-    clients?: Array<{ clientId?: string; redirectUris?: string[]; webOrigins?: string[] }>;
+    clients?: Array<{
+      clientId?: string;
+      redirectUris?: string[];
+      webOrigins?: string[];
+      protocolMappers?: Array<Record<string, unknown>>;
+    }>;
   };
   const allowedRoleNames = new Set([...manifest.roles.map((r) => r.id), "dataprep_admin"]);
   realm.displayName = `${manifest.display_name} (GENIE.AI)`;
   if (realm.roles?.realm) {
     realm.roles.realm = realm.roles.realm.filter((r) => allowedRoleNames.has(r.name));
   }
+  const hardcodedScopeMapper = {
+    name: `city-scope-${city}`,
+    protocol: "openid-connect",
+    protocolMapper: "oidc-hardcoded-claim-mapper",
+    consentRequired: false,
+    config: {
+      "claim.name": "city_scope",
+      "claim.value": city,
+      "jsonType.label": "String",
+      "id.token.claim": "true",
+      "access.token.claim": "true",
+      "userinfo.token.claim": "true",
+    },
+  };
   if (realm.clients) {
     for (const client of realm.clients) {
       if (client.clientId === "gov-chat-frontend") {
         client.redirectUris = [`http://localhost:${manifest.ports.frontend}/*`];
         client.webOrigins = [`http://localhost:${manifest.ports.frontend}`];
       }
+      // Emit city_scope automatically on all tokens issued by this single-city realm.
+      client.protocolMappers = [hardcodedScopeMapper];
     }
   }
   writeFileSync(realmPath, JSON.stringify(realm, null, 2) + "\n", "utf8");

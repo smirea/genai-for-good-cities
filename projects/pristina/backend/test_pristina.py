@@ -400,3 +400,37 @@ def test_fable_r3_regressions_directives_analyst_isolation_dispositions_and_smal
             for val in flg["metrics"]["complaints_by_neighborhood"].values():
                 if isinstance(val, int):
                     assert val >= 5, f"complaint_surge leaked count < 5: {flg['metrics']}"
+
+    # Sol audit regressions: modal operational headway prescription neutralized + demand_mismatch k>=5 suppression.
+    assert "should run every 5 minutes" not in enforce_preparatory_only_en(
+        "Line 4 should run every 5 minutes.", []
+    )
+    from projects.pristina.backend.domain import (
+        FlagThresholdProfile,
+        NeighborhoodCluster,
+        evaluate_route_review_flags,
+    )
+    from projects.pristina.backend.seed import build_snapshot_routes
+
+    low_cluster = NeighborhoodCluster(
+        neighborhood_id="test_low_cluster",
+        name_sq="Lagjja Test",
+        name_sr_latn="Naselje Test",
+        name_sr_cyrl="Насеље Тест",
+        name_en="Test Edge Area",
+        lon=21.210,
+        lat=42.620,
+        complaints_30d=3,
+        growth_note="Synthetic low-count edge cluster.",
+        evidence_doc_ids=["PR-TEST-1"],
+    )
+    dm_flags = evaluate_route_review_flags(
+        snapshot_id="2026-11-w4",
+        routes=build_snapshot_routes()["2026-11-w4"],
+        neighborhoods=[low_cluster],
+        thresholds=FlagThresholdProfile(min_edge_complaints_30d=1),
+    )
+    dm = next(f for f in dm_flags if f.flag_type == "demand_mismatch" and f.location_id == "test_low_cluster")
+    assert dm.metrics["complaints_30d"] == "<5 (suppressed)"
+    assert dm.metrics["suppressed_under_k"] is True
+    assert " 3 " not in dm.triggered_rule

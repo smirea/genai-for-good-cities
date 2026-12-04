@@ -140,7 +140,9 @@ const thresholds = reactive({
 });
 const flags = ref<RouteFlagItem[]>([]);
 const flagsBusy = ref(false);
+const flagsPreviewOnly = ref(false);
 const flagError = ref("");
+const bearerTokenInput = ref("");
 const dispositionDrafts = reactive<Record<string, { status: string; note: string }>>({});
 const dispositionFeedback = reactive<Record<string, string>>({});
 
@@ -154,6 +156,19 @@ async function signInAs(role: "mobility_planner" | "mobility_analyst") {
     const res = await client.mintDevToken(role, name);
     signedInActor.value = { name: res.name, roles: res.roles };
     activeRole.value = role;
+    await loadAllDomainData();
+  } catch (err) {
+    authError.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function signInWithOidcBearer() {
+  authError.value = "";
+  try {
+    const ctx = await client.authenticateWithBearer(bearerTokenInput.value);
+    signedInActor.value = { name: ctx.name || ctx.sub, roles: ctx.roles };
+    activeRole.value = ctx.roles.includes("mobility_planner") ? "mobility_planner" : "mobility_analyst";
+    bearerTokenInput.value = "";
     await loadAllDomainData();
   } catch (err) {
     authError.value = err instanceof Error ? err.message : String(err);
@@ -190,11 +205,14 @@ async function evaluateFlags() {
   flagsBusy.value = true;
   flagError.value = "";
   try {
-    const res = await client.postJson<{ flags: RouteFlagItem[] }>("/api/domain/pristina/flags/evaluate", {
+    const isPlanner = Boolean(signedInActor.value?.roles.includes("mobility_planner"));
+    const endpoint = isPlanner ? "/api/domain/pristina/flags/evaluate" : "/api/domain/pristina/flags/preview";
+    const res = await client.postJson<{ flags: RouteFlagItem[]; persisted?: boolean }>(endpoint, {
       snapshot_id: selectedSnapshot.value,
       thresholds: { ...thresholds },
     });
     flags.value = res.flags;
+    flagsPreviewOnly.value = !isPlanner || res.persisted === false;
     syncDrafts(res.flags);
   } catch (err) {
     flagError.value = err instanceof Error ? err.message : String(err);
@@ -352,9 +370,21 @@ onMounted(() => {
 
     <section v-if="!signedInActor" class="genie-card">
       <p>{{ t.signInPrompt }}</p>
-      <button type="button" class="genie-btn" @click="signInAs('mobility_planner')">
-        {{ t.signInAction }}
-      </button>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; margin-top: 0.65rem">
+        <button type="button" class="genie-btn" @click="signInAs('mobility_planner')">
+          {{ t.signInAction }}
+        </button>
+        <input
+          v-model="bearerTokenInput"
+          type="password"
+          placeholder="Keycloak OIDC Bearer JWT (production)"
+          aria-label="Keycloak OIDC Bearer JWT"
+          style="min-width: 18rem; padding: 0.45rem 0.65rem"
+        />
+        <button type="button" class="genie-btn-secondary" @click="signInWithOidcBearer">
+          Sign in with OIDC Bearer
+        </button>
+      </div>
     </section>
 
     <main v-else>
@@ -442,6 +472,9 @@ onMounted(() => {
           </div>
 
           <p class="placeholder-note">{{ t.flags.placeholderWarning }}</p>
+          <p v-if="flagsPreviewOnly" class="genie-badge genie-badge-abstained" role="status">
+            Read-only analyst preview (/flags/preview): results are not persisted to the shared flag table.
+          </p>
 
           <form class="threshold-grid" @submit.prevent="evaluateFlags">
             <label>

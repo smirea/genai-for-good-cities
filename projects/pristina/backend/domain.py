@@ -448,7 +448,13 @@ _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"\b(?:should|must|ought\s+to|need(?:s)?\s+to|will\s+have\s+to)\s+"
         r"(?:be\s+)?(?:re-?rout\w*|redirect\w*|divert\w*|add\w*|cancel\w*|scrap\w*|abolish\w*|remov\w*|clos\w*|"
         r"increas\w*|decreas\w*|reduc\w*|cut\w*|chang\w*|modif\w*|extend\w*|shorten\w*|deploy\w*|dispatch\w*|"
-        r"introduc\w*|launch\w*|open\w*|establish\w*|discontinu\w*|split\w*|merg\w*|replac\w*|adjust\w*)\b",
+        r"introduc\w*|launch\w*|open\w*|establish\w*|discontinu\w*|split\w*|merg\w*|replac\w*|adjust\w*|"
+        r"run|operat\w*|depart\w*|serv\w*|stop\w*|bypass\w*|shift\w*|mov\w*|maintain\w*)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:should|must|ought\s+to|need(?:s)?\s+to)\b[^.!?]{0,60}"
+        r"\b(?:every\s+\d+\s*(?:min|minute|minutes|hr|hour|hours)|headway\s+of\s+\d+|frequency\s+of\s+\d+)\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -471,7 +477,8 @@ _SQ_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:rritni|zvogeloni|ulni|ndryshoni)\s+(?:frekuenc\w*|orarin|interval\w*)\b"),
     re.compile(
         r"\b(?:duhet|lypset|nevojitet)\s+(?:te\s+)?(?:ndrysh\w*|sht\w*|anul\w*|devij\w*|rrit\w*|zvogel\w*|hiq\w*|heq\w*|"
-        r"mbyll\w*|zgjat\w*|zgjer\w*|shkurt\w*|hap\w*|vendos\w*|ul\w*|pezull\w*|nderpr\w*)\b"
+        r"mbyll\w*|zgjat\w*|zgjer\w*|shkurt\w*|hap\w*|vendos\w*|ul\w*|pezull\w*|nderpr\w*|"
+        r"qarkullo\w*|oper\w*|nise\w*|ndal\w*|sherb\w*)\b"
     ),
     re.compile(r"\b(?:rekomando\w*|propozo\w*|sugjero\w*|keshillo\w*|opsioni\s+me\s+i\s+mire|zgjidhja\s+me\s+e\s+mire)\b"),
     re.compile(r"\bdevijoni\b"),
@@ -484,8 +491,9 @@ _SR_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     ),
     re.compile(r"\b(?:povecajte|smanjite|izmenite|promenite)\s+(?:frekvencij\w*|ucestalost\w*|interval\w*|red\s+voznje)\b"),
     re.compile(
-        r"\b(?:treba|morate|mora|neophodno\s+je|potrebno\s+je)\s+(?:da\s+se\s+|se\s+)?(?:promen\w*|izmen\w*|ukin\w*|uved\w*|"
-        r"dod\w*|preusmer\w*|povec\w*|smanj\w*|produz\w*|skrat\w*|zatvor\w*|otvor\w*|uspostav\w*|obustav\w*)\b"
+        r"\b(?:treba|morate|mora|neophodno\s+je|potrebno\s+je)\s+(?:da\s+se\s+|da\s+|se\s+)?(?:promen\w*|izmen\w*|ukin\w*|uved\w*|"
+        r"dod\w*|preusmer\w*|povec\w*|smanj\w*|produz\w*|skrat\w*|zatvor\w*|otvor\w*|uspostav\w*|obustav\w*|"
+        r"saobrac\w*|vozi\w*|polaz\w*|staj\w*|opsluz\w*|ide|idu)\b"
     ),
     re.compile(r"\b(?:preporuc\w*|predlaz\w*|predloz\w*|savetuj\w*|najbolj\w*\s+opcij\w*|najbolj\w*\s+resenj\w*)\b"),
     re.compile(r"\bpreusmerite\b"),
@@ -768,6 +776,8 @@ def evaluate_route_review_flags(
         if rounded_dist > thresholds.catchment_walk_radius_m and nbh.complaints_30d >= thresholds.min_edge_complaints_30d:
             fid = _deterministic_flag_id(snapshot_id, thresholds, "demand_mismatch", "neighborhood", nbh.neighborhood_id)
             loc_label = f"{nbh.name_sq} / {nbh.name_sr_latn} ({nbh.name_sr_cyrl})"
+            suppressed = nbh.complaints_30d < MIN_FEEDBACK_K
+            complaint_display: int | str = f"<{MIN_FEEDBACK_K} (suppressed)" if suppressed else nbh.complaints_30d
             flags.append(
                 RouteReviewFlag(
                     flag_id=fid,
@@ -778,12 +788,14 @@ def evaluate_route_review_flags(
                     snapshot_id=snapshot_id,
                     threshold_profile_version=thresholds.threshold_profile_version,
                     triggered_rule=(
-                        f"Edge neighborhood cluster recorded {nbh.complaints_30d} access complaints in 30 days "
+                        f"Edge neighborhood cluster recorded {complaint_display} access complaints in 30 days "
                         f"(>= placeholder {thresholds.min_edge_complaints_30d}) and nearest Pristina bus stop is "
                         f"{rounded_dist:.1f} m away (> placeholder {thresholds.catchment_walk_radius_m:.1f} m walking catchment)."
                     ),
                     metrics={
-                        "complaints_30d": nbh.complaints_30d,
+                        "complaints_30d": complaint_display,
+                        "suppressed_under_k": suppressed,
+                        "suppression_k": MIN_FEEDBACK_K,
                         "threshold_min_edge_complaints_30d": thresholds.min_edge_complaints_30d,
                         "nearest_stop_distance_m": rounded_dist,
                         "catchment_walk_radius_m": thresholds.catchment_walk_radius_m,

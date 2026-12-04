@@ -398,3 +398,21 @@ def test_fable_r3_regressions_patch_validation_unit_bound_traceability_sme_grant
     assert "3,7 років" in enforce_numeric_traceability(
         "Окупність становить 3,7 років.", source_texts=[], catalogue=fresh_cat, scenario_runs=[]
     )
+
+    # Sol audit regressions: sign-flipped -4200 UAH rejected when only +4200 UAH is allowed, and UAH/kWh != UAH/m2.
+    neg_checked = enforce_numeric_traceability(
+        "Expected savings are -4200 UAH per year.",
+        source_texts=["Documented rebate is 4200 UAH."],
+        catalogue=fresh_cat,
+        scenario_runs=[],
+    )
+    assert "[Numeric traceability check" in neg_checked
+    wrong_denom = enforce_numeric_traceability(
+        "Electricity tariff is 1913 UAH/kWh and insulation costs 4.32 UAH/m².",
+        source_texts=[],
+        catalogue=fresh_cat,
+        scenario_runs=[],
+    )
+    assert "[Numeric traceability check" in wrong_denom
+    assert "1913 UAH/kWh" in wrong_denom
+    assert "4.32 UAH/m²" in wrong_denom

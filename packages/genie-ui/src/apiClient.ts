@@ -91,6 +91,22 @@ export class GenieBffClient {
     return res;
   }
 
+  async authenticateWithBearer(
+    token: string,
+  ): Promise<{ sub: string; name: string; roles: string[]; city_scope?: string }> {
+    const trimmed = token.trim().replace(/^Bearer\s+/i, "");
+    if (!trimmed) {
+      throw new Error("Enter a valid OIDC Bearer JWT access token.");
+    }
+    this.setToken(trimmed);
+    try {
+      return await this.getJson<{ sub: string; name: string; roles: string[]; city_scope?: string }>("/api/me/context");
+    } catch (err) {
+      this.setToken(null);
+      throw err;
+    }
+  }
+
   async streamChat(
     params: {
       messages: Array<{ role: "user" | "assistant"; content: string }>;
