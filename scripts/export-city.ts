@@ -97,8 +97,8 @@ const exportedPkg = {
     "test:py": `uv run pytest -q packages projects/${city}`,
     "start:opea": `uv run uvicorn projects.${city}.backend.app:app --host 127.0.0.1 --port ${manifest.ports.opea}`,
     "start:bff": `bun packages/genie-bff/src/cli.ts --manifest projects/${city}/city.manifest.json`,
-    "start:frontend": `bun --cwd projects/${city}/frontend run dev`,
-    "build:frontend": `bun --cwd projects/${city}/frontend run build`,
+    "start:frontend": `bun run --cwd projects/${city}/frontend dev`,
+    "build:frontend": `bun run --cwd projects/${city}/frontend build`,
   },
 };
 writeFileSync(join(outDir, "package.json"), JSON.stringify(exportedPkg, null, 2) + "\n", "utf8");

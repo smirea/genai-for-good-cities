@@ -1,0 +1,314 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Fast in-process decision-rule tests for Rivne Energy Advisory AI Assistant."""
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from genie_overlay.auth import mint_dev_token
+from pypdf import PdfReader
+
+from projects.rivne.backend.app import build_app
+from projects.rivne.backend.domain import (
+    NOT_RECOVERED_LABEL,
+    build_catalogue,
+    compute_single_payback,
+    diesel_litres_to_kwh,
+    enforce_numeric_traceability,
+    gas_m3_to_kwh,
+    gcal_to_mwh,
+    normalize_heating_season,
+)
+
+
+def _client() -> TestClient:
+    return TestClient(build_app(db_path=":memory:", auth_mode="dev"))
+
+
+def _advisor_headers(role: str = "energy_advisor", name: str = "Olena") -> dict[str, str]:
+    tok = mint_dev_token(sub="olena-test", name=name, roles=[role], city_scope="rivne")
+    return {"Authorization": f"Bearer {tok}"}
+
+
+def test_dbn_homoglyph_and_superseded_edition_collision_invariant() -> None:
+    """Cyrillic DBN V.2.6-31 and Latin-B homoglyph DBN B.2.6-31 resolve identically to :2021; :2016 emits superseded notice; ЦТП emits OPSEC scope notice."""
+    client = _client()
+    q_cyr = "Чи відповідає утеплення стін вимогам ДБН В.2.6-31?"
+    q_homoglyph = "Чи відповідає утеплення стін вимогам DBN B.2.6-31?"
+    q_old = "Чи відповідає утеплення стін вимогам ДБН В.2.6-31:2016?"
+
+    r_cyr = client.post("/v1/chatqna", json={"messages": q_cyr, "language": "uk"})
+    r_hom = client.post("/v1/chatqna", json={"messages": q_homoglyph, "language": "uk"})
+    r_old = client.post("/v1/chatqna", json={"messages": q_old, "language": "uk"})
+
+    assert r_cyr.status_code == 200
+    assert r_hom.status_code == 200
+    assert r_old.status_code == 200
+
+    b_cyr = r_cyr.json()
+    b_hom = r_hom.json()
+    b_old = r_old.json()
+
+    assert b_cyr["metadata"]["is_grounded"] is True
+    assert b_hom["metadata"]["is_grounded"] is True
+    assert [d["document_id"] for d in b_cyr["source_documents"]] == [
+        d["document_id"] for d in b_hom["source_documents"]
+    ]
+    assert b_cyr["metadata"]["entity_resolution"]["matched_entities"][0]["canonical_id"] == "DBN-V.2.6-31:2021"
+    assert b_hom["metadata"]["entity_resolution"]["matched_entities"][0]["canonical_id"] == "DBN-V.2.6-31:2021"
+    assert "DBN V.2.6-31:2021" in b_cyr["text"]
+    assert "DBN V.2.6-31:2021" in b_hom["text"]
+
+    old_entities = b_old["metadata"]["entity_resolution"]["matched_entities"]
+    assert any(
+        e["canonical_id"] == "DBN-V.2.6-31:2016" and e.get("superseded_by") == "DBN V.2.6-31:2021"
+        for e in old_entities
+    )
+    assert "superseded" in b_old["text"].lower()
+    assert "DBN V.2.6-31:2021" in b_old["text"]
+
+    r_ctp = client.post(
+        "/v1/chatqna",
+        json={"messages": "Чи можна модернізувати муніципальний ЦТП для нашого будинку?", "language": "uk"},
+    )
+    assert r_ctp.status_code == 200
+    ctp_text = r_ctp.json()["text"]
+    assert "ЦТП" in ctp_text and "OPSEC" in ctp_text
+
+
+def test_deterministic_conversions_dual_payback_and_lifetime_cap() -> None:
+    """Unit conversions, short-season normalization, low/mid/high ranges, dual payback, and lifetime cap hold deterministically."""
+    assert gcal_to_mwh(1.0) == 1.163
+    assert gas_m3_to_kwh(100.0) == 1055.0
+    assert diesel_litres_to_kwh(100.0) == 280.0
+    norm_val, factor = normalize_heating_season(150.0, observed_days=150)
+    assert factor == 1.2
+    assert norm_val == 180.0
+
+    yrs, disp, exceeded = compute_single_payback(capex_uah=5_000_000, annual_savings_uah=100_000, lifetime_years=25)
+    assert yrs is None
+    assert disp == NOT_RECOVERED_LABEL
+    assert exceeded is True
+
+    stale_cat = build_catalogue(as_of="2027-06-01")
+    assert stale_cat["stale_warning"] is True
+    assert stale_cat["staleness_notice"] is not None
+
+    fresh_cat = build_catalogue(as_of="2026-10-01")
+    assert fresh_cat["stale_warning"] is False
+
+    # Verify numeric traceability validator flags fabricated numbers and passes catalogue numbers.
+    grounded_text = "Draft wall insulation costs 3300 UAH/m2 with 1.163 MWh per Gcal."
+    assert "[Numeric traceability check" not in enforce_numeric_traceability(
+        grounded_text, source_texts=[], catalogue=fresh_cat, scenario_runs=[]
+    )
+    fabricated_text = "Guaranteed cost is 999999 UAH and saves 87% energy in 2.3 years."
+    checked = enforce_numeric_traceability(
+        fabricated_text, source_texts=[], catalogue=fresh_cat, scenario_runs=[]
+    )
+    assert "[Numeric traceability check" in checked
+    assert "87 %" in checked or "999999 UAH" in checked
+
+    # End-to-end HOA scenario run produces low<=mid<=high ranges and dual payback perspectives.
+    client = _client()
+    created = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "residential_hoa",
+            "legal_form": "OSBB",
+            "building_type": "panel_multi_apartment",
+            "construction_year": 1978,
+            "floors": 9,
+            "floor_area_m2": 4200,
+            "heating_system": "district_heating",
+            "annual_heating_gcal": 540,
+        },
+    ).json()
+    pid = created["profile"]["profile_id"]
+    h_cap = {"x-capability-token": created["capability_token"]}
+    run = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+
+    assert run["preliminary_not_an_energy_audit"] is True
+    assert len(run["scenarios"]) == 3
+    pkg_b = next(s for s in run["scenarios"] if s["scenario_id"] == "package_b_deep_retrofit")
+    assert pkg_b["capex_uah"]["low"] < pkg_b["capex_uah"]["mid"] < pkg_b["capex_uah"]["high"]
+    assert pkg_b["annual_energy_savings_kwh"]["low"] < pkg_b["annual_energy_savings_kwh"]["high"]
+    # Gross subsidized owner payback exceeds 25y lifetime while municipal fiscal payback recovers within lifetime.
+    assert pkg_b["owner_payback_years"]["display_high"] == NOT_RECOVERED_LABEL
+    assert pkg_b["municipal_fiscal_payback_years"]["mid_years"] is not None
+    assert pkg_b["municipal_fiscal_payback_years"]["mid_years"] < 25.0
+
+
+def test_sme_industrial_process_audit_rejected_422_while_critical_load_backup_succeeds() -> None:
+    """SME industrial process audits return HTTP 422 while premises critical-load kW backup sizing succeeds."""
+    client = _client()
+    rejected = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "sme_premises",
+            "building_type": "bakery_premises",
+            "floor_area_m2": 180,
+            "construction_year": 1988,
+            "floors": 1,
+            "heating_system": "electric",
+            "include_industrial_process_audit": True,
+        },
+    )
+    assert rejected.status_code == 422
+    assert "OUT_OF_SCOPE_SME_INDUSTRIAL_AUDIT" in rejected.json()["detail"]
+
+    rejected_notes = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "sme_premises",
+            "building_type": "bakery_premises",
+            "floor_area_m2": 180,
+            "process_audit_notes": "Need baking oven thermal process optimization for industrial line",
+        },
+    )
+    assert rejected_notes.status_code == 422
+
+    ok = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "sme_premises",
+            "legal_form": "SME",
+            "building_type": "bakery_premises",
+            "construction_year": 1988,
+            "floors": 1,
+            "floor_area_m2": 180,
+            "heating_system": "electric",
+            "critical_load_kw": 12.0,
+            "outage_hours_per_day": 6.0,
+            "diesel_generator_litres_per_month": 420.0,
+        },
+    )
+    assert ok.status_code == 200
+    body = ok.json()
+    pid = body["profile"]["profile_id"]
+    h_cap = {"x-capability-token": body["capability_token"]}
+    run = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+    hybrid = next(s for s in run["scenarios"] if s["scenario_id"] == "sme_hybrid_pv_lfp_backup")
+    assert hybrid["outage_autonomy_hours"]["low"] > 0
+    assert hybrid["outage_autonomy_hours"]["high"] > hybrid["outage_autonomy_hours"]["low"]
+
+
+def test_advisor_patch_preserves_user_reported_and_triggers_409_stale_report() -> None:
+    """Advisor PATCH appends advisor_verified without overwriting user_reported and stale report returns 409."""
+    client = _client()
+    created = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "residential_hoa",
+            "legal_form": "OSBB",
+            "building_type": "panel_multi_apartment",
+            "construction_year": 1978,
+            "floors": 9,
+            "floor_area_m2": 4200,
+            "heating_system": "district_heating",
+            "annual_heating_gcal": 540,
+        },
+    ).json()
+    pid = created["profile"]["profile_id"]
+    h_cap = {"x-capability-token": created["capability_token"]}
+
+    # Unauthenticated read rejected with 401.
+    assert client.get(f"/api/domain/rivne/profiles/{pid}").status_code == 401
+    assert client.get(f"/api/domain/rivne/profiles/{pid}", headers=h_cap).status_code == 200
+
+    run = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+    run_id = run["run_id"]
+    assert client.get(f"/api/domain/rivne/scenario-runs/{run_id}/report?format=json", headers=h_cap).status_code == 200
+
+    # Advisor PATCH overlays advisor_verified without clobbering user_reported.
+    patched = client.patch(
+        f"/api/domain/rivne/profiles/{pid}",
+        headers=_advisor_headers(),
+        json={"updates": {"annual_heating_gcal": 560}, "note": "Verified from district heating utility bill"},
+    )
+    assert patched.status_code == 200
+    p_body = patched.json()
+    assert p_body["version"] == 2
+    gcal_rec = p_body["fields"]["annual_heating_gcal"]
+    assert gcal_rec["value"] == 560
+    assert gcal_rec["advisor_verified_value"] == 560
+    assert gcal_rec["user_reported_value"] == 540.0
+    assert gcal_rec["provenance"] == "advisor_verified"
+
+    # Stale scenario run report returns HTTP 409 unless ?allow_stale=true.
+    stale_resp = client.get(f"/api/domain/rivne/scenario-runs/{run_id}/report?format=json", headers=h_cap)
+    assert stale_resp.status_code == 409
+
+    allowed_stale = client.get(
+        f"/api/domain/rivne/scenario-runs/{run_id}/report?format=json&allow_stale=true",
+        headers=h_cap,
+    )
+    assert allowed_stale.status_code == 200
+    assert allowed_stale.json()["stale"] is True
+    assert "STALE: PROFILE EDITED AFTER SCENARIO RUN" in allowed_stale.json()["stale_warning"]
+
+
+def test_pdf_report_embeds_ukrainian_cyrillic_and_preliminary_disclaimer() -> None:
+    """Generated PDF report begins with %PDF- and extracts readable Ukrainian Cyrillic text and disclaimer via pypdf."""
+    client = _client()
+    created = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "residential_hoa",
+            "legal_form": "OSBB",
+            "building_type": "panel_multi_apartment",
+            "construction_year": 1978,
+            "floors": 9,
+            "floor_area_m2": 4200,
+            "heating_system": "district_heating",
+            "annual_heating_gcal": 540,
+        },
+    ).json()
+    pid = created["profile"]["profile_id"]
+    h_cap = {"x-capability-token": created["capability_token"]}
+    run = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+
+    pdf_resp = client.get(
+        f"/api/domain/rivne/scenario-runs/{run['run_id']}/report?format=pdf&lang=uk",
+        headers=h_cap,
+    )
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF-")
+
+    reader = PdfReader(io.BytesIO(pdf_resp.content))
+    extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "Рівне" in extracted
+    assert "Попередня орієнтовна оцінка" in extracted
+    assert "Preliminary Indicative Estimate" in extracted
+    assert "ДБН В.2.6-31:2021" in extracted
+    # Confirm Ukrainian-specific letters (ї, є, і) survive TrueType glyph extraction cleanly.
+    assert "ї" in extracted and "є" in extracted and "і" in extracted
+
+
+def test_ru_locale_strictly_disabled_in_manifest_chat_and_report() -> None:
+    """Russian locale ('ru') is excluded from Rivne manifest, refused in chat, and rejected with 400 on reports."""
+    manifest_path = Path(__file__).resolve().parent.parent / "city.manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["supported_languages"] == ["uk", "en"]
+    assert "ru" not in manifest["supported_languages"]
+
+    client = _client()
+    chat_ru = client.post("/v1/chatqna", json={"messages": "ДБН В.2.6-31", "language": "ru"})
+    assert chat_ru.status_code == 200
+    assert chat_ru.json()["metadata"]["translation_status"] == "refused"
+
+    created = client.post(
+        "/api/domain/rivne/profiles",
+        json={"track": "residential_hoa", "floor_area_m2": 2000, "floors": 5},
+    ).json()
+    pid = created["profile"]["profile_id"]
+    h_cap = {"x-capability-token": created["capability_token"]}
+    run = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={}).json()
+
+    bad_report_lang = client.get(
+        f"/api/domain/rivne/scenario-runs/{run['run_id']}/report?format=pdf&lang=ru",
+        headers=h_cap,
+    )
+    assert bad_report_lang.status_code == 400

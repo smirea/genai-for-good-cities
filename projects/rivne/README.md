@@ -1,0 +1,67 @@
+# Rivne Energy Advisory AI Assistant
+
+Preliminary building energy-modernization and outage-resilience advisory system for Rivne, Ukraine, built on the Apache-2.0 GENIE.AI and OPEA microservices stack.
+
+> **Official Rules Section 7 Notice.** Each team may submit ONLY ONE application addressing ONE city use case in the IEEE HT x UNDP GenAI for Good Challenge. Export this city alone with `bun scripts/export-city.ts rivne` before publishing or linking any submission repository.
+
+## What this system does
+
+Rivne residents, homeowners association (`OSBB` / `ОСББ`) chairs, small business premises owners, and municipal advisors at the Rivne Energy Efficiency Office and Office for Decarbonisation share one open-source web application with two clear boundaries:
+
+1. **Deterministic engineering calculations (`projects/rivne/backend/domain.py`).** Zero LLM arithmetic. Every cost range (low, mid, high UAH), energy conversion (`1 Gcal = 1.163 MWh`, `10.55 kWh/m3` natural gas, `2.8 kWh/L` small diesel generator), short heating-season normalization, CO2 reduction, outage autonomy window, and dual payback metric (owner regulated-tariff payback before and after grants, plus municipal fiscal payback at actual unsubsidized heat cost) runs in pure Python against a versioned, dated reference catalogue. Payback values beyond measure lifetime print `not recovered within lifetime`.
+2. **Entity-safe bilingual RAG (`packages/genie-overlay` + `projects/rivne/backend/app.py`).** Natural-language questions in Ukrainian (`uk`) or English (`en`) run through GENIE.AI `chatqna` with an `EntityGlossary` that resolves Cyrillic `ДБН В.2.6-31` and Latin-B homoglyph `DBN B.2.6-31` identically to `DBN-V.2.6-31:2021`, flags superseded editions (`DBN V.2.6-31:2016`, `DSTU B A.2.2-12:2015`), enforces municipal `ЦТП` OPSEC boundaries, and runs a numeric traceability validator (`post_processor`) so unverified figures cannot slip into chat replies.
+
+## Key safeguards implemented (`PROVEN`)
+
+- **Public access with staff verification.** Residents and SMEs create anonymous building profiles protected by a server-issued capability token (`X-Capability-Token`), removing any login barrier. Municipal advisors (`energy_advisor`, `municipal_energy_manager`) authenticate with Keycloak OIDC JWTs (or dev tokens locally) to append `advisor_verified` overlays without overwriting `user_reported` values.
+- **Immutable scenario runs and stale-report lock.** Editing a profile increments `version`. Downloading a report for an older scenario run returns HTTP 409 unless `?allow_stale=true` is passed, which stamps `STALE: PROFILE EDITED AFTER SCENARIO RUN` on the output.
+- **Cyrillic-safe downloadable reports.** `GET /api/domain/rivne/scenario-runs/{run_id}/report?format=pdf|md|json` generates valid PDF bytes via BSD-3-Clause `reportlab` and bundled Apache-2.0 `Roboto-Regular.ttf` and `Roboto-Bold.ttf` fonts, rendering Ukrainian glyphs (`ї`, `є`, `ґ`, `і`) cleanly.
+- **SME scope guardrail.** Small business premises requests cover building envelope and critical-load backup sizing (`kW`). Requests for industrial or production process audits (such as commercial oven thermal process optimization) return HTTP 422.
+- **Wartime OPSEC and locale policy.** Street address is optional and stripped from reports and listings. No public location-linked outage or generator map exists. Municipal `ЦТП` changes are barred in favor of building-owned `ІТП`. Only `uk` and `en` locales are enabled; requests for `ru` return HTTP 400 at the BFF.
+- **Impartial municipal advice.** Zero commercial bank, equipment brand, supplier, or contractor endorsements appear in code, seed fixtures, or reports.
+
+## Directory layout
+
+- `projects/rivne/city.manifest.json`: City manifest validated by `packages/genie-bff/src/manifest.ts` (`uk`/`en`, ports `8102`/`3102`/`5102`, `public_with_staff_mode`, hybrid OKF graph `OKF_rivne_v1`).
+- `projects/rivne/backend/domain.py`: Deterministic calculations, `EntityGlossary`, versioned dated catalogue (`draft_pending_energy_efficiency_office_validation`), numeric traceability validator, Markdown and PDF renderers.
+- `projects/rivne/backend/seed.py`: Idempotent synthetic reference corpus and clearly labelled fictional demo profiles.
+- `projects/rivne/backend/app.py`: FastAPI OPEA overlay app exposing `/v1/chatqna` and `/api/domain/rivne/*`.
+- `projects/rivne/backend/test_rivne.py`: In-process pytest suite verifying all 6 domain invariants.
+- `projects/rivne/frontend/`: WCAG 2.1 AA responsive Vue 3 SPA (`uk` and `en` UI, persona quick-loaders for Andriy, Iryna, and Olena, 4 workflow tabs).
+- `projects/rivne/submission/`: Complete 6-document IEEE HT x UNDP submission dossier.
+
+## Run locally
+
+Start the three local processes from the repository root (or from an exported single-city directory):
+
+```bash
+# Terminal 1: Python GENIE.AI OPEA + Rivne domain backend (port 8102)
+uv run uvicorn projects.rivne.backend.app:app --host 127.0.0.1 --port 8102
+
+# Terminal 2: Shared Bun BFF configured by city.manifest.json (port 3102)
+bun packages/genie-bff/src/cli.ts --manifest projects/rivne/city.manifest.json
+
+# Terminal 3: Vue 3 SPA dev server (port 5102, proxies /api to 127.0.0.1:3102)
+bun run --cwd projects/rivne/frontend dev
+```
+
+## Verify locally
+
+```bash
+uv run ruff check projects/rivne
+uv run pytest projects/rivne/backend/test_rivne.py -v
+bun run --cwd projects/rivne/frontend build
+bunx oxlint projects/rivne/frontend/src
+```
+
+## Export standalone single-city repository
+
+```bash
+bun scripts/export-city.ts rivne
+```
+
+This creates `exports/rivne/` containing only Rivne, the shared Apache-2.0 `packages/` closure, `infra/`, and legal notices (`LICENSE`, `NOTICE`, `THIRD_PARTY.md`).
+
+## License
+
+Apache License 2.0. See `LICENSE`, `NOTICE`, and `THIRD_PARTY.md`.

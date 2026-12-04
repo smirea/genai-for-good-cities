@@ -40,7 +40,7 @@ const procs = [
     { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
   ),
   Bun.spawn(
-    ["bun", "--cwd", join(ROOT, "projects", city, "frontend"), "run", "dev", "--", "--port", String(frontend)],
+    ["bun", "run", "--cwd", join(ROOT, "projects", city, "frontend"), "dev", "--", "--port", String(frontend)],
     { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
   ),
 ];
