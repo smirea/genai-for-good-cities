@@ -1,0 +1,12 @@
+{
+  "name": "@genai-cities/pristina-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5101",
+    "build": "vite build",
+    "preview": "vite preview --port 5101"
+  }
+}

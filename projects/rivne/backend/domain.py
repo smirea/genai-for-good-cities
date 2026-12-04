@@ -79,6 +79,13 @@ def _ensure_roboto_fonts() -> tuple[str, str]:
         bold = fonts_dir / "Roboto-Bold.ttf"
         pdfmetrics.registerFont(TTFont("RivneRoboto", str(regular)))
         pdfmetrics.registerFont(TTFont("RivneRobotoBold", str(bold)))
+        pdfmetrics.registerFontFamily(
+            "RivneRoboto",
+            normal="RivneRoboto",
+            bold="RivneRobotoBold",
+            italic="RivneRoboto",
+            boldItalic="RivneRobotoBold",
+        )
         _FONTS_REGISTERED = True
     return "RivneRoboto", "RivneRobotoBold"
 

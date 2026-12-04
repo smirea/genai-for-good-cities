@@ -1,0 +1,47 @@
+{
+  "city_id": "pristina",
+  "display_name": "Pristina, Kosovo¹",
+  "subtitle": "Transit Route Planning AI Assistant (Preparatory Municipal Evidence)",
+  "footnote": "¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).",
+  "access_mode": "staff_only",
+  "supported_languages": ["sq", "sr", "en"],
+  "default_language": "sq",
+  "ports": {
+    "opea": 8101,
+    "bff": 3101,
+    "frontend": 5101
+  },
+  "okf": {
+    "mode": "hybrid",
+    "default_graph": "GRAPH",
+    "authorized_graphs": ["OKF_pristina_v1"]
+  },
+  "roles": [
+    {
+      "id": "mobility_planner",
+      "label": "Mobility Planner",
+      "description": "Authorized Pristina Mobility Department planner permitted to record review dispositions and export route review briefs.",
+      "can_write": true,
+      "can_approve": true
+    },
+    {
+      "id": "mobility_analyst",
+      "label": "Mobility Analyst",
+      "description": "Read-only Pristina Mobility Department analyst permitted to query evidence, inspect route profiles, evaluate flags, and export briefs.",
+      "can_write": false,
+      "can_approve": false
+    }
+  ],
+  "approver_roles": ["mobility_planner"],
+  "disclaimers": {
+    "banner": "Preparatory evidence only. This assistant does not recommend, authorize, or execute bus route, schedule, or stop changes. All operational transit decisions remain solely with Pristina Mobility Department planners.",
+    "chat_footer": "Grounded synthetic demo corpus pending Phase 2 Trafiku Urban feeds. ¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999)."
+  },
+  "feature_flags": {
+    "route_review_flagging": true,
+    "evidence_brief_export": true,
+    "resident_feedback_dashboard": true,
+    "cross_department_permitting_toggle": true,
+    "permitting_scope_default_on": false
+  }
+}
