@@ -270,11 +270,19 @@ def extract_pdf_tables_and_text(pdf_path: Path) -> list[dict[str, Any]]:
     pages: list[dict[str, Any]] = []
     with pdfplumber.open(pdf_path) as pdf:
         for idx, page in enumerate(pdf.pages, start=1):
+            tables = page.extract_tables() or []
+            if not tables:
+                tables = (
+                    page.extract_tables(
+                        table_settings={"vertical_strategy": "text", "horizontal_strategy": "text"}
+                    )
+                    or []
+                )
             pages.append(
                 {
                     "page": idx,
                     "text": (page.extract_text() or "").strip(),
-                    "tables": page.extract_tables() or [],
+                    "tables": tables,
                 }
             )
     return pages
