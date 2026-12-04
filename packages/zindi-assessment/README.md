@@ -1,4 +1,4 @@
-# Phase 1 Step 1 — Zindi Technical Assessment Pipeline
+# Phase 1 Step 1: Zindi Technical Assessment Pipeline
 
 Shared open-source (Apache-2.0) technical assessment harness for the [IEEE HT × UNDP GenAI for Good Challenge: Cities Edition on Zindi](https://zindi.world/competitions/GenAI-for-Good-Challenge).
 
@@ -17,7 +17,7 @@ Shared open-source (Apache-2.0) technical assessment harness for the [IEEE HT ×
 2. **Pre-Inference Budget Reservation (`GenerationGateway`):**
    - Reserves 1 call + `max_new_tokens` BEFORE invoking the model, reconciles raw generated tokens (including thinking tokens, retries, self-checks), and hard-fails before exceeding **15 calls** or **12,000 generated tokens per question**.
 3. **Non-Generative Analytical Tools Only (`tools.py`):**
-   - `pypdf` (BSD-3-Clause), `pdfplumber` (MIT), `openpyxl` (MIT), `pyproj` (MIT — metric CRS reprojection before buffers/areas), streaming 3D BAG CityJSON inspector (`EPSG:28992`), AST-safe math evaluator, unit conversions (`1 Gcal = 1.163 MWh`, `m³ -> kWh`, `C/pi -> DBH`, `m² -> ha`).
+   - `pypdf` (BSD-3-Clause), `pdfplumber` (MIT), `openpyxl` (MIT), `pyproj` (MIT, location-aware metric CRS reprojection before buffers/areas), incremental streaming 3D BAG CityJSON / CityJSONSeq inspector (`EPSG:28992`), AST-safe math evaluator, unit conversions (`1 Gcal = 1.163 MWh`, `m³ -> kWh`, `C/pi -> DBH`, `m² -> ha`).
    - Strictly excludes generative helpers (no SmolDocling, TrOCR, TableFormer, or secondary generative translator).
 4. **Zero Custom Packages in Submission Notebook (`notebooks/ZindiSubmission.ipynb`):**
    - Compiled directly from `zindi_assessment/*.py` via `uv run python packages/zindi-assessment/scripts/build_notebook.py` with zero `zindi_assessment` or `genie_overlay` imports.

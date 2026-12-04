@@ -8,11 +8,14 @@ from zindi_assessment.budget import (
     GenerationGateway,
     ModelPolicyError,
     RawModelOutput,
+    strip_thinking_blocks,
 )
-from zindi_assessment.pipeline import TrainTestLeakageError, run_zindi_pipeline
+from zindi_assessment.pipeline import CSVSchemaError, TrainTestLeakageError, run_zindi_pipeline
 from zindi_assessment.submission import (
     SubmissionEntry,
+    SubmissionTemplate,
     aggregate_domain_scores,
+    parse_sample_submission_template,
     render_submission_markdown,
     score_element,
     score_question,
@@ -27,6 +30,7 @@ from zindi_assessment.tools import (
     inspect_cityjson_building,
     m2_to_hectares,
     safe_eval_math,
+    select_metric_epsg_for_wgs84,
 )
 
 __all__ = [
@@ -35,10 +39,12 @@ __all__ = [
     "MAX_GENERATED_TOKENS_PER_QUESTION",
     "MAX_PARAMS",
     "BudgetExceededError",
+    "CSVSchemaError",
     "GenerationGateway",
     "ModelPolicyError",
     "RawModelOutput",
     "SubmissionEntry",
+    "SubmissionTemplate",
     "TrainTestLeakageError",
     "aggregate_domain_scores",
     "circumference_to_dbh_cm",
@@ -48,10 +54,13 @@ __all__ = [
     "gcal_to_kwh",
     "inspect_cityjson_building",
     "m2_to_hectares",
+    "parse_sample_submission_template",
     "render_submission_markdown",
     "run_zindi_pipeline",
     "safe_eval_math",
     "score_element",
     "score_question",
+    "select_metric_epsg_for_wgs84",
+    "strip_thinking_blocks",
     "validate_submission_markdown",
 ]

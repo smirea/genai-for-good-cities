@@ -33,7 +33,7 @@ def build_notebook(output_path: Path = OUT_NB) -> Path:
 
     cells.append(
         nbf.v4.new_markdown_cell(
-            """# GenAI for Good Challenge: Cities Edition — Phase 1 Technical Assessment (Zindi)
+            """# GenAI for Good Challenge: Cities Edition - Phase 1 Technical Assessment (Zindi)
 
 **License:** Apache-2.0 | **Custom Packages:** None (100% self-contained stdlib + public PyPI packages)
 
@@ -42,10 +42,10 @@ def build_notebook(output_path: Path = OUT_NB) -> Path:
   - Default baseline: `Qwen/Qwen3-1.7B` (2,031,739,904 params, Apache-2.0)
   - Pre-run alternative: `ibm-granite/granite-3.3-2b-instruct` (2,533,539,840 params, Apache-2.0)
   - Opt-in multimodal candidate: `Qwen/Qwen3.5-2B` (2,274,069,824 params, Apache-2.0; promote only after A/B check on `Train.csv`)
-- **Hard Per-Question Budget Guard:** Maximum **15 model calls** and **12,000 generated tokens** per question (pre-inference reservation + post-inference reconciliation including thinking tokens, retries, and self-checks).
-- **Non-Generative Analytical Tools Only:** `pypdf`, `pdfplumber`, `openpyxl`, `pyproj` (metric CRS projection), streaming CityJSON reader, AST-safe calculator, optional Tesseract CTC OCR. No SmolDocling, TrOCR, or TableFormer.
+- **Hard Per-Question Budget Guard:** Maximum **15 model calls** and **12,000 generated tokens** per question (pre-inference reservation + post-inference reconciliation including thinking tokens, retries, and self-checks). Thinking mode is explicitly disabled by default (`enable_thinking=False`) and any `<think>` blocks are stripped before writing answers.
+- **Non-Generative Analytical Tools Only:** `pypdf`, `pdfplumber`, `openpyxl`, `pyproj` (location-aware metric CRS projection), streaming CityJSON / CityJSONSeq reader, AST-safe calculator, optional Tesseract CTC OCR. No SmolDocling, TrOCR, or TableFormer.
 - **Strict Train/Test Separation:** Test questions and sources are strictly inference-only.
-- **Submission:** Generates validated `Submission.md` matching `SampleSubmission.md`; review locally before uploading manually to Zindi.
+- **Submission:** Reads `SampleSubmission.md` when present, validates CSV schemas at startup, and generates validated `Submission.md`; review locally before uploading manually to Zindi.
 """
         )
     )
@@ -64,16 +64,17 @@ random.seed(SEED)
 
 # Freeze ONE model per run (never switch mid-run):
 MODEL_ID = os.getenv("ZINDI_MODEL_ID", "Qwen/Qwen3-1.7B")
-ENABLE_THINKING_ON_MATH = False
+ENABLE_THINKING_ON_MATH = os.getenv("ZINDI_ENABLE_THINKING", "0") == "1"
 USE_LIVE_HF_MODEL = os.getenv("ZINDI_USE_LIVE_MODEL", "0") == "1"
 
 DATA_DIR = Path(os.getenv("ZINDI_DATA_DIR", "./data/raw"))
 SOURCES_DIR = DATA_DIR / "sources"
 TEST_CSV = DATA_DIR / "Test.csv"
 MANIFEST_CSV = DATA_DIR / "SourceManifest.csv"
+SAMPLE_SUBMISSION_MD = DATA_DIR / "SampleSubmission.md"
 OUTPUT_MD = Path(os.getenv("ZINDI_OUTPUT_MD", "./outputs/Submission.md"))
 
-print(f"Configured model={MODEL_ID} | live_hf={USE_LIVE_HF_MODEL} | seed={SEED}")
+print(f"Configured model={MODEL_ID} | live_hf={USE_LIVE_HF_MODEL} | thinking={ENABLE_THINKING_ON_MATH} | seed={SEED}")
 """
         )
     )
@@ -90,7 +91,7 @@ print(f"Configured model={MODEL_ID} | live_hf={USE_LIVE_HF_MODEL} | seed={SEED}"
     cells.append(
         nbf.v4.new_code_cell(
             """# Cell 6: Live Open-Source HuggingFace Transformers Loader (activated when ZINDI_USE_LIVE_MODEL=1)
-def build_hf_invoker(model_id: str, seed: int = 42):
+def build_hf_invoker(model_id: str, seed: int = 42, enable_thinking: bool = ENABLE_THINKING_ON_MATH):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -116,9 +117,19 @@ def build_hf_invoker(model_id: str, seed: int = 42):
             },
             {"role": "user", "content": prompt},
         ]
-        rendered = tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
-        )
+        try:
+            rendered = tokenizer.apply_chat_template(
+                messages,
+                tokenize=False,
+                add_generation_prompt=True,
+                enable_thinking=enable_thinking,
+            )
+        except TypeError:
+            rendered = tokenizer.apply_chat_template(
+                messages,
+                tokenize=False,
+                add_generation_prompt=True,
+            )
         inputs = tokenizer(rendered, return_tensors="pt").to(model.device)
         with torch.no_grad():
             output_ids = model.generate(
@@ -127,19 +138,31 @@ def build_hf_invoker(model_id: str, seed: int = 42):
                 do_sample=False,
             )
         new_ids = output_ids[0][inputs["input_ids"].shape[1] :]
-        text = tokenizer.decode(new_ids, skip_special_tokens=True).strip()
-        return RawModelOutput(text=text, generated_token_count=int(new_ids.shape[0]), thinking_token_count=0)
+        raw_text = tokenizer.decode(new_ids, skip_special_tokens=True).strip()
+        clean_text, thought_text = strip_thinking_blocks(raw_text)
+        total_tokens = int(new_ids.shape[0])
+        thinking_tokens = len(tokenizer.encode(thought_text, add_special_tokens=False)) if thought_text else 0
+        answer_tokens = max(0, total_tokens - thinking_tokens)
+        return RawModelOutput(
+            text=clean_text,
+            generated_token_count=answer_tokens,
+            thinking_token_count=thinking_tokens,
+        )
 
     return _invoke
 
 
 def run_submission():
     gateway = GenerationGateway(model_id=MODEL_ID, seed=SEED)
-    invoker = build_hf_invoker(MODEL_ID, seed=SEED) if USE_LIVE_HF_MODEL else None
+    invoker = (
+        build_hf_invoker(MODEL_ID, seed=SEED, enable_thinking=ENABLE_THINKING_ON_MATH)
+        if USE_LIVE_HF_MODEL
+        else None
+    )
     if not TEST_CSV.exists() or not MANIFEST_CSV.exists():
         print(
             f"Official Zindi files not yet present at {DATA_DIR}. "
-            "Drop Train.csv, Test.csv, SourceManifest.csv, and extracted sources/ here, then re-run."
+            "Drop Train.csv, Test.csv, SourceManifest.csv, SampleSubmission.md, and extracted sources/ here, then re-run."
         )
         return None
     report = run_zindi_pipeline(
@@ -150,6 +173,8 @@ def run_submission():
         gateway=gateway,
         split="test",
         model_invoke_fn=invoker,
+        sample_submission_md=SAMPLE_SUBMISSION_MD if SAMPLE_SUBMISSION_MD.exists() else None,
+        enable_thinking=ENABLE_THINKING_ON_MATH,
     )
     print("Submission generated & validated:", report)
     return report

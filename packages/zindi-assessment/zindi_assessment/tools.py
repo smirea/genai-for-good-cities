@@ -149,15 +149,33 @@ def _point_to_segment_dist_2d(px: float, py: float, ax: float, ay: float, bx: fl
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
+def select_metric_epsg_for_wgs84(lon: float, lat: float) -> str:
+    """Choose an accurate local metric projected CRS for a WGS84 `(lon, lat)` location."""
+    if 3.2 <= lon <= 7.3 and 50.7 <= lat <= 53.7:
+        return "EPSG:28992"
+    zone = max(1, min(60, int(math.floor((lon + 180.0) / 6.0)) + 1))
+    return f"EPSG:326{zone:02d}" if lat >= 0.0 else f"EPSG:327{zone:02d}"
+
+
 def count_points_within_metric_buffer(
     points_geojson: dict[str, Any],
     polygon_coords_wgs84: list[list[float]],
     *,
     buffer_m: float,
-    metric_epsg: str = "EPSG:32634",
+    metric_epsg: str | None = None,
 ) -> dict[str, Any]:
-    """Reprojects WGS84 inputs to a metric CRS before evaluating buffer distance (never degrees)."""
-    to_metric = Transformer.from_crs("EPSG:4326", metric_epsg, always_xy=True)
+    """Reprojects WGS84 inputs to a location-appropriate metric CRS before evaluating buffer distance."""
+    if metric_epsg is None:
+        if polygon_coords_wgs84:
+            avg_lon = sum(pt[0] for pt in polygon_coords_wgs84) / len(polygon_coords_wgs84)
+            avg_lat = sum(pt[1] for pt in polygon_coords_wgs84) / len(polygon_coords_wgs84)
+            resolved_epsg = select_metric_epsg_for_wgs84(avg_lon, avg_lat)
+        else:
+            resolved_epsg = "EPSG:3857"
+    else:
+        resolved_epsg = metric_epsg
+
+    to_metric = Transformer.from_crs("EPSG:4326", resolved_epsg, always_xy=True)
     poly_m = [to_metric.transform(lon, lat) for lon, lat in polygon_coords_wgs84]
     matched_ids: list[str] = []
     distances: dict[str, float] = {}
@@ -181,7 +199,7 @@ def count_points_within_metric_buffer(
             distances[fid] = round(dist, 2)
 
     return {
-        "metric_crs": metric_epsg,
+        "metric_crs": resolved_epsg,
         "buffer_m": buffer_m,
         "count": len(matched_ids),
         "feature_ids": matched_ids,
@@ -189,38 +207,198 @@ def count_points_within_metric_buffer(
     }
 
 
-def inspect_cityjson_building(cityjson_path: Path, object_id: str) -> dict[str, Any]:
-    """Inspect a 3D BAG-style CityJSON object: computes footprint area in its metric CRS and height.
+def _find_key_value_in_file(path: Path, key: str, *, chunk_size: int = 1_048_576) -> Any | None:
+    """Incrementally scan a potentially large JSON file to decode a single keyed value without loading the whole file."""
+    needle = f'"{key}"'.encode()
+    decoder = json.JSONDecoder()
+    file_size = path.stat().st_size
+    with path.open("rb") as fh:
+        pos = 0
+        overlap = len(needle) + 16
+        while pos < file_size:
+            fh.seek(pos)
+            chunk = fh.read(chunk_size)
+            if not chunk:
+                break
+            search_from = 0
+            while True:
+                idx = chunk.find(needle, search_from)
+                if idx == -1:
+                    break
+                abs_after_key = pos + idx + len(needle)
+                fh.seek(abs_after_key)
+                tail = fh.read(64)
+                colon_idx = tail.find(b":")
+                if colon_idx != -1 and tail[:colon_idx].strip() == b"":
+                    val_start = abs_after_key + colon_idx + 1
+                    # Read growing window until raw_decode succeeds (handles objects of arbitrary size).
+                    win = 65_536
+                    while True:
+                        fh.seek(val_start)
+                        raw_bytes = fh.read(win)
+                        text = raw_bytes.decode("utf-8", errors="ignore").lstrip()
+                        if not text:
+                            break
+                        try:
+                            val, _ = decoder.raw_decode(text)
+                            return val
+                        except json.JSONDecodeError:
+                            if len(raw_bytes) < win or win > 32 * 1024 * 1024:
+                                break
+                            win *= 2
+                search_from = idx + len(needle)
+            if pos + len(chunk) >= file_size:
+                break
+            pos += chunk_size - overlap
+    return None
 
-    Reads transform (scale/translate), metadata.referenceSystem, attributes, and GroundSurface
-    or lowest-z horizontal ring vertices for the target object ID.
+
+def _stream_cityjson_vertices(path: Path, needed_indices: set[int], *, chunk_size: int = 1_048_576) -> dict[int, list[float]]:
+    """Stream ONLY the required vertex indices from a large CityJSON `"vertices": [[x,y,z], ...]` array."""
+    if not needed_indices:
+        return {}
+    max_idx = max(needed_indices)
+    found: dict[int, list[float]] = {}
+    needle = b'"vertices"'
+    file_size = path.stat().st_size
+
+    arr_start: int | None = None
+    with path.open("rb") as fh:
+        pos = 0
+        overlap = len(needle) + 16
+        while pos < file_size and arr_start is None:
+            fh.seek(pos)
+            chunk = fh.read(chunk_size)
+            if not chunk:
+                break
+            idx = chunk.find(needle)
+            if idx != -1:
+                fh.seek(pos + idx + len(needle))
+                probe = fh.read(128)
+                colon = probe.find(b":")
+                bracket = probe.find(b"[", colon + 1) if colon != -1 else -1
+                if colon != -1 and bracket != -1 and probe[:colon].strip() == b"" and probe[colon + 1 : bracket].strip() == b"":
+                    arr_start = pos + idx + len(needle) + bracket + 1
+                    break
+            if pos + len(chunk) >= file_size:
+                break
+            pos += chunk_size - overlap
+
+        if arr_start is None:
+            return found
+
+        # Stream vertex triplets `[x, y, z]` sequentially and stop immediately once max_idx is reached.
+        fh.seek(arr_start)
+        buf = ""
+        v_idx = 0
+        while v_idx <= max_idx:
+            raw = fh.read(chunk_size)
+            if not raw and not buf:
+                break
+            buf += raw.decode("utf-8", errors="ignore")
+            scan = 0
+            while v_idx <= max_idx:
+                lb = buf.find("[", scan)
+                if lb == -1:
+                    # Check if outer array ended before another vertex.
+                    rb_outer = buf.find("]", scan)
+                    if rb_outer != -1:
+                        return found
+                    buf = buf[scan:]
+                    break
+                rb = buf.find("]", lb + 1)
+                if rb == -1:
+                    buf = buf[lb:]
+                    break
+                if v_idx in needed_indices:
+                    triplet = [float(p.strip()) for p in buf[lb + 1 : rb].split(",")]
+                    found[v_idx] = triplet
+                v_idx += 1
+                scan = rb + 1
+            else:
+                break
+            if not raw:
+                break
+    return found
+
+
+def _collect_vertex_indices(obj: Any, out: set[int]) -> None:
+    if isinstance(obj, int) and not isinstance(obj, bool):
+        out.add(obj)
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_vertex_indices(item, out)
+
+
+def inspect_cityjson_building(cityjson_path: Path, object_id: str) -> dict[str, Any]:
+    """Stream-inspect a CityJSON or CityJSONSeq (.jsonl) building without loading the entire file into memory.
+
+    Reads `transform` (scale/translate), `metadata.referenceSystem`, the target `CityObject` (and children),
+    and ONLY its referenced vertices to compute footprint area in its metric CRS and height.
     """
-    data = json.loads(cityjson_path.read_text(encoding="utf-8"))
-    transform = data.get("transform") or {"scale": [1.0, 1.0, 1.0], "translate": [0.0, 0.0, 0.0]}
+    if cityjson_path.suffix.lower() == ".jsonl":
+        transform = {"scale": [1.0, 1.0, 1.0], "translate": [0.0, 0.0, 0.0]}
+        crs = "EPSG:28992"
+        target_obj: dict[str, Any] | None = None
+        child_objs: dict[str, dict[str, Any]] = {}
+        line_verts: list[list[float]] = []
+        with cityjson_path.open("r", encoding="utf-8") as fh:
+            for line_num, line in enumerate(fh):
+                line = line.strip()
+                if not line:
+                    continue
+                rec = json.loads(line)
+                if line_num == 0 and rec.get("type") == "CityJSON":
+                    transform = rec.get("transform") or transform
+                    crs = rec.get("metadata", {}).get("referenceSystem", crs)
+                    continue
+                objs = rec.get("CityObjects", {})
+                if object_id in objs:
+                    target_obj = objs[object_id]
+                    child_objs = objs
+                    line_verts = rec.get("vertices", [])
+                    break
+        if target_obj is None:
+            raise KeyError(f"CityObject '{object_id}' not found in {cityjson_path.name}")
+        vertices_map = {i: v for i, v in enumerate(line_verts)}
+    else:
+        meta = _find_key_value_in_file(cityjson_path, "metadata") or {}
+        transform = _find_key_value_in_file(cityjson_path, "transform") or {
+            "scale": [1.0, 1.0, 1.0],
+            "translate": [0.0, 0.0, 0.0],
+        }
+        crs = meta.get("referenceSystem", "EPSG:28992") if isinstance(meta, dict) else "EPSG:28992"
+        target_obj = _find_key_value_in_file(cityjson_path, object_id)
+        if not isinstance(target_obj, dict):
+            raise KeyError(f"CityObject '{object_id}' not found in {cityjson_path.name}")
+        child_objs = {}
+        for cid in target_obj.get("children", []):
+            c_obj = _find_key_value_in_file(cityjson_path, str(cid))
+            if isinstance(c_obj, dict):
+                child_objs[str(cid)] = c_obj
+        needed: set[int] = set()
+        for g in target_obj.get("geometry", []):
+            _collect_vertex_indices(g.get("boundaries", []), needed)
+        for c_obj in child_objs.values():
+            for g in c_obj.get("geometry", []):
+                _collect_vertex_indices(g.get("boundaries", []), needed)
+        vertices_map = _stream_cityjson_vertices(cityjson_path, needed)
+
     scale = transform.get("scale", [1.0, 1.0, 1.0])
     translate = transform.get("translate", [0.0, 0.0, 0.0])
-    crs = data.get("metadata", {}).get("referenceSystem", "EPSG:28992")
-
-    city_objects = data.get("CityObjects", {})
-    if object_id not in city_objects:
-        raise KeyError(f"CityObject '{object_id}' not found in {cityjson_path.name}")
-
-    obj = city_objects[object_id]
-    attrs = obj.get("attributes", {})
-    raw_verts = data.get("vertices", [])
+    attrs = target_obj.get("attributes", {})
 
     def _decode_vertex(idx: int) -> tuple[float, float, float]:
-        vx, vy, vz = raw_verts[idx]
+        vx, vy, vz = vertices_map[idx]
         return (
             vx * scale[0] + translate[0],
             vy * scale[1] + translate[1],
             vz * scale[2] + translate[2],
         )
 
-    # Collect polygon rings from this object or its first BuildingPart child.
-    geoms = list(obj.get("geometry", []))
-    for child_id in obj.get("children", []):
-        child = city_objects.get(child_id)
+    geoms = list(target_obj.get("geometry", []))
+    for child_id in target_obj.get("children", []):
+        child = child_objs.get(child_id)
         if child:
             geoms.extend(child.get("geometry", []))
 

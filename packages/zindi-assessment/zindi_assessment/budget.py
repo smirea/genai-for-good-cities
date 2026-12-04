@@ -2,8 +2,28 @@
 """Verified <=3B Apache-2.0 model registry and pre-inference budget gateway for Zindi."""
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+
+_THINK_BLOCK_RE = re.compile(r"<think>([\s\S]*?)</think>", re.IGNORECASE)
+
+
+def strip_thinking_blocks(text: str) -> tuple[str, str]:
+    """Strip `<think>...</think>` blocks from model output, returning `(clean_answer, extracted_thinking)`."""
+    thoughts: list[str] = []
+
+    def _collect(match: re.Match[str]) -> str:
+        thoughts.append(match.group(1).strip())
+        return ""
+
+    cleaned = _THINK_BLOCK_RE.sub(_collect, text).strip()
+    # Also strip any unclosed leading `<think>` block if generation hit max_new_tokens mid-thought.
+    if "<think>" in cleaned.lower():
+        idx = cleaned.lower().find("<think>")
+        thoughts.append(cleaned[idx + len("<think>") :].strip())
+        cleaned = cleaned[:idx].strip()
+    return cleaned, "\n".join(t for t in thoughts if t)
 
 
 @dataclass(frozen=True)

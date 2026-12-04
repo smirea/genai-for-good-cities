@@ -13,17 +13,23 @@ import openpyxl
 import pytest
 from zindi_assessment import (
     BudgetExceededError,
+    CSVSchemaError,
     GenerationGateway,
     ModelPolicyError,
     RawModelOutput,
     TrainTestLeakageError,
     aggregate_domain_scores,
+    count_points_within_metric_buffer,
+    inspect_cityjson_building,
+    parse_sample_submission_template,
     run_zindi_pipeline,
     score_element,
     score_question,
+    select_metric_epsg_for_wgs84,
+    strip_thinking_blocks,
     validate_submission_markdown,
 )
-from zindi_assessment.pipeline import QuestionRow, assert_inference_only
+from zindi_assessment.pipeline import QuestionRow, assert_inference_only, load_questions_csv, load_source_manifest
 
 
 def test_gateway_rejects_over_3b_models_and_enforces_15_call_and_12k_token_limits() -> None:
@@ -260,3 +266,264 @@ def test_end_to_end_synthetic_multi_domain_case_pack_and_standalone_notebook() -
             out_nb_md.read_text(encoding="utf-8"),
             ["Q_TR_1", "Q_TR_2", "Q_TR_3", "Q_EN_1", "Q_EN_2", "Q_GR_1", "Q_GR_2"],
         ) == []
+        # Verify compiled notebook explicitly passes enable_thinking to apply_chat_template (Fable 5.2).
+        assert "enable_thinking=enable_thinking" in code
+        assert "strip_thinking_blocks" in code
+
+
+def test_general_pdf_and_text_excerpts_reach_model_and_strip_think_blocks() -> None:
+    """Regression for Fable 5.1 & 5.2: general PDF/text questions pass SOURCE_EXCERPTS and strip <think>."""
+    from reportlab.pdfgen import canvas as rl_canvas
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        sources = root / "sources"
+        sources.mkdir()
+        (sources / "policy.txt").write_text("Monthly municipal pass fee is 38 EUR for adults.", encoding="utf-8")
+
+        pdf_path = sources / "grant_rules.pdf"
+        c = rl_canvas.Canvas(str(pdf_path))
+        c.drawString(72, 720, "District subsidy cap is 450 EUR per household under Scheme B.")
+        c.save()
+
+        manifest = root / "SourceManifest.csv"
+        with manifest.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["source_id", "filename"])
+            w.writerow(["SRC_TXT", "policy.txt"])
+            w.writerow(["SRC_PDF", "grant_rules.pdf"])
+
+        qcsv = root / "Test.csv"
+        with qcsv.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["ID", "domain", "question", "context", "source_ids"])
+            w.writerow(["Q_TXT", "transport", "What is the monthly municipal pass fee?", "", "SRC_TXT"])
+            w.writerow(["Q_PDF", "buildings", "What is the district subsidy cap per household?", "", "SRC_PDF"])
+
+        captured_prompts: dict[str, str] = {}
+
+        def spy_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
+            _ = (max_new_tokens, seed)
+            if "Q_TXT" in prompt:
+                captured_prompts["Q_TXT"] = prompt
+                return RawModelOutput(
+                    text="<think>Checking fee in excerpt: 38 EUR.</think>The monthly municipal pass fee is 38 EUR.",
+                    generated_token_count=12,
+                    thinking_token_count=8,
+                )
+            captured_prompts["Q_PDF"] = prompt
+            return RawModelOutput(
+                text="<think>Reading PDF page 1...</think>The district subsidy cap is 450 EUR per household.",
+                generated_token_count=14,
+                thinking_token_count=6,
+            )
+
+        out_md = root / "Submission.md"
+        gw = GenerationGateway("Qwen/Qwen3-1.7B", seed=42)
+        run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=out_md,
+            gateway=gw,
+            model_invoke_fn=spy_invoker,
+        )
+
+        assert "SOURCE_EXCERPTS:" in captured_prompts["Q_TXT"]
+        assert "38 EUR" in captured_prompts["Q_TXT"]
+        assert "TOOL_RESULT: Insufficient evidence" not in captured_prompts["Q_TXT"]
+        assert "SOURCE_EXCERPTS:" in captured_prompts["Q_PDF"]
+        assert "450 EUR per household" in captured_prompts["Q_PDF"]
+
+        md = out_md.read_text(encoding="utf-8")
+        assert "<think>" not in md
+        assert "38 EUR" in md
+        assert "450 EUR per household" in md
+        assert "pages 1-1" in md
+
+        clean, thought = strip_thinking_blocks("<think>unclosed reasoning")
+        assert clean == "" and thought == "unclosed reasoning"
+
+
+def test_csv_header_validation_and_sample_submission_template() -> None:
+    """Regression for Fable 5.3: bad CSV headers fail fast and SampleSubmission.md governs output structure."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        bad_id_csv = root / "bad_id.csv"
+        bad_id_csv.write_text("Id,domain,question,context,source_ids\nQ1,transport,Hi,,SRC1\n", encoding="utf-8")
+        with pytest.raises(CSVSchemaError, match="ID/question_id"):
+            load_questions_csv(bad_id_csv, split="test")
+
+        bad_src_csv = root / "bad_src.csv"
+        bad_src_csv.write_text("ID,domain,question,context,SourceIDs\nQ1,transport,Hi,,SRC1\n", encoding="utf-8")
+        with pytest.raises(CSVSchemaError, match="source_ids/sources"):
+            load_questions_csv(bad_src_csv, split="test")
+
+        bad_manifest = root / "bad_manifest.csv"
+        bad_manifest.write_text("src,path_name\nS1,a.txt\n", encoding="utf-8")
+        with pytest.raises(CSVSchemaError, match="source_id/ID"):
+            load_source_manifest(bad_manifest)
+
+        # SampleSubmission.md template controls order & headings.
+        sources = root / "sources"
+        sources.mkdir()
+        (sources / "a.txt").write_text("Alpha fact 10 m", encoding="utf-8")
+        manifest = root / "SourceManifest.csv"
+        manifest.write_text("source_id,filename\nS1,a.txt\n", encoding="utf-8")
+        qcsv = root / "Test.csv"
+        qcsv.write_text(
+            "ID,domain,question,context,source_ids\nQ_A,transport,Q A,,S1\nQ_B,buildings,Q B,,S1\n",
+            encoding="utf-8",
+        )
+        sample_md = root / "SampleSubmission.md"
+        sample_md.write_text(
+            "## Q_B\n\n### Final Answer\n...\n\n### Supporting Evidence\n- ...\n\n"
+            "## Q_A\n\n### Final Answer\n...\n\n### Supporting Evidence\n- ...\n",
+            encoding="utf-8",
+        )
+        tpl = parse_sample_submission_template(sample_md.read_text(encoding="utf-8"))
+        assert tpl.question_ids == ["Q_B", "Q_A"]
+        assert tpl.answer_heading == "### Final Answer"
+        assert tpl.evidence_heading == "### Supporting Evidence"
+
+        out_md = root / "Submission.md"
+        gw = GenerationGateway("Qwen/Qwen3-1.7B", seed=42)
+        run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=out_md,
+            gateway=gw,
+            sample_submission_md=sample_md,
+        )
+        rendered = out_md.read_text(encoding="utf-8")
+        assert rendered.index("## Q_B") < rendered.index("## Q_A")
+        assert "### Final Answer" in rendered
+        assert "### Supporting Evidence" in rendered
+
+
+def test_location_aware_metric_buffer_accuracy_for_amsterdam_and_balkans() -> None:
+    """Regression for Fable 5.4: Amsterdam points at 495m and 499m pass 500m buffer via EPSG:28992."""
+    from pyproj import Transformer
+
+    assert select_metric_epsg_for_wgs84(4.895, 52.370) == "EPSG:28992"
+    assert select_metric_epsg_for_wgs84(21.165, 42.662) == "EPSG:32634"
+
+    to_wgs = Transformer.from_crs("EPSG:28992", "EPSG:4326", always_xy=True)
+    # Build a 10m x 10m polygon in Amsterdam RD New, then place points at exact 495m, 499m, and 505m east.
+    x0, y0 = 121000.0, 487000.0
+    poly_rd = [(x0, y0), (x0 + 10.0, y0), (x0 + 10.0, y0 + 10.0), (x0, y0 + 10.0), (x0, y0)]
+    poly_wgs = [list(to_wgs.transform(x, y)) for x, y in poly_rd]
+
+    p495 = list(to_wgs.transform(x0 + 10.0 + 495.0, y0 + 5.0))
+    p499 = list(to_wgs.transform(x0 + 10.0 + 499.0, y0 + 5.0))
+    p505 = list(to_wgs.transform(x0 + 10.0 + 505.0, y0 + 5.0))
+    geo = {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "id": "P_495", "properties": {}, "geometry": {"type": "Point", "coordinates": p495}},
+            {"type": "Feature", "id": "P_499", "properties": {}, "geometry": {"type": "Point", "coordinates": p499}},
+            {"type": "Feature", "id": "P_505", "properties": {}, "geometry": {"type": "Point", "coordinates": p505}},
+        ],
+    }
+    res = count_points_within_metric_buffer(geo, poly_wgs, buffer_m=500.0)
+    assert res["metric_crs"] == "EPSG:28992"
+    assert res["feature_ids"] == ["P_495", "P_499"]
+    assert 494.5 <= res["distances_m"]["P_495"] <= 495.5
+    assert 498.5 <= res["distances_m"]["P_499"] <= 499.5
+
+
+def test_streaming_cityjson_and_cityjsonseq_without_full_json_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression for Fable 5.5: CityJSON .json and .jsonl stream target objects and vertices cleanly."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+
+        # 1. CityJSON with 200 dummy buildings before target + thousands of dummy vertices.
+        dummy_verts = [[i, i, 0] for i in range(1500)]
+        base = len(dummy_verts)
+        target_verts = [
+            [0, 0, 0],
+            [1500, 0, 0],
+            [1500, 1000, 0],
+            [0, 1000, 0],
+            [0, 0, 900],
+            [1500, 0, 900],
+            [1500, 1000, 900],
+            [0, 1000, 900],
+        ]
+        objs: dict[str, object] = {
+            f"NL.IMBAG.Pand.DUMMY_{i:04d}": {"type": "Building", "attributes": {"b3_h_maaiveld": 0.0}}
+            for i in range(200)
+        }
+        objs["NL.IMBAG.Pand.TARGET_999"] = {
+            "type": "Building",
+            "attributes": {"b3_h_maaiveld": 1.0, "b3_h_dak_max": 10.0},
+            "geometry": [
+                {
+                    "type": "MultiSurface",
+                    "lod": "2.2",
+                    "boundaries": [
+                        [[base, base + 1, base + 2, base + 3]],
+                        [[base + 4, base + 5, base + 6, base + 7]],
+                    ],
+                }
+            ],
+        }
+        cj_path = root / "3dbag_large.json"
+        cj_path.write_text(
+            json.dumps(
+                {
+                    "type": "CityJSON",
+                    "version": "1.1",
+                    "metadata": {"referenceSystem": "EPSG:28992"},
+                    "transform": {"scale": [0.01, 0.01, 0.01], "translate": [121000.0, 487000.0, 0.0]},
+                    "CityObjects": objs,
+                    "vertices": dummy_verts + target_verts,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # Ensure json.loads is NEVER called on the whole .json file.
+        def _forbid_full_loads(*_args: object, **_kwargs: object) -> object:
+            raise AssertionError("inspect_cityjson_building must stream .json files instead of calling json.loads")
+
+        monkeypatch.setattr(json, "loads", _forbid_full_loads)
+        info = inspect_cityjson_building(cj_path, "NL.IMBAG.Pand.TARGET_999")
+        assert info["crs"] == "EPSG:28992"
+        assert info["height_m"] == 9.0
+        assert info["footprint_area_m2"] == 150.0
+        monkeypatch.undo()
+
+        # 2. CityJSONSeq (.jsonl) streaming line-by-line.
+        jsonl_path = root / "3dbag_seq.jsonl"
+        lines = [
+            json.dumps(
+                {
+                    "type": "CityJSON",
+                    "version": "2.0",
+                    "metadata": {"referenceSystem": "EPSG:28992"},
+                    "transform": {"scale": [0.01, 0.01, 0.01], "translate": [121000.0, 487000.0, 0.0]},
+                }
+            ),
+            json.dumps(
+                {
+                    "type": "CityJSONFeature",
+                    "id": "NL.IMBAG.Pand.SEQ_1",
+                    "CityObjects": {
+                        "NL.IMBAG.Pand.SEQ_1": {
+                            "type": "Building",
+                            "attributes": {"b3_h_maaiveld": 0.0, "b3_h_dak_max": 14.0},
+                            "geometry": [
+                                {"type": "MultiSurface", "lod": "2.2", "boundaries": [[[0, 1, 2, 3]]]}
+                            ],
+                        }
+                    },
+                    "vertices": [[0, 0, 0], [2000, 0, 0], [2000, 1000, 0], [0, 1000, 0]],
+                }
+            ),
+        ]
+        jsonl_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        info_seq = inspect_cityjson_building(jsonl_path, "NL.IMBAG.Pand.SEQ_1")
+        assert info_seq["height_m"] == 14.0
+        assert info_seq["footprint_area_m2"] == 200.0

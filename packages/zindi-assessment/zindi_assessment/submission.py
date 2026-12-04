@@ -13,23 +13,77 @@ class SubmissionEntry:
     evidence: list[str]
 
 
-def render_submission_markdown(entries: list[SubmissionEntry]) -> str:
-    """Render entries into the exact Zindi SampleSubmission.md structure."""
+@dataclass(frozen=True)
+class SubmissionTemplate:
+    question_ids: list[str]
+    answer_heading: str = "### Answer"
+    evidence_heading: str = "### Evidence"
+
+
+def parse_sample_submission_template(sample_md: str) -> SubmissionTemplate:
+    """Inspect official SampleSubmission.md to extract exact question order and section headings."""
+    sections = re.split(r"^##\s+", sample_md, flags=re.MULTILINE)
+    qids: list[str] = []
+    answer_heading = "### Answer"
+    evidence_heading = "### Evidence"
+    for raw in sections[1:]:
+        lines = raw.splitlines()
+        if not lines:
+            continue
+        qid = lines[0].strip()
+        if qid:
+            qids.append(qid)
+        body = "\n".join(lines[1:])
+        m_ans = re.search(r"^(###\s+.*answer.*)$", body, flags=re.IGNORECASE | re.MULTILINE)
+        if m_ans:
+            answer_heading = m_ans.group(1).strip()
+        m_ev = re.search(r"^(###\s+.*evidence.*)$", body, flags=re.IGNORECASE | re.MULTILINE)
+        if m_ev:
+            evidence_heading = m_ev.group(1).strip()
+    return SubmissionTemplate(
+        question_ids=qids,
+        answer_heading=answer_heading,
+        evidence_heading=evidence_heading,
+    )
+
+
+def render_submission_markdown(
+    entries: list[SubmissionEntry],
+    *,
+    template: SubmissionTemplate | None = None,
+) -> str:
+    """Render entries matching SampleSubmission.md headings and ID order when a template is provided."""
+    ans_h = template.answer_heading if template else "### Answer"
+    ev_h = template.evidence_heading if template else "### Evidence"
+    ordered = list(entries)
+    if template and template.question_ids:
+        by_id = {e.question_id: e for e in entries}
+        ordered = [by_id[qid] for qid in template.question_ids if qid in by_id]
+        extra = [e for e in entries if e.question_id not in set(template.question_ids)]
+        ordered.extend(extra)
+
     blocks: list[str] = []
-    for entry in entries:
+    for entry in ordered:
         ev_lines = "\n".join(f"- {ev.strip()}" for ev in entry.evidence if ev.strip())
         if not ev_lines:
             ev_lines = "- No supporting evidence located in provided sources."
         blocks.append(
             f"## {entry.question_id}\n\n"
-            f"### Answer\n{entry.answer.strip()}\n\n"
-            f"### Evidence\n{ev_lines}\n"
+            f"{ans_h}\n{entry.answer.strip()}\n\n"
+            f"{ev_h}\n{ev_lines}\n"
         )
     return "\n".join(blocks).strip() + "\n"
 
 
-def validate_submission_markdown(markdown: str, expected_ids: list[str]) -> list[str]:
+def validate_submission_markdown(
+    markdown: str,
+    expected_ids: list[str],
+    *,
+    template: SubmissionTemplate | None = None,
+) -> list[str]:
     """Validate structure, exact ID coverage (no missing, no duplicates), and non-empty sections."""
+    ans_h = template.answer_heading if template else "### Answer"
+    ev_h = template.evidence_heading if template else "### Evidence"
     errors: list[str] = []
     sections = re.split(r"^##\s+", markdown, flags=re.MULTILINE)
     found_ids: list[str] = []
@@ -40,14 +94,14 @@ def validate_submission_markdown(markdown: str, expected_ids: list[str]) -> list
         body = "\n".join(lines[1:])
         found_ids.append(qid)
 
-        if "### Answer" not in body:
-            errors.append(f"{qid}: missing '### Answer' heading")
-        if "### Evidence" not in body:
-            errors.append(f"{qid}: missing '### Evidence' heading")
-        m_ans = re.search(r"### Answer\s*\n([\s\S]*?)(?:\n### Evidence|\Z)", body)
+        if ans_h not in body:
+            errors.append(f"{qid}: missing '{ans_h}' heading")
+        if ev_h not in body:
+            errors.append(f"{qid}: missing '{ev_h}' heading")
+        m_ans = re.search(rf"{re.escape(ans_h)}\s*\n([\s\S]*?)(?:\n{re.escape(ev_h)}|\Z)", body)
         if not m_ans or not m_ans.group(1).strip():
             errors.append(f"{qid}: blank answer")
-        m_ev = re.search(r"### Evidence\s*\n([\s\S]*?)\Z", body)
+        m_ev = re.search(rf"{re.escape(ev_h)}\s*\n([\s\S]*?)\Z", body)
         if not m_ev or not m_ev.group(1).strip():
             errors.append(f"{qid}: blank evidence")
 

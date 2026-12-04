@@ -9,12 +9,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from zindi_assessment.budget import GenerationGateway, RawModelOutput
-from zindi_assessment.submission import SubmissionEntry, render_submission_markdown, validate_submission_markdown
+from zindi_assessment.budget import GenerationGateway, RawModelOutput, strip_thinking_blocks
+from zindi_assessment.submission import (
+    SubmissionEntry,
+    SubmissionTemplate,
+    parse_sample_submission_template,
+    render_submission_markdown,
+    validate_submission_markdown,
+)
 from zindi_assessment.tools import (
     circumference_to_dbh_cm,
     compute_headway_minutes,
     count_points_within_metric_buffer,
+    extract_pdf_tables_and_text,
     gas_m3_to_kwh,
     inspect_cityjson_building,
     m2_to_hectares,
@@ -36,19 +43,61 @@ class TrainTestLeakageError(RuntimeError):
     """Raised if any training or adaptation routine attempts to read Test rows or Test sources."""
 
 
+class CSVSchemaError(ValueError):
+    """Raised on startup when Train/Test/Manifest CSV headers do not match expected columns."""
+
+
+def _pick_column(fieldnames: list[str], candidates: tuple[str, ...]) -> str | None:
+    for col in candidates:
+        if col in fieldnames:
+            return col
+    return None
+
+
 def load_questions_csv(csv_path: Path, *, split: str) -> list[QuestionRow]:
     rows: list[QuestionRow] = []
-    with csv_path.open("r", encoding="utf-8") as fh:
-        for row in csv.DictReader(fh):
-            qid = (row.get("ID") or row.get("question_id") or "").strip()
-            raw_sources = row.get("source_ids") or row.get("sources") or ""
+    seen_ids: set[str] = set()
+    with csv_path.open("r", encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        fieldnames = list(reader.fieldnames or [])
+        if not fieldnames:
+            raise CSVSchemaError(f"Questions CSV '{csv_path.name}' has no header row.")
+
+        id_col = _pick_column(fieldnames, ("ID", "question_id"))
+        q_col = _pick_column(fieldnames, ("question", "Question"))
+        src_col = _pick_column(fieldnames, ("source_ids", "sources"))
+        ctx_col = _pick_column(fieldnames, ("context", "Context"))
+        dom_col = _pick_column(fieldnames, ("domain", "Domain"))
+
+        missing: list[str] = []
+        if id_col is None:
+            missing.append("ID/question_id")
+        if q_col is None:
+            missing.append("question/Question")
+        if src_col is None:
+            missing.append("source_ids/sources")
+        if missing:
+            raise CSVSchemaError(
+                f"Questions CSV '{csv_path.name}' missing required column(s): {', '.join(missing)}. "
+                f"Found headers: {fieldnames}"
+            )
+        assert id_col is not None and q_col is not None and src_col is not None
+
+        for row_num, row in enumerate(reader, start=2):
+            qid = (row.get(id_col) or "").strip()
+            if not qid:
+                raise CSVSchemaError(f"Questions CSV '{csv_path.name}' row {row_num} has blank '{id_col}'.")
+            if qid in seen_ids:
+                raise CSVSchemaError(f"Questions CSV '{csv_path.name}' has duplicate question ID '{qid}'.")
+            seen_ids.add(qid)
+            raw_sources = row.get(src_col) or ""
             sids = [s.strip() for s in re.split(r"[;,|]", raw_sources) if s.strip()]
             rows.append(
                 QuestionRow(
                     question_id=qid,
-                    domain=(row.get("domain") or "general").strip().lower(),
-                    question=(row.get("question") or row.get("Question") or "").strip(),
-                    context=(row.get("context") or row.get("Context") or "").strip(),
+                    domain=((row.get(dom_col) if dom_col else None) or "general").strip().lower(),
+                    question=(row.get(q_col) or "").strip(),
+                    context=((row.get(ctx_col) if ctx_col else None) or "").strip(),
                     source_ids=sids,
                     split=split,
                 )
@@ -58,11 +107,32 @@ def load_questions_csv(csv_path: Path, *, split: str) -> list[QuestionRow]:
 
 def load_source_manifest(manifest_csv: Path) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
-    with manifest_csv.open("r", encoding="utf-8") as fh:
-        for row in csv.DictReader(fh):
-            sid = (row.get("source_id") or row.get("ID") or "").strip()
-            if sid:
-                out[sid] = dict(row)
+    with manifest_csv.open("r", encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        fieldnames = list(reader.fieldnames or [])
+        if not fieldnames:
+            raise CSVSchemaError(f"Source manifest CSV '{manifest_csv.name}' has no header row.")
+        sid_col = _pick_column(fieldnames, ("source_id", "ID"))
+        fname_col = _pick_column(fieldnames, ("filename", "file", "path"))
+        missing: list[str] = []
+        if sid_col is None:
+            missing.append("source_id/ID")
+        if fname_col is None:
+            missing.append("filename/file/path")
+        if missing:
+            raise CSVSchemaError(
+                f"Source manifest CSV '{manifest_csv.name}' missing required column(s): {', '.join(missing)}. "
+                f"Found headers: {fieldnames}"
+            )
+        assert sid_col is not None and fname_col is not None
+
+        for row_num, row in enumerate(reader, start=2):
+            sid = (row.get(sid_col) or "").strip()
+            if not sid:
+                raise CSVSchemaError(f"Source manifest CSV '{manifest_csv.name}' row {row_num} has blank '{sid_col}'.")
+            normalized = dict(row)
+            normalized["filename"] = (row.get(fname_col) or "").strip()
+            out[sid] = normalized
     return out
 
 
@@ -73,11 +143,67 @@ def assert_inference_only(row: QuestionRow, *, mode: str) -> None:
         )
 
 
+def _extract_source_excerpt(fpath: Path, *, max_chars: int = 3000) -> tuple[str, str]:
+    """Read bounded, format-aware text/table excerpts from PDF, XLSX, CSV, JSON, JSONL, or plain text."""
+    suffix = fpath.suffix.lower()
+    if suffix == ".pdf":
+        pages = extract_pdf_tables_and_text(fpath)
+        parts: list[str] = []
+        for page in pages:
+            page_lines: list[str] = [f"[Page {page['page']}]"]
+            if page["text"]:
+                page_lines.append(str(page["text"]))
+            for tbl in page["tables"]:
+                for row in tbl:
+                    cells = [str(c).strip() if c is not None else "" for c in row]
+                    if any(cells):
+                        page_lines.append(" | ".join(cells))
+            parts.append("\n".join(page_lines))
+        text = "\n\n".join(parts)[:max_chars]
+        locator = f"pages 1-{len(pages)}" if pages else "empty PDF"
+        return text, locator
+
+    if suffix == ".xlsx":
+        tbl = read_xlsx_table(fpath)
+        lines: list[str] = []
+        for row_idx, row in enumerate(tbl["rows"], start=1):
+            cells = [str(c).strip() if c is not None else "" for c in row]
+            if any(cells):
+                lines.append(f"Row {row_idx}: " + " | ".join(cells))
+            if sum(len(x) for x in lines) >= max_chars:
+                break
+        return "\n".join(lines)[:max_chars], f"sheet {tbl['sheet']}"
+
+    if suffix == ".csv":
+        lines = []
+        with fpath.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+            for row_idx, row in enumerate(csv.reader(fh), start=1):
+                if any(c.strip() for c in row):
+                    lines.append(f"Row {row_idx}: " + " | ".join(c.strip() for c in row))
+                if sum(len(x) for x in lines) >= max_chars:
+                    break
+        return "\n".join(lines)[:max_chars], f"rows 1-{len(lines)}"
+
+    if suffix == ".jsonl":
+        lines = []
+        with fpath.open("r", encoding="utf-8", errors="replace") as fh:
+            for line_num, line in enumerate(fh, start=1):
+                if line.strip():
+                    lines.append(f"Line {line_num}: {line.strip()[:600]}")
+                if sum(len(x) for x in lines) >= max_chars:
+                    break
+        return "\n".join(lines)[:max_chars], f"lines 1-{len(lines)}"
+
+    with fpath.open("rb") as fh:
+        raw = fh.read(max_chars * 2)
+    return raw.decode("utf-8", errors="replace")[:max_chars], f"first {max_chars} chars"
+
+
 def _deterministic_tool_solve(
     row: QuestionRow,
     sources_dir: Path,
     manifest: dict[str, dict[str, str]],
-) -> tuple[str | None, list[str]]:
+) -> tuple[str | None, list[str], list[str]]:
     """Run strictly non-generative tools (tables, CSV, CityJSON, GeoJSON, unit math) on named sources."""
     q_low = row.question.lower()
     ctx_low = row.context.lower()
@@ -93,10 +219,14 @@ def _deterministic_tool_solve(
         if candidate.exists():
             resolved_files.append((sid, candidate))
 
-    # 1. CityJSON 3D BAG building height & footprint area in metric CRS.
+    # 1. CityJSON / CityJSONSeq 3D BAG building height & footprint area in metric CRS.
     for sid, fpath in resolved_files:
-        if fpath.suffix.lower() == ".json" and ("cityjson" in fpath.name.lower() or "3dbag" in fpath.name.lower()):
-            m_obj = re.search(r"(NL\.IMBAG\.Pand\.[A-Za-z0-9._-]+|BLDG_[A-Za-z0-9._-]+)", row.question + " " + row.context)
+        if fpath.suffix.lower() in {".json", ".jsonl"} and (
+            "cityjson" in fpath.name.lower() or "3dbag" in fpath.name.lower()
+        ):
+            m_obj = re.search(
+                r"(NL\.IMBAG\.Pand\.[A-Za-z0-9._-]+|BLDG_[A-Za-z0-9._-]+)", row.question + " " + row.context
+            )
             if m_obj:
                 info = inspect_cityjson_building(fpath, m_obj.group(1))
                 evidence.append(f"{sid} ({info['evidence']}, CRS={info['crs']})")
@@ -104,6 +234,7 @@ def _deterministic_tool_solve(
                     f"Building {info['object_id']} has a height of {info['height_m']} m and a "
                     f"footprint area of {info['footprint_area_m2']} m² (computed in {info['crs']}).",
                     evidence,
+                    [],
                 )
 
     # 2. Transit stop_times headway calculation.
@@ -130,6 +261,7 @@ def _deterministic_tool_solve(
                     f"between {m_win.group(1)} and {m_win.group(2)} is {res['mean_headway_min']} minutes "
                     f"across {res['count']} departures.",
                     evidence,
+                    [],
                 )
 
     # 3. Metric buffer count of stops around a WGS84 polygon.
@@ -146,6 +278,7 @@ def _deterministic_tool_solve(
                     f"{res['count']} stops lie within {int(res['buffer_m'])} m of the target polygon "
                     f"(reprojected to {res['metric_crs']}): {', '.join(res['feature_ids'])}.",
                     evidence,
+                    [],
                 )
 
     # 4. Gas m3 -> kWh + payback with Context calorific value & VAT rule.
@@ -153,6 +286,8 @@ def _deterministic_tool_solve(
         if fpath.suffix.lower() == ".xlsx" and ("m3" in q_low or "m³" in q_low or "payback" in q_low):
             tbl = read_xlsx_table(fpath)
             rows = tbl["rows"]
+            if not rows:
+                continue
             headers = [str(h or "").strip().lower() for h in rows[0]]
             m_cal = re.search(r"calorific_kwh_per_m3\s*=\s*(\d+(?:\.\d+)?)", ctx_low)
             m_vat = re.search(r"vat_rate\s*=\s*(\d+(?:\.\d+)?)", ctx_low)
@@ -171,6 +306,7 @@ def _deterministic_tool_solve(
                         f"Annual savings are {kwh:.1f} kWh ({annual_savings:.2f} EUR/year including "
                         f"{int(vat * 100)}% VAT at {cal} kWh/m³), giving a simple payback of {payback} years.",
                         evidence,
+                        [],
                     )
 
     # 5. Trees circumference -> DBH (C/pi) and genus filter (Tilia).
@@ -186,12 +322,15 @@ def _deterministic_tool_solve(
                         continue
                     circ = float(rec.get("circumference_cm") or 0.0)
                     if circumference_to_dbh_cm(circ) >= thresh:
-                        matching_ids.append(f"{rec.get('tree_id')} (row {row_num}, DBH={circumference_to_dbh_cm(circ):.1f} cm)")
+                        matching_ids.append(
+                            f"{rec.get('tree_id')} (row {row_num}, DBH={circumference_to_dbh_cm(circ):.1f} cm)"
+                        )
             evidence.append(f"{sid} ({fpath.name}: {'; '.join(matching_ids)})")
             return (
                 f"{len(matching_ids)} Tilia-genus trees meet DBH >= {thresh:g} cm "
                 f"(computed as circumference / pi): {', '.join(matching_ids)}.",
                 evidence,
+                [],
             )
 
     # 6. Green area in hectares with snapshot precedence or abstention.
@@ -208,6 +347,7 @@ def _deterministic_tool_solve(
                         f"Insufficient evidence: {fpath.name} covers years {covered} only and does not contain "
                         f"ridership data for {req_yr}.",
                         evidence,
+                        [],
                     )
             if "snapshots" in doc:
                 m_snap = re.search(r"snapshot\s*=\s*([0-9-]+)", ctx_low)
@@ -223,15 +363,17 @@ def _deterministic_tool_solve(
                         f"Under the Context snapshot {chosen}, green area within the target district is "
                         f"{ha:.4f} ha ({float(area_m2):,.0f} m²).",
                         evidence,
+                        [],
                     )
 
-    # Fallback: read text excerpts for the generative model.
+    # Fallback: extract format-aware excerpts (PDF/XLSX/CSV/JSON/JSONL/text) to ground the generative model.
     excerpts: list[str] = []
     for sid, fpath in resolved_files:
-        txt = fpath.read_text(encoding="utf-8", errors="replace")[:2000]
-        excerpts.append(f"[{sid} {fpath.name}]\n{txt}")
-        evidence.append(f"{sid} ({fpath.name})")
-    return None, evidence
+        txt, locator = _extract_source_excerpt(fpath)
+        if txt.strip():
+            excerpts.append(f"[{sid} {fpath.name} ({locator})]\n{txt.strip()}")
+            evidence.append(f"{sid} ({fpath.name}, {locator})")
+    return None, evidence, excerpts
 
 
 def run_zindi_pipeline(
@@ -243,16 +385,38 @@ def run_zindi_pipeline(
     gateway: GenerationGateway,
     split: str = "test",
     model_invoke_fn: Any | None = None,
+    sample_submission_md: Path | None = None,
+    enable_thinking: bool = False,
 ) -> dict[str, Any]:
     questions = load_questions_csv(questions_csv, split=split)
     manifest = load_source_manifest(manifest_csv)
+
+    template: SubmissionTemplate | None = None
+    if sample_submission_md is not None and sample_submission_md.exists():
+        template = parse_sample_submission_template(sample_submission_md.read_text(encoding="utf-8"))
+        if template.question_ids:
+            q_ids = {q.question_id for q in questions}
+            t_ids = set(template.question_ids)
+            if q_ids != t_ids:
+                raise CSVSchemaError(
+                    f"Question IDs in '{questions_csv.name}' do not match '{sample_submission_md.name}'. "
+                    f"Missing from CSV: {sorted(t_ids - q_ids)}; Extra in CSV: {sorted(q_ids - t_ids)}."
+                )
+
     entries: list[SubmissionEntry] = []
 
     def _default_offline_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
         _ = (max_new_tokens, seed)
-        # Extract the deterministic tool result line embedded in the prompt when running offline.
-        m = re.search(r"TOOL_RESULT:\s*(.+)", prompt)
-        ans = m.group(1).strip() if m else "Insufficient evidence in the provided source files."
+        m_tool = re.search(r"TOOL_RESULT:\s*(.+)", prompt)
+        if m_tool:
+            ans = m_tool.group(1).strip()
+        else:
+            m_ex = re.search(r"SOURCE_EXCERPTS:\n([\s\S]+?)\nWrite a concise natural English answer", prompt)
+            if m_ex:
+                excerpt_text = m_ex.group(1).strip()
+                ans = f"Source excerpt retrieved (run with ZINDI_USE_LIVE_MODEL=1 for synthesis): {excerpt_text[:400]}"
+            else:
+                ans = "Insufficient evidence in the provided source files."
         approx_tokens = max(1, len(ans.split()) * 2)
         return RawModelOutput(text=ans, generated_token_count=approx_tokens, thinking_token_count=0)
 
@@ -260,27 +424,39 @@ def run_zindi_pipeline(
 
     for row in questions:
         assert_inference_only(row, mode="inference")
-        tool_answer, evidence = _deterministic_tool_solve(row, sources_dir, manifest)
+        tool_answer, evidence, excerpts = _deterministic_tool_solve(row, sources_dir, manifest)
+
+        if tool_answer is not None:
+            evidence_block = f"TOOL_RESULT: {tool_answer}\n"
+        elif excerpts:
+            joined_excerpts = "\n\n".join(excerpts)[:8000]
+            evidence_block = f"SOURCE_EXCERPTS:\n{joined_excerpts}\n"
+        else:
+            evidence_block = "TOOL_RESULT: Insufficient evidence in the provided source files.\n"
 
         prompt = (
             f"Question ID: {row.question_id}\n"
             f"Context: {row.context}\n"
             f"Question: {row.question}\n"
-            f"TOOL_RESULT: {tool_answer or 'Insufficient evidence in the provided source files.'}\n"
-            "Write a concise natural English answer containing only verified elements, exact units, and scope."
+            f"{evidence_block}"
+            "Write a concise natural English answer containing only verified elements, exact units, and scope. "
+            "If the provided evidence does not answer the question, state Insufficient evidence."
         )
-        final_answer = gateway.generate(
+        raw_answer = gateway.generate(
             question_id=row.question_id,
             prompt=prompt,
             max_new_tokens=512,
             invoke_fn=invoker,
             purpose="synthesize_final_answer",
-            enable_thinking=False,
+            enable_thinking=enable_thinking,
         )
+        clean_answer, _ = strip_thinking_blocks(raw_answer)
+        final_answer = clean_answer or "Insufficient evidence in the provided source files."
         entries.append(SubmissionEntry(question_id=row.question_id, answer=final_answer, evidence=evidence))
 
-    md = render_submission_markdown(entries)
-    validation_errors = validate_submission_markdown(md, [q.question_id for q in questions])
+    md = render_submission_markdown(entries, template=template)
+    expected_ids = template.question_ids if (template and template.question_ids) else [q.question_id for q in questions]
+    validation_errors = validate_submission_markdown(md, expected_ids, template=template)
     if validation_errors:
         raise ValueError(f"Generated submission failed validation: {validation_errors}")
 
