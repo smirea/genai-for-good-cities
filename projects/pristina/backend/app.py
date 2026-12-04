@@ -35,6 +35,7 @@ from projects.pristina.backend.domain import (
     evaluate_route_review_flags,
     render_flag_brief_markdown,
     render_flag_brief_pdf,
+    suppress_complaint_breakdown,
 )
 from projects.pristina.backend.seed import (
     ACTIVE_SNAPSHOT_ID,
@@ -333,6 +334,7 @@ def build_app(
         matched = next((r for r in snapshots[snapshot] if r.route_id.upper() == norm_id), None)
         if not matched:
             raise HTTPException(status_code=404, detail=f"ROUTE_NOT_FOUND: {route_id}")
+        suppressed_complaints, suppressed_cells = suppress_complaint_breakdown(matched.complaints_by_neighborhood)
         return {
             "city_id": "pristina",
             "route_id": matched.route_id,
@@ -352,7 +354,9 @@ def build_app(
             "gps_coverage_pct": matched.gps_coverage_pct,
             "data_status": matched.data_status(),
             "complaints_30d_total": matched.complaints_30d_total,
-            "complaints_by_neighborhood": matched.complaints_by_neighborhood,
+            "suppression_k": MIN_FEEDBACK_K,
+            "suppressed_neighborhood_cells": suppressed_cells,
+            "complaints_by_neighborhood": suppressed_complaints,
             "stops": [st.model_dump() for st in matched.stops],
             "evidence_doc_ids": matched.evidence_doc_ids,
             "jurisdiction_note": matched.jurisdiction_note,
@@ -364,18 +368,51 @@ def build_app(
 
     @router.post("/flags/evaluate")
     def evaluate_flags(req: EvaluateFlagsRequest, request: Request) -> dict[str, Any]:
-        _authenticate_staff(request, required_roles=STAFF_ROLES)
+        _authenticate_staff(request, required_roles=PLANNER_ROLES)
         snapshot_id = req.snapshot_id or ACTIVE_SNAPSHOT_ID
         thresholds = req.thresholds or FlagThresholdProfile()
         flags, evaluated_at = _run_evaluation(snapshot_id, thresholds)
         return {
             "city_id": "pristina",
+            "persisted": True,
             "snapshot_id": snapshot_id,
             "threshold_profile_version": thresholds.threshold_profile_version,
             "threshold_profile_status": thresholds.threshold_profile_status,
             "engine_version": ENGINE_VERSION,
             "thresholds": thresholds.model_dump(),
             "evaluated_at": evaluated_at,
+            "flag_count": len(flags),
+            "flags": [f.model_dump() for f in flags],
+            "synthetic_fixture": True,
+            "preparatory_notice": PREPARATORY_NOTICE,
+            "footnote": UNSCR_1244_FOOTNOTE,
+        }
+
+    @router.post("/flags/preview")
+    def preview_flags(req: EvaluateFlagsRequest, request: Request) -> dict[str, Any]:
+        """Read-only threshold simulation available to both mobility_analyst and mobility_planner."""
+        _authenticate_staff(request, required_roles=STAFF_ROLES)
+        snapshot_id = req.snapshot_id or ACTIVE_SNAPSHOT_ID
+        if snapshot_id not in snapshots:
+            raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {snapshot_id}")
+        thresholds = req.thresholds or FlagThresholdProfile()
+        existing = domain_store.latest_dispositions_map()
+        flags = evaluate_route_review_flags(
+            snapshot_id=snapshot_id,
+            routes=snapshots[snapshot_id],
+            neighborhoods=neighborhoods,
+            thresholds=thresholds,
+            existing_dispositions=existing,
+        )
+        return {
+            "city_id": "pristina",
+            "persisted": False,
+            "snapshot_id": snapshot_id,
+            "threshold_profile_version": thresholds.threshold_profile_version,
+            "threshold_profile_status": thresholds.threshold_profile_status,
+            "engine_version": ENGINE_VERSION,
+            "thresholds": thresholds.model_dump(),
+            "evaluated_at": datetime.now(UTC).isoformat(),
             "flag_count": len(flags),
             "flags": [f.model_dump() for f in flags],
             "synthetic_fixture": True,

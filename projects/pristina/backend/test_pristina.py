@@ -41,8 +41,12 @@ class _DirectiveStubLLM(LLMClient):
         return text, "translated" if target_lang == "en" else "ok"
 
 
+def _client(**kwargs: object) -> TestClient:
+    return TestClient(build_app(":memory:", auth_mode="dev", **kwargs))  # type: ignore[arg-type]
+
+
 def test_linja_3_resolves_exclusively_to_route_3_without_3b_or_3c_while_3b_resolves_to_3b() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     headers = _auth_headers("mobility_planner")
 
     r3 = client.post(
@@ -75,7 +79,7 @@ def test_linja_3_resolves_exclusively_to_route_3_without_3b_or_3c_while_3b_resol
 
 
 def test_bregu_i_diellit_variants_return_identical_top_k_document_ids() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     headers = _auth_headers("mobility_planner")
 
     variants = [
@@ -104,7 +108,7 @@ def test_bregu_i_diellit_variants_return_identical_top_k_document_ids() -> None:
 
 
 def test_bare_mati_triggers_clarification_instead_of_guessing() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     headers = _auth_headers("mobility_planner")
 
     resp = client.post(
@@ -123,7 +127,7 @@ def test_bare_mati_triggers_clarification_instead_of_guessing() -> None:
 
 
 def test_fushe_kosove_query_includes_separate_municipality_scope_notice() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     headers = _auth_headers("mobility_planner")
 
     resp = client.post(
@@ -138,7 +142,7 @@ def test_fushe_kosove_query_includes_separate_municipality_scope_notice() -> Non
 
 
 def test_stale_gps_feed_produces_insufficient_evidence_flag_and_never_clean() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     headers = _auth_headers("mobility_planner")
 
     profile = client.get("/api/domain/pristina/routes/4/profile", headers=headers)
@@ -154,7 +158,7 @@ def test_stale_gps_feed_produces_insufficient_evidence_flag_and_never_clean() ->
 
 
 def test_edge_neighborhood_without_nearby_stop_and_high_complaints_triggers_demand_mismatch() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     headers = _auth_headers("mobility_planner")
 
     eval_resp = client.post("/api/domain/pristina/flags/evaluate", headers=headers, json={})
@@ -197,7 +201,7 @@ def test_dual_pass_directive_validator_blocks_directives_in_en_sq_and_sr() -> No
             "sr": "Промените линију 3 и уведите линију за Ветерник.",
         },
     )
-    client = TestClient(build_app(":memory:", llm_client=stub))
+    client = _client(llm_client=stub)
     headers = _auth_headers("mobility_planner")
 
     for lang in ("en", "sq", "sr"):
@@ -212,7 +216,7 @@ def test_dual_pass_directive_validator_blocks_directives_in_en_sq_and_sr() -> No
 
 
 def test_disposition_rbac_audit_log_and_pdf_brief_generation() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     planner_headers = _auth_headers("mobility_planner", sub="gent-1", name="Gent")
     analyst_headers = _auth_headers("mobility_analyst", sub="analyst-1", name="Analyst")
 
@@ -293,7 +297,7 @@ def test_route_review_flag_schema_forbids_proposed_action_field() -> None:
 
 
 def test_feedback_dashboard_enforces_k_ge_5_suppression_and_synthetic_dpia_badge() -> None:
-    client = TestClient(build_app(":memory:"))
+    client = _client()
     headers = _auth_headers("mobility_analyst")
 
     # Even if caller passes min_cell_count=2, backend clamps k >= 5.
@@ -311,3 +315,88 @@ def test_feedback_dashboard_enforces_k_ge_5_suppression_and_synthetic_dpia_badge
     assert data["social_media_sentiment"]["data_origin"] == "synthetic_demo_only_requires_municipal_export_and_dpia"
     assert data["social_media_sentiment"]["requires_dpia"] is True
     assert "1244" in data["footnote"]
+
+
+def test_fable_r3_regressions_directives_analyst_isolation_dispositions_and_small_count_suppression() -> None:
+    # 2.1: Passive, comparative, nominalized directives in en/sq/sr blocked; quoted/attributed resident evidence preserved.
+    bypass_samples = [
+        ("Line 4 should be extended to Kolovica.", "en"),
+        ("The best option is to scrap Line 7C.", "en"),
+        ("Linja 4 duhet zgjatur deri në Kolovicë.", "sq"),
+        ("Линију 4 треба продужити до Коловице.", "sr"),
+        ("Predlažemo ukidanje linije 7C.", "sr"),
+    ]
+    for sample, lang in bypass_samples:
+        cleaned = enforce_preparatory_only_localized(sample, lang, [])
+        assert cleaned != sample, f"Directive bypassed guardrail ({lang}): {sample}"
+        assert not contains_operational_directive(cleaned, "any")
+
+    evidence_sentence = "Residents asked the municipality to add a stop near Veternik South."
+    assert enforce_preparatory_only_en(evidence_sentence, []) == evidence_sentence
+    assert enforce_preparatory_only_localized(evidence_sentence, "en", []) == evidence_sentence
+
+    client = _client()
+    planner_h = _auth_headers("mobility_planner", sub="gent-1", name="Gent")
+    analyst_h = _auth_headers("mobility_analyst", sub="ana-1", name="Ana")
+
+    # 1.4/1.5: Serbian Cyrillic with ј/ћ/ђ and Albanian inflected aliases resolve cleanly.
+    for query, lang, expected_id in [
+        ("Улпијана.", "sr", "PRNBHULPIANA"),
+        ("Колики је интервал на линији 3?", "sr", "PRLINE3"),
+        ("Vonesat e linjës 3.", "sq", "PRLINE3"),
+    ]:
+        r = client.post("/v1/chatqna", headers=planner_h, json={"messages": query, "language": lang, "stream": False})
+        assert r.status_code == 200
+        ids = [e["canonical_id"] for e in r.json()["metadata"]["entity_resolution"]["matched_entities"]]
+        assert expected_id in ids, f"Query '{query}' missed {expected_id}: got {ids}"
+
+    # 2.2: mobility_analyst cannot mutate shared flags (403), can preview without persisting, and relabel keeps dispositions.
+    eval_init = client.post("/api/domain/pristina/flags/evaluate", headers=planner_h, json={})
+    assert eval_init.status_code == 200
+    orig_flags = eval_init.json()["flags"]
+    target_flag_id = orig_flags[0]["flag_id"]
+
+    assert (
+        client.post(
+            "/api/domain/pristina/flags/evaluate",
+            headers=analyst_h,
+            json={"thresholds": {"max_headway_variance_pct": 200.0}},
+        ).status_code
+        == 403
+    )
+    prev = client.post(
+        "/api/domain/pristina/flags/preview",
+        headers=analyst_h,
+        json={"thresholds": {"max_headway_variance_pct": 200.0}},
+    )
+    assert prev.status_code == 200
+    assert prev.json()["persisted"] is False
+    assert len(client.get("/api/domain/pristina/flags", headers=planner_h).json()["flags"]) == len(orig_flags)
+
+    disp = client.post(
+        f"/api/domain/pristina/flags/{target_flag_id}/disposition",
+        headers=planner_h,
+        json={"status": "scheduled_for_review", "note": "Keep across relabel"},
+    )
+    assert disp.status_code == 200
+    relabel = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={"thresholds": {"threshold_profile_version": "placeholder-v1.1"}},
+    )
+    assert relabel.status_code == 200
+    refetched = next(f for f in relabel.json()["flags"] if f["flag_id"] == target_flag_id)
+    assert refetched["disposition"] is not None
+    assert refetched["disposition"]["status"] == "scheduled_for_review"
+
+    # 2.3: Route profiles and complaint_surge metrics never leak raw counts < 5.
+    for rid in ("1A", "3", "3B", "7C"):
+        prof = client.get(f"/api/domain/pristina/routes/{rid}/profile", headers=planner_h).json()
+        for val in prof["complaints_by_neighborhood"].values():
+            if isinstance(val, int):
+                assert val >= 5, f"Route {rid} profile leaked count < 5: {prof['complaints_by_neighborhood']}"
+    for flg in relabel.json()["flags"]:
+        if flg["flag_type"] == "complaint_surge":
+            for val in flg["metrics"]["complaints_by_neighborhood"].values():
+                if isinstance(val, int):
+                    assert val >= 5, f"complaint_surge leaked count < 5: {flg['metrics']}"

@@ -215,54 +215,82 @@ class SocialSentimentItem(BaseModel):
 def build_pristina_glossary() -> EntityGlossary:
     """Build reviewed trilingual/dual-script EntityGlossary for Pristina, Kosovo¹."""
     entries = [
-        # Exact token-boundary Trafiku Urban line identifiers (1, 1A, 3, 3B, 3C, 4, 7C).
+        # Exact token-boundary Trafiku Urban line identifiers (1, 1A, 3, 3B, 3C, 4, 7C) with sq/sr inflections.
         EntityEntry(
             canonical_id="PRLINE1",
             entity_type="bus_route",
             canonical_name="Line 1",
-            aliases=("line 1", "linja 1", "linija 1", "линија 1", "route 1", "bus 1"),
+            aliases=(
+                "line 1", "linja 1", "linjës 1", "linjes 1", "linjën 1", "linjen 1",
+                "linija 1", "liniji 1", "linije 1", "liniju 1",
+                "линија 1", "линији 1", "линије 1", "линију 1", "route 1", "bus 1",
+            ),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRLINE1A",
             entity_type="bus_route",
             canonical_name="Line 1A",
-            aliases=("1a", "1а", "line 1a", "linja 1a", "linija 1a", "линија 1а", "route 1a", "bus 1a"),
+            aliases=(
+                "1a", "1а", "line 1a", "linja 1a", "linjës 1a", "linjes 1a", "linjën 1a", "linjen 1a",
+                "linija 1a", "liniji 1a", "linije 1a", "liniju 1a",
+                "линија 1а", "линији 1а", "линије 1а", "линију 1а", "route 1a", "bus 1a",
+            ),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRLINE3",
             entity_type="bus_route",
             canonical_name="Line 3",
-            aliases=("line 3", "linja 3", "linija 3", "линија 3", "route 3", "bus 3"),
+            aliases=(
+                "line 3", "linja 3", "linjës 3", "linjes 3", "linjën 3", "linjen 3",
+                "linija 3", "liniji 3", "linije 3", "liniju 3",
+                "линија 3", "линији 3", "линије 3", "линију 3", "route 3", "bus 3",
+            ),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRLINE3B",
             entity_type="bus_route",
             canonical_name="Line 3B",
-            aliases=("3b", "3б", "line 3b", "linja 3b", "linija 3b", "линија 3б", "route 3b", "bus 3b"),
+            aliases=(
+                "3b", "3б", "line 3b", "linja 3b", "linjës 3b", "linjes 3b", "linjën 3b", "linjen 3b",
+                "linija 3b", "liniji 3b", "linije 3b", "liniju 3b",
+                "линија 3б", "линији 3б", "линије 3б", "линију 3б", "route 3b", "bus 3b",
+            ),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRLINE3C",
             entity_type="bus_route",
             canonical_name="Line 3C",
-            aliases=("3c", "3ц", "line 3c", "linja 3c", "linija 3c", "линија 3ц", "route 3c", "bus 3c"),
+            aliases=(
+                "3c", "3ц", "line 3c", "linja 3c", "linjës 3c", "linjes 3c", "linjën 3c", "linjen 3c",
+                "linija 3c", "liniji 3c", "linije 3c", "liniju 3c",
+                "линија 3ц", "линији 3ц", "линије 3ц", "линију 3ц", "route 3c", "bus 3c",
+            ),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRLINE4",
             entity_type="bus_route",
             canonical_name="Line 4",
-            aliases=("line 4", "linja 4", "linija 4", "линија 4", "route 4", "bus 4"),
+            aliases=(
+                "line 4", "linja 4", "linjës 4", "linjes 4", "linjën 4", "linjen 4",
+                "linija 4", "liniji 4", "linije 4", "liniju 4",
+                "линија 4", "линији 4", "линије 4", "линију 4", "route 4", "bus 4",
+            ),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRLINE7C",
             entity_type="bus_route",
             canonical_name="Line 7C",
-            aliases=("7c", "7ц", "line 7c", "linja 7c", "linija 7c", "линија 7ц", "route 7c", "bus 7c"),
+            aliases=(
+                "7c", "7ц", "line 7c", "linja 7c", "linjës 7c", "linjes 7c", "linjën 7c", "linjen 7c",
+                "linija 7c", "liniji 7c", "linije 7c", "liniju 7c",
+                "линија 7ц", "линији 7ц", "линије 7ц", "линију 7ц", "route 7c", "bus 7c",
+            ),
             municipality="Pristina",
         ),
         # Neutral trilingual/dual-script Pristina neighborhoods.
@@ -270,35 +298,38 @@ def build_pristina_glossary() -> EntityGlossary:
             canonical_id="PRNBHBREGU",
             entity_type="neighborhood",
             canonical_name="Bregu i Diellit / Sunčani Breg",
-            aliases=("Bregu i Diellit", "Sunčani Breg", "Сунчани Брег", "Suncani Breg", "Sunny Hill"),
+            aliases=(
+                "Bregu i Diellit", "Bregut të Diellit", "Sunčani Breg", "Сунчани Брег",
+                "Sunčanom Bregu", "Сунчаном Брегу", "Suncani Breg", "Sunny Hill",
+            ),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHULPIANA",
             entity_type="neighborhood",
             canonical_name="Ulpiana / Ulpijana",
-            aliases=("Ulpiana", "Ulpijana", "Улпијана"),
+            aliases=("Ulpiana", "Ulpianë", "Ulpianës", "Ulpijana", "Ulpijani", "Улпијана", "Улпијани"),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHDARDANIA",
             entity_type="neighborhood",
             canonical_name="Dardania / Dardanija",
-            aliases=("Dardania", "Dardanija", "Дарданија"),
+            aliases=("Dardania", "Dardanisë", "Dardanija", "Dardaniji", "Дарданија", "Дарданији"),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHARBERIA",
             entity_type="neighborhood",
             canonical_name="Arbëria / Dragodan",
-            aliases=("Arbëria", "Arberia", "Dragodan", "Драгодан"),
+            aliases=("Arbëria", "Arbërisë", "Arberia", "Dragodan", "Dragodanu", "Драгодан", "Драгодану"),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHMATIQAN",
             entity_type="neighborhood",
             canonical_name="Matiqan / Matičane",
-            aliases=("Matiqan", "Matičane", "Maticane", "Матичане"),
+            aliases=("Matiqan", "Matiqanit", "Matičane", "Matičanu", "Maticane", "Матичане", "Матичану"),
             municipality="Pristina",
         ),
         EntityEntry(
@@ -331,35 +362,35 @@ def build_pristina_glossary() -> EntityGlossary:
             canonical_id="PRNBHVETERNIK",
             entity_type="neighborhood",
             canonical_name="Veternik",
-            aliases=("Veternik", "Ветерник"),
+            aliases=("Veternik", "Veterniku", "Veternikut", "Ветерник", "Ветернику"),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHKALABRIA",
             entity_type="neighborhood",
             canonical_name="Kalabria",
-            aliases=("Kalabria", "Kalabrija", "Калабрија"),
+            aliases=("Kalabria", "Kalabrisë", "Kalabrija", "Kalabriji", "Калабрија", "Калабрији"),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHEMSHIR",
             entity_type="neighborhood",
             canonical_name="Emshir",
-            aliases=("Emshir", "Емшир"),
+            aliases=("Emshir", "Emshirit", "Емшир", "Емширу"),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHGERMIA",
             entity_type="neighborhood",
             canonical_name="Gërmia / Germija",
-            aliases=("Gërmia", "Germia", "Germija", "Гермија"),
+            aliases=("Gërmia", "Gërmisë", "Germia", "Germija", "Germiji", "Гермија", "Гермији"),
             municipality="Pristina",
         ),
         EntityEntry(
             canonical_id="PRNBHQENDRA",
             entity_type="neighborhood",
             canonical_name="Qendra / Centar",
-            aliases=("Qendra", "Centar", "Центар", "Pristina Center"),
+            aliases=("Qendra", "Qendër", "Centar", "Centru", "Центар", "Центру", "Pristina Center"),
             municipality="Pristina",
         ),
         # Separate neighboring municipality requiring explicit scope notice.
@@ -386,10 +417,21 @@ def build_pristina_glossary() -> EntityGlossary:
     return EntityGlossary(entries)
 
 
+# Reported resident/evidence attribution prefixes must NEVER be rewritten as assistant directives.
+_EVIDENCE_ATTRIBUTION_RE = re.compile(
+    r"^(?:"
+    r"(?:residents?|riders?|commuters?|citizens?|passengers?|petitioners?|respondents?|complaints?|feedback|surveys?)\s+"
+    r"(?:asked|requested|reported|submitted|noted|stated|called\s+for|demanded|urged|suggested|complained)|"
+    r"(?:banor\w*|qytetar\w*|udhetar\w*|ankes\w*)\s+(?:kerkuan|raportuan|parashtruan|theksuan)|"
+    r"(?:gradjan\w*|stanovnic\w*|putnic\w*|korisnic\w*|zalb\w*|prituzb\w*)\s+(?:su\s+)?(?:trazil\w*|zahteval\w*|prijavil\w*|navel\w*)"
+    r")\b",
+    re.IGNORECASE,
+)
+
 _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?:re-?route|redirect|divert|cancel|abolish|remove|close|eliminate|extend|shorten|discontinue)\s+"
-        r"(?:bus\s+)?(?:line|route|stop|service|corridor)\b",
+        r"\b(?:re-?route|redirect|divert|cancel|scrap|abolish|remove|close|eliminate|extend|shorten|discontinue|split|merge)\s+"
+        r"(?:the\s+|a\s+)?(?:bus\s+)?(?:line|route|stop|service|corridor)\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -403,42 +445,69 @@ _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:should|must|ought\s+to|need\s+to)\s+"
-        r"(?:re-?route|redirect|divert|add|cancel|remove|close|increase|decrease|reduce|change|modify|extend|shorten|deploy|dispatch)\b",
+        r"\b(?:should|must|ought\s+to|need(?:s)?\s+to|will\s+have\s+to)\s+"
+        r"(?:be\s+)?(?:re-?rout\w*|redirect\w*|divert\w*|add\w*|cancel\w*|scrap\w*|abolish\w*|remov\w*|clos\w*|"
+        r"increas\w*|decreas\w*|reduc\w*|cut\w*|chang\w*|modif\w*|extend\w*|shorten\w*|deploy\w*|dispatch\w*|"
+        r"introduc\w*|launch\w*|open\w*|establish\w*|discontinu\w*|split\w*|merg\w*|replac\w*|adjust\w*)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:we\s+)?recommend(?:s|ed|ing)?\s+"
-        r"(?:changing|re-?routing|redirecting|adding|cancel(?:l)?ing|removing|closing|increasing|decreasing|reducing|extending|shortening|modifying|deploying)\b",
+        r"\b(?:we\s+)?(?:recommend(?:s|ed|ing)?|propos(?:e|es|ed|ing)|suggest(?:s|ed|ing)?|advis(?:e|es|ed|ing))\b",
         re.IGNORECASE,
     ),
-    re.compile(r"\b(?:reroute|re-route)\s+(?:line|route|buses|service)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:the\s+)?(?:best|optimal|recommended|preferred)\s+(?:option|action|move|choice|step|course)\s+(?:is|would\s+be)\s+to\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bit\s+is\s+(?:advisable|recommended|best|preferable)\s+to\b", re.IGNORECASE),
 )
 
 # Matched against fold_for_matching() output, covering Albanian diacritics + ASCII and Serbian Cyrillic + Latin.
 _SQ_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?:ndryshoni|devijoni|ridrejtoni|zgjeroni|shkurtoni|anuloni|hiqni|mbyllni|shtoni|hapni|vendosni)\s+"
+        r"\b(?:ndryshoni|devijoni|ridrejtoni|zgjatni|zgjeroni|shkurtoni|anuloni|hiqni|mbyllni|shtoni|hapni|vendosni|nderprisni)\s+"
         r"(?:nje\s+)?(?:linj\w*|rrug\w*|stacion\w*|autobus\w*|orarin)\b"
     ),
     re.compile(r"\b(?:rritni|zvogeloni|ulni|ndryshoni)\s+(?:frekuenc\w*|orarin|interval\w*)\b"),
-    re.compile(r"\b(?:rekomandojme|duhet\s+te)\s+(?:ndrysh\w*|sht\w*|anul\w*|devij\w*|rrit\w*|zvogel\w*|hiqn\w*|mbyll\w*)\b"),
+    re.compile(
+        r"\b(?:duhet|lypset|nevojitet)\s+(?:te\s+)?(?:ndrysh\w*|sht\w*|anul\w*|devij\w*|rrit\w*|zvogel\w*|hiq\w*|heq\w*|"
+        r"mbyll\w*|zgjat\w*|zgjer\w*|shkurt\w*|hap\w*|vendos\w*|ul\w*|pezull\w*|nderpr\w*)\b"
+    ),
+    re.compile(r"\b(?:rekomando\w*|propozo\w*|sugjero\w*|keshillo\w*|opsioni\s+me\s+i\s+mire|zgjidhja\s+me\s+e\s+mire)\b"),
     re.compile(r"\bdevijoni\b"),
 )
 
 _SR_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?:promenite|ukinite|uvedite|dodajte|zatvorite|preusmerite|produzite|skratite|izmenite)\s+"
+        r"\b(?:promenite|ukinite|uvedite|dodajte|zatvorite|preusmerite|produzite|skratite|izmenite|obustavite)\s+"
         r"(?:novu\s+)?(?:linij\w*|stanic\w*|rut\w*|autobus\w*|red\s+voznje)\b"
     ),
     re.compile(r"\b(?:povecajte|smanjite|izmenite|promenite)\s+(?:frekvencij\w*|ucestalost\w*|interval\w*|red\s+voznje)\b"),
-    re.compile(r"\b(?:preporucujemo|treba|morate)\s+(?:promen\w*|izmen\w*|ukin\w*|uved\w*|dod\w*|preusmer\w*|povec\w*|smanj\w*)\b"),
+    re.compile(
+        r"\b(?:treba|morate|mora|neophodno\s+je|potrebno\s+je)\s+(?:da\s+se\s+|se\s+)?(?:promen\w*|izmen\w*|ukin\w*|uved\w*|"
+        r"dod\w*|preusmer\w*|povec\w*|smanj\w*|produz\w*|skrat\w*|zatvor\w*|otvor\w*|uspostav\w*|obustav\w*)\b"
+    ),
+    re.compile(r"\b(?:preporuc\w*|predlaz\w*|predloz\w*|savetuj\w*|najbolj\w*\s+opcij\w*|najbolj\w*\s+resenj\w*)\b"),
     re.compile(r"\bpreusmerite\b"),
 )
 
 
+def _is_quoted_or_attributed_evidence(sentence: str) -> bool:
+    stripped = sentence.strip()
+    if not stripped:
+        return True
+    if stripped.startswith((">", '"', "«", "„", "- **[")):
+        return True
+    if stripped.startswith("[Offline grounded mode:"):
+        return True
+    folded = fold_for_matching(stripped)
+    return bool(_EVIDENCE_ATTRIBUTION_RE.search(folded))
+
+
 def contains_operational_directive(text: str, language: str = "en") -> bool:
-    """Return True if text contains a prescriptive operational transit directive in en, sq, or sr."""
+    """Return True if non-quoted text contains a prescriptive operational transit directive in en, sq, or sr."""
+    if _is_quoted_or_attributed_evidence(text):
+        return False
     if any(pat.search(text) for pat in _EN_DIRECTIVE_PATTERNS):
         return True
     folded = fold_for_matching(text)
@@ -457,7 +526,8 @@ def _neutralize_directives(text: str, *, language: str, check_localized: bool) -
     replaced_any = False
 
     for line in text.splitlines():
-        if not line.strip():
+        stripped_line = line.strip()
+        if not stripped_line or stripped_line.startswith((">", "- **[", "[Offline grounded mode:")):
             out_lines.append(line)
             continue
         sentences = re.split(r"(?<=[.!?])\s+", line)
@@ -488,18 +558,46 @@ def enforce_preparatory_only_localized(text: str, language: str, _sources: list[
     return _neutralize_directives(text, language=lang, check_localized=True)
 
 
+def suppress_complaint_breakdown(
+    counts_by_neighborhood: dict[str, int],
+    *,
+    k: int = MIN_FEEDBACK_K,
+) -> tuple[dict[str, int | str], int]:
+    """Enforce k >= 5 primary and secondary small-count suppression on neighborhood complaint maps."""
+    threshold = max(MIN_FEEDBACK_K, int(k))
+    primary_suppressed = [nbh for nbh, cnt in counts_by_neighborhood.items() if 0 < int(cnt) < threshold]
+    suppressed_keys = set(primary_suppressed)
+
+    # Secondary suppression prevents recovering a lone suppressed cell by subtracting from the route total.
+    if len(suppressed_keys) == 1:
+        unsuppressed = sorted(
+            ((int(cnt), nbh) for nbh, cnt in counts_by_neighborhood.items() if nbh not in suppressed_keys and int(cnt) >= threshold),
+            key=lambda pair: (pair[0], pair[1]),
+        )
+        if unsuppressed:
+            suppressed_keys.add(unsuppressed[0][1])
+
+    out: dict[str, int | str] = {}
+    for nbh, cnt in sorted(counts_by_neighborhood.items()):
+        if nbh in suppressed_keys:
+            out[nbh] = f"<{threshold} (suppressed)" if int(cnt) < threshold else "suppressed (complement protection)"
+        else:
+            out[nbh] = int(cnt)
+    return out, len(suppressed_keys)
+
+
 def _deterministic_flag_id(
     snapshot_id: str,
-    thresholds: FlagThresholdProfile,
+    _thresholds: FlagThresholdProfile,
     flag_type: FlagType,
     location_type: str,
     location_id: str,
 ) -> str:
+    """Key flag IDs stably on (snapshot, location, flag_type) so threshold relabels keep planner dispositions."""
     canonical = json.dumps(
         {
             "engine_version": ENGINE_VERSION,
             "snapshot_id": snapshot_id,
-            "thresholds": thresholds.model_dump(),
             "flag_type": flag_type,
             "location_type": location_type,
             "location_id": location_id,
@@ -624,6 +722,7 @@ def evaluate_route_review_flags(
 
         if route.complaints_30d_total >= thresholds.min_route_complaints_30d:
             fid = _deterministic_flag_id(snapshot_id, thresholds, "complaint_surge", "route", route.route_id)
+            suppressed_map, suppressed_cells = suppress_complaint_breakdown(route.complaints_by_neighborhood)
             flags.append(
                 RouteReviewFlag(
                     flag_id=fid,
@@ -640,7 +739,9 @@ def evaluate_route_review_flags(
                     metrics={
                         "complaints_30d_total": route.complaints_30d_total,
                         "threshold_min_route_complaints_30d": thresholds.min_route_complaints_30d,
-                        "complaints_by_neighborhood": dict(route.complaints_by_neighborhood),
+                        "suppression_k": MIN_FEEDBACK_K,
+                        "suppressed_neighborhood_cells": suppressed_cells,
+                        "complaints_by_neighborhood": suppressed_map,
                     },
                     evidence_doc_ids=list(route.evidence_doc_ids),
                     disposition=dispositions.get(fid),
