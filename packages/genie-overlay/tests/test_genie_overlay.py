@@ -173,18 +173,60 @@ def test_reranker_rank_decay_confidence_and_abstention_on_unrelated_query() -> N
 
 def test_genie_fastapi_enforces_auth_propagates_traceparent_and_streams_sse() -> None:
     store = SQLiteHybridStore(":memory:")
-    app = create_genie_app(city_id="pristina", title="Test Genie", store=store, allow_anonymous_chat=False)
+    app = create_genie_app(
+        city_id="pristina",
+        title="Test Genie",
+        store=store,
+        allow_anonymous_chat=False,
+        auth_mode="dev",
+        reserved_labels={"review_status_approved"},
+    )
     client = TestClient(app)
 
     # Anonymous access rejected with 401 UNAUTHENTICATED.
     r_unauth = client.post("/v1/chatqna", json={"messages": "hello"})
     assert r_unauth.status_code == 401
 
-    token = mint_dev_token(sub="gent-1", name="Gent", roles=["mobility_planner"], city_scope="pristina")
+    # Unsigned dev header forwarding is completely removed (401).
+    r_header = client.post(
+        "/v1/chatqna",
+        headers={"x-genie-actor-sub": "spoof", "x-genie-actor-roles": "mobility_planner"},
+        json={"messages": "hello"},
+    )
+    assert r_header.status_code == 401
+
+    # Token without explicit city_scope is rejected with 403 CITY_SCOPE_MISMATCH.
+    no_scope_tok = mint_dev_token(sub="noscope", name="NoScope", roles=["mobility_planner"])
+    assert client.post("/v1/chatqna", headers={"Authorization": f"Bearer {no_scope_tok}"}, json={"messages": "hi"}).status_code == 403
+
+    # Non-dataprep_admin staff role cannot ingest documents (403).
+    planner_tok = mint_dev_token(sub="gent-1", name="Gent", roles=["mobility_planner"], city_scope="pristina")
+    r_forbid_ingest = client.post(
+        "/v1/dataprep/ingest_document",
+        headers={"Authorization": f"Bearer {planner_tok}"},
+        json={"document_id": "x", "document_name": "X", "content": "test"},
+    )
+    assert r_forbid_ingest.status_code == 403
+
+    # Even dataprep_admin cannot forge a reserved label directly (403).
+    admin_tok = mint_dev_token(
+        sub="admin-1", name="Admin", roles=["mobility_planner", "dataprep_admin"], city_scope="pristina"
+    )
     headers = {
-        "Authorization": f"Bearer {token}",
+        "Authorization": f"Bearer {admin_tok}",
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     }
+    r_reserved = client.post(
+        "/v1/dataprep/ingest_document",
+        headers=headers,
+        json={
+            "document_id": "forged",
+            "document_name": "Forged",
+            "content": "forged",
+            "categoryLabels": ["review_status_approved"],
+        },
+    )
+    assert r_reserved.status_code == 403
 
     r_ingest = client.post(
         "/v1/dataprep/ingest_document",
@@ -214,9 +256,60 @@ def test_genie_fastapi_enforces_auth_propagates_traceparent_and_streams_sse() ->
     assert r_src.status_code == 200
     assert r_src.json()["document_id"] == "tu-line4"
 
-    r_traces = client.get("/v1/traces", params={"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"})
+    r_traces = client.get("/v1/traces", headers=headers, params={"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"})
     span_names = {s["name"] for s in r_traces.json()["spans"]}
     assert {"chatqna.orchestrate", "retriever.hybrid_search", "reranker.rerank"}.issubset(span_names)
+    store.close()
+
+
+def test_glossary_handles_punctuation_serbian_macedonian_letters_and_no_double_protect() -> None:
+    glossary = EntityGlossary(
+        [
+            EntityEntry(canonical_id="PRLINE3", entity_type="route", canonical_name="Line 3", aliases=("linja 3", "линија 3")),
+            EntityEntry(canonical_id="PRLINE3B", entity_type="route", canonical_name="Line 3B", aliases=("3b", "3б")),
+            EntityEntry(canonical_id="PRNBHULPIANA", entity_type="neighborhood", canonical_name="Ulpiana", aliases=("Улпијана",)),
+            EntityEntry(canonical_id="SKP-MUN-SARAJ", entity_type="municipality", canonical_name="Saraj", aliases=("Сарај",)),
+            EntityEntry(canonical_id="INFRA-CTP", entity_type="heating", canonical_name="CTP", aliases=("ЦТП",), scope_notice="Municipal CTP notice"),
+        ]
+    )
+
+    # Trailing periods, slashes, and Cyrillic ј/ћ/ђ all resolve cleanly.
+    assert [e["canonical_id"] for e in glossary.protect("Tell me about Line 3.").matched_entities] == ["PRLINE3"]
+    assert {e["canonical_id"] for e in glossary.protect("Line 3/3B headway").matched_entities} == {"PRLINE3", "PRLINE3B"}
+    assert [e["canonical_id"] for e in glossary.protect("Улпијана.").matched_entities] == ["PRNBHULPIANA"]
+    assert [e["canonical_id"] for e in glossary.protect("Сарај.").matched_entities] == ["SKP-MUN-SARAJ"]
+    assert [e["canonical_id"] for e in glossary.protect("Линија 3.").matched_entities] == ["PRLINE3"]
+    ctp = glossary.protect("ЦТП.")
+    assert [e["canonical_id"] for e in ctp.matched_entities] == ["INFRA-CTP"]
+    assert ctp.scope_notices == ["Municipal CTP notice"]
+
+    # Outbound preserve_surface protection never duplicates canonical IDs or mutates citations.
+    sample = "Based on **[1] Line 3 Schedule (page:1)**: Line 3 [PRLINE3] serves Ulpiana."
+    out_p = glossary.protect(sample, preserve_surface=True)
+    restored = out_p.restore(out_p.protected_text)
+    assert restored == sample
+
+
+def test_offline_translation_reports_offline_passthrough_instead_of_ok() -> None:
+    store = SQLiteHybridStore(":memory:")
+    store.ingest_chunks(
+        document_id="doc-1",
+        document_name="Line 3 Schedule",
+        url="/v1/documents/doc-1/source",
+        graph_name="GRAPH",
+        language="en",
+        category_labels=["routes"],
+        service_labels=[],
+        units=[("page:1", "Line 3 operates every 10 minutes between Matiqan and Bardhosh.", "orig", {})],
+    )
+    orch = ChatQnAOrchestrator(store, allowed_languages={"sq", "sr", "en"})
+    res = orch.run(
+        ChatCompletionRequest(messages="Line 3 headway", language="sq"),
+        trace_id="2" * 32,
+    )
+    assert res.metadata.query_translation_status == "offline_passthrough"
+    assert res.metadata.translation_status == "offline_passthrough"
+    assert "Offline grounded mode" in res.text
     store.close()
 
 

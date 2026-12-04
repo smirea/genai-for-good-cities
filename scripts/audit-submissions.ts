@@ -4,7 +4,25 @@ import { join, resolve } from "node:path";
 import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
-const CITIES = ["pristina", "rivne", "skopje"] as const;
+const KNOWN_CITIES = ["pristina", "rivne", "skopje"] as const;
+
+function detectCities(): Array<(typeof KNOWN_CITIES)[number]> {
+  const argIdx = Bun.argv.indexOf("--city");
+  if (argIdx >= 0 && Bun.argv[argIdx + 1]) {
+    const requested = Bun.argv[argIdx + 1]!;
+    if (!KNOWN_CITIES.includes(requested as (typeof KNOWN_CITIES)[number])) {
+      console.error(`Unknown city '${requested}'. Expected one of: ${KNOWN_CITIES.join(", ")}`);
+      process.exit(1);
+    }
+    return [requested as (typeof KNOWN_CITIES)[number]];
+  }
+  const projectsDir = join(ROOT, "projects");
+  if (!existsSync(projectsDir)) return [...KNOWN_CITIES];
+  const present = KNOWN_CITIES.filter((c) => existsSync(join(projectsDir, c)));
+  return present.length > 0 ? present : [...KNOWN_CITIES];
+}
+
+const CITIES = detectCities();
 
 const REQUIRED_DOSSIER_FILES = [
   "narrative-proposal.md",
@@ -15,9 +33,16 @@ const REQUIRED_DOSSIER_FILES = [
   "submission-checklist.md",
 ];
 
-// Official Rules §16(E): avoid naming third-party cloud/commercial brands in submissions.
-const FORBIDDEN_BRANDS = [/\bAWS\b/, /\bAmazon Web Services\b/i, /\bGoogle Cloud\b/i, /\bAzure\b/, /\bOpenAI API\b/i, /\bAnthropic\b/i];
-// Official Rules §16(B): no real PII emails in submission docs (allow example.com/placeholder domains).
+// Automated denylist for major proprietary cloud/API vendors (not an exhaustive trademark clearance).
+const FORBIDDEN_COMMERCIAL_VENDORS = [
+  /\bAWS\b/,
+  /\bAmazon Web Services\b/i,
+  /\bGoogle Cloud\b/i,
+  /\bAzure\b/,
+  /\bOpenAI API\b/i,
+  /\bAnthropic\b/i,
+];
+// Automated check for non-placeholder email addresses in submission docs (Rules §16B).
 const REAL_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|gov)|placeholder\.invalid)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 
 function walkFiles(dir: string): string[] {
@@ -77,9 +102,9 @@ for (const city of CITIES) {
     if (text.trim().length < 400) {
       failures.push(`${city}: submission/${doc} is unexpectedly short (${text.trim().length} chars)`);
     }
-    for (const pat of FORBIDDEN_BRANDS) {
+    for (const pat of FORBIDDEN_COMMERCIAL_VENDORS) {
       if (pat.test(text)) {
-        failures.push(`${city}: submission/${doc} contains third-party brand matching ${pat} (Rules §16E)`);
+        failures.push(`${city}: submission/${doc} matches commercial cloud/API vendor denylist ${pat}`);
       }
     }
     const emails = text.match(REAL_EMAIL_RE);
@@ -107,7 +132,6 @@ for (const city of CITIES) {
     }
   }
 
-  // Ensure frontend and backend directories exist.
   if (!existsSync(join(cityDir, "backend", "app.py"))) {
     failures.push(`${city}: missing backend/app.py`);
   }
@@ -115,7 +139,6 @@ for (const city of CITIES) {
     failures.push(`${city}: missing frontend/package.json`);
   }
 
-  // Check Pristina frontend includes UNSCR 1244 reference.
   if (city === "pristina") {
     const feFiles = walkFiles(join(cityDir, "frontend", "src"));
     const has1244 = feFiles.some((f) => readFileSync(f, "utf8").includes("1244"));
@@ -136,4 +159,8 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log("SUBMISSION AUDIT PASSED: all 3 cities satisfy manifest, dossier, Rules §7/§9/§16, and city guardrails.");
+console.log(
+  `SUBMISSION CHECKS PASSED (${CITIES.join(", ")}): verified manifest schema, 6-doc dossier completeness, ` +
+    "commercial-vendor denylist (6 patterns), non-placeholder email PII scan, and city guardrails " +
+    "(manual check still required for [FILL_IN] placeholders and §16E open-source trademark guidance).",
+);

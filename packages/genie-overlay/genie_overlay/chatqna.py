@@ -16,6 +16,7 @@ from genie_overlay.protocol import (
     ChatQnAResponse,
     ChatResponseMetadata,
     EntityResolutionInfo,
+    RequestContext,
     SourceDocument,
 )
 from genie_overlay.reranker import rerank_chunks
@@ -65,8 +66,15 @@ class ChatQnAOrchestrator:
         enforce_abstention: bool = True,
         abstention_message: str | None = None,
         post_processor: Callable[[str, list[SourceDocument]], str] | None = None,
+        context_post_processor: Callable[
+            [str, list[SourceDocument], RequestContext | None, dict[str, str]], str
+        ]
+        | None = None,
         post_translate_processor: Callable[[str, str, list[SourceDocument]], str] | None = None,
         allowed_languages: set[str] | None = None,
+        required_labels: list[str] | None = None,
+        required_graphs: list[str] | None = None,
+        exclude_legacy: bool = False,
     ) -> None:
         self.store = store
         self.glossary = glossary or EntityGlossary()
@@ -80,9 +88,13 @@ class ChatQnAOrchestrator:
             or "Insufficient verified evidence in the approved municipal knowledge base to answer this request."
         )
         self.post_processor = post_processor
+        self.context_post_processor = context_post_processor
         self.post_translate_processor = post_translate_processor
         self.registry = load_language_registry()
         self.allowed_languages = allowed_languages or set(self.registry["languages"].keys())
+        self.required_labels = list(required_labels or [])
+        self.required_graphs = list(required_graphs or [])
+        self.exclude_legacy = bool(exclude_legacy)
 
     def _extract_query_and_history(self, req: ChatCompletionRequest) -> tuple[str, list[dict[str, str]]]:
         if isinstance(req.messages, str):
@@ -111,7 +123,9 @@ class ChatQnAOrchestrator:
         *,
         trace_id: str,
         parent_span_id: str | None = None,
+        request_headers: dict[str, str] | None = None,
     ) -> ChatQnAResponse:
+        headers_map = {k.lower(): v for k, v in (request_headers or {}).items()}
         query_text, history = self._extract_query_and_history(req)
         with self.traces.span(
             "genieai-chatqna",
@@ -144,7 +158,11 @@ class ChatQnAOrchestrator:
                         retrieval_confidence_score=0.0,
                         confidence_score=0.0,
                         is_grounded=False,
-                        query_translation_status="passthrough_english" if resolved_lang == "en" else "translated",
+                        query_translation_status=(
+                            "passthrough_english"
+                            if resolved_lang == "en"
+                            else ("translated" if self.llm.vllm_endpoint else "offline_passthrough")
+                        ),
                         translation_status="refused" if lang_refused else None,
                         runtime_mode="vllm-openai" if self.llm.vllm_endpoint else "local-grounded",
                         trace_id=trace_id,
@@ -168,9 +186,10 @@ class ChatQnAOrchestrator:
                     "translated",
                     "passthrough_english",
                     "passthrough_unknown_language",
+                    "offline_passthrough",
                     "fallback_timeout",
                     "fallback_error",
-                } else "translated"
+                } else "offline_passthrough"
             root_span.attributes["rag.translation.query_status"] = q_trans_status
 
             ctx = req.context
@@ -179,11 +198,23 @@ class ChatQnAOrchestrator:
                 ctx.categoryLabels if ctx else None,
                 ctx.serviceLabels if ctx else None,
             )
+            for req_lbl in self.required_labels:
+                if req_lbl not in labels:
+                    labels.append(req_lbl)
+            graphs = list(ctx.authorized_graph_names) if ctx and ctx.authorized_graph_names else []
+            if self.required_graphs:
+                if graphs:
+                    graphs = [g for g in graphs if g in self.required_graphs] or list(self.required_graphs)
+                else:
+                    graphs = list(self.required_graphs)
+            no_legacy = self.exclude_legacy or (
+                bool(ctx.exclude_legacy) if ctx and ctx.exclude_legacy is not None else False
+            )
             search_start = encode_search_start(
                 base_mode="chunk",
                 labels=labels or None,
-                graphs=ctx.authorized_graph_names if ctx else None,
-                no_legacy=bool(ctx.exclude_legacy) if ctx and ctx.exclude_legacy is not None else False,
+                graphs=graphs or None,
+                no_legacy=no_legacy,
                 sticky=ctx.sticky_graph_names if ctx else None,
             )
 
@@ -272,16 +303,24 @@ class ChatQnAOrchestrator:
 
             if self.post_processor:
                 answer_text = self.post_processor(answer_text, source_docs)
+            if self.context_post_processor:
+                answer_text = self.context_post_processor(answer_text, source_docs, req.context, headers_map)
 
             translation_status: str | None = None
             if lang_refused:
                 translation_status = "refused"
             elif resolved_lang != "en":
-                out_protected = self.glossary.protect(answer_text)
+                out_protected = self.glossary.protect(answer_text, preserve_surface=True)
                 translated, status = self.llm.translate(
                     out_protected.protected_text, source_lang="en", target_lang=resolved_lang
                 )
-                if status in {"fallback_timeout", "fallback_error"}:
+                if status == "offline_passthrough":
+                    translation_status = "offline_passthrough"
+                    answer_text = (
+                        f"[Offline grounded mode: neural translation to '{resolved_lang}' requires a live vLLM "
+                        f"endpoint; showing sourced English SSOT text]\n\n{out_protected.restore(translated)}"
+                    )
+                elif status in {"fallback_timeout", "fallback_error"}:
                     translation_status = "failed"
                     answer_text = (
                         f"[Translation to '{resolved_lang}' unavailable ({status}); "
@@ -318,8 +357,14 @@ class ChatQnAOrchestrator:
         *,
         trace_id: str,
         parent_span_id: str | None = None,
+        request_headers: dict[str, str] | None = None,
     ) -> Iterator[str]:
-        result = self.run(req, trace_id=trace_id, parent_span_id=parent_span_id)
+        result = self.run(
+            req,
+            trace_id=trace_id,
+            parent_span_id=parent_span_id,
+            request_headers=request_headers,
+        )
         streaming_translation = os.getenv("STREAMING_TRANSLATION_ENABLED", "0") == "1"
         words = result.text.split(" ")
         chunk_size = 8

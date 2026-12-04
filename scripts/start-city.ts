@@ -30,18 +30,24 @@ console.log(`  Shared BFF   : http://127.0.0.1:${bff}`);
 console.log(`  Vue 3 Web UI : http://127.0.0.1:${frontend}`);
 console.log("Press Ctrl+C to stop all three processes cleanly.\n");
 
+const devEnv = {
+  ...process.env,
+  GENIE_AUTH_MODE: process.env.GENIE_AUTH_MODE ?? "dev",
+  BFF_HOST: process.env.BFF_HOST ?? "127.0.0.1",
+};
+
 const procs = [
   Bun.spawn(
     ["uv", "run", "uvicorn", `projects.${city}.backend.app:app`, "--host", "127.0.0.1", "--port", String(opea)],
-    { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
+    { cwd: ROOT, env: devEnv, stdout: "inherit", stderr: "inherit" },
   ),
   Bun.spawn(
     ["bun", "packages/genie-bff/src/cli.ts", "--manifest", manifestPath],
-    { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
+    { cwd: ROOT, env: devEnv, stdout: "inherit", stderr: "inherit" },
   ),
   Bun.spawn(
     ["bun", "run", "--cwd", join(ROOT, "projects", city, "frontend"), "dev", "--", "--port", String(frontend)],
-    { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
+    { cwd: ROOT, env: devEnv, stdout: "inherit", stderr: "inherit" },
   ),
 ];
 

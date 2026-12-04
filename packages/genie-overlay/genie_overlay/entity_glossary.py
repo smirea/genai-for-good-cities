@@ -88,25 +88,54 @@ class EntityGlossary:
 
     @staticmethod
     def _find_folded_spans(original: str, folded_term: str) -> list[tuple[int, int]]:
-        """Locate exact token-boundary spans in `original` whose folded form matches `folded_term`."""
-        words = list(re.finditer(r"[0-9A-Za-zÀ-žА-яЁёЇїІіЄєҐґЃѓЌќЅѕЉљЊњЏџ._:/-]+", original))
+        """Locate exact token-boundary spans in `original` whose folded form matches `folded_term`.
+
+        Uses Unicode word classes (`[^\\W_]`) so Serbian/Macedonian/Ukrainian/Albanian letters
+        (including `ј ћ ђ ѓ ќ ѕ љ њ џ ї і є ґ ë ç`) never split, and keeps punctuation like `. : -`
+        or numeric `/\\d+` only inside code tokens so sentence-final punctuation and `Line 3/3B`
+        resolve cleanly.
+        """
+        # Skip already-protected placeholders (`__ENT_0__`, `__URL_0__`, `__CODE_0__`) and `[CANONICAL_ID]` brackets.
+        # Keep `. : -` inside code tokens and `/\d+` only for numeric parcel fractions like `1234/1` (not `3/3B`).
+        token_re = re.compile(
+            r"__[A-Z]+_\d+__|\[[^\]]+\]|(?:[^\W_]|[²³])+(?:[._:-](?:[^\W_]|[²³])+|/\d+(?![^\W\d_]))*"
+        )
+        words = list(token_re.finditer(original))
         target_tokens = folded_term.split(" ")
         n_target = len(target_tokens)
         if n_target == 0 or len(words) < n_target:
             return []
 
-        folded_words = [fold_for_matching(m.group(0)) for m in words]
+        folded_words: list[str | None] = []
+        for m in words:
+            tok = m.group(0)
+            if (tok.startswith("__") and tok.endswith("__")) or (tok.startswith("[") and tok.endswith("]")):
+                folded_words.append(None)
+            else:
+                folded_words.append(fold_for_matching(tok))
+
         spans: list[tuple[int, int]] = []
         i = 0
         while i <= len(words) - n_target:
-            if folded_words[i : i + n_target] == target_tokens:
-                spans.append((words[i].start(), words[i + n_target - 1].end()))
+            window = folded_words[i : i + n_target]
+            if any(w is None for w in window):
+                i += 1
+                continue
+            if window == target_tokens:
+                start = words[i].start()
+                end = words[i + n_target - 1].end()
+                # Skip spans already canonicalized as `Name [CANONICAL_ID]`.
+                tail = original[end:]
+                if re.match(r"^\s+\[[A-Za-z0-9_.:-]+\]", tail):
+                    i += n_target
+                    continue
+                spans.append((start, end))
                 i += n_target
             else:
                 i += 1
         return spans
 
-    def protect(self, text: str) -> ProtectedQuery:
+    def protect(self, text: str, *, preserve_surface: bool = False) -> ProtectedQuery:
         protected = text
         placeholders: dict[str, str] = {}
         matched: list[dict[str, str]] = []
@@ -126,6 +155,19 @@ class EntityGlossary:
             return token
 
         protected = re.sub(r"https?://\S+", _replace_url, protected)
+
+        # In outbound preserve_surface mode, protect cited document labels like `**[1] Name (loc)**` verbatim.
+        if preserve_surface:
+            cite_idx = 0
+
+            def _replace_cite(match: re.Match[str]) -> str:
+                nonlocal cite_idx
+                token = f"__CITE_{cite_idx}__"
+                placeholders[token] = match.group(0)
+                cite_idx += 1
+                return token
+
+            protected = re.sub(r"\*\*\[\d+\][^*]+\*\*", _replace_cite, protected)
 
         ent_idx = 0
         for folded_term in self._sorted_folded:
@@ -172,13 +214,12 @@ class EntityGlossary:
                     )
                     continue
 
-            token = f"__ENT_{ent_idx}__"
-            ent_idx += 1
-            replacement = f"{entry.canonical_name} [{entry.canonical_id}]"
-            placeholders[token] = replacement
-
             # Replace spans from right to left so character offsets remain valid.
             for start, end in reversed(spans):
+                token = f"__ENT_{ent_idx}__"
+                ent_idx += 1
+                surface = protected[start:end]
+                placeholders[token] = surface if preserve_surface else f"{entry.canonical_name} [{entry.canonical_id}]"
                 protected = protected[:start] + token + protected[end:]
 
             if entry.scope_notice and entry.scope_notice not in scope_notices:

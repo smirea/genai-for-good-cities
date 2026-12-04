@@ -25,6 +25,7 @@ class RequestContext(BaseModel):
     mode: str | None = None
     exclude_legacy: bool | None = None
     sticky_graph_names: list[str] | None = None
+    profile_id: str | None = None
 
 
 class ChatMessage(BaseModel):
@@ -85,10 +86,11 @@ class ChatResponseMetadata(BaseModel):
         "translated",
         "passthrough_english",
         "passthrough_unknown_language",
+        "offline_passthrough",
         "fallback_timeout",
         "fallback_error",
     ]
-    translation_status: Literal["ok", "refused", "failed"] | None = None
+    translation_status: Literal["ok", "offline_passthrough", "refused", "failed"] | None = None
     self_confidence: float | None = None
     runtime_mode: Literal["local-grounded", "vllm-openai", "opea"]
     trace_id: str

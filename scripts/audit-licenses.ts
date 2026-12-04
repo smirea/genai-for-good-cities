@@ -67,7 +67,7 @@ entries = []
 site_roots = set()
 for d in sorted(md.distributions(), key=lambda x: x.metadata["Name"].lower()):
     name = d.metadata["Name"]
-    if name in ("genie-overlay", "zindi-assessment", "genai-for-good-cities"):
+    if name in ("genie-overlay", "zindi-assessment") or name.startswith("genai-for-good-"):
         continue
     ver = d.version
     expr = d.metadata.get("License-Expression") or ""

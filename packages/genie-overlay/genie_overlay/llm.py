@@ -160,4 +160,4 @@ class LLMClient:
                 return text, "fallback_error"
 
         # Offline local mode preserves protected canonical entities without fabricating translations.
-        return text, "translated" if target_lang == "en" else "ok"
+        return text, "offline_passthrough"

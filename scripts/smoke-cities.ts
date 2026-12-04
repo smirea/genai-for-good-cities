@@ -33,9 +33,14 @@ async function withCityStack(
   const manifest = loadCityManifest(resolve(ROOT, "projects", city, "city.manifest.json"));
   const opeaProc = Bun.spawn(
     ["uv", "run", "uvicorn", `projects.${city}.backend.app:app`, "--host", "127.0.0.1", "--port", String(opeaPort)],
-    { cwd: ROOT, stdout: "pipe", stderr: "pipe" },
+    { cwd: ROOT, env: { ...process.env, GENIE_AUTH_MODE: "dev" }, stdout: "pipe", stderr: "pipe" },
   );
-  const bff = startBffServer(manifest, { port: bffPort, opeaUrl: `http://127.0.0.1:${opeaPort}` });
+  const bff = startBffServer(manifest, {
+    hostname: "127.0.0.1",
+    port: bffPort,
+    opeaUrl: `http://127.0.0.1:${opeaPort}`,
+    authMode: "dev",
+  });
   try {
     await waitForHealth(`http://127.0.0.1:${opeaPort}/health`);
     await fn(`http://127.0.0.1:${bffPort}`);

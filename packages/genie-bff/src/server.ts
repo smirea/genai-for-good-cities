@@ -13,13 +13,17 @@ export interface BffActor {
 
 export interface BffOptions {
   opeaUrl?: string;
+  hostname?: string;
   port?: number;
   authMode?: "dev" | "keycloak";
   devSecret?: string;
   keycloakInternalUrl?: string;
+  keycloakIssuerUrl?: string;
   keycloakRealm?: string;
   fetchImpl?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
+
+const DEFAULT_DEV_SECRET = "genie-local-dev-secret-change-in-prod";
 
 function randomHex(bytes: number): string {
   const arr = new Uint8Array(bytes);
@@ -64,14 +68,31 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
     /\/+$/,
     "",
   );
-  const authMode = (options.authMode ?? (process.env.GENIE_AUTH_MODE === "keycloak" ? "keycloak" : "dev")) as
-    | "dev"
-    | "keycloak";
-  const devSecretBytes = new TextEncoder().encode(
-    options.devSecret ?? process.env.GENIE_DEV_JWT_SECRET ?? "genie-local-dev-secret-change-in-prod",
-  );
+  const rawAuthMode = (options.authMode ?? process.env.GENIE_AUTH_MODE ?? "").trim().toLowerCase();
+  if (rawAuthMode !== "dev" && rawAuthMode !== "keycloak") {
+    throw new Error(
+      `GENIE_AUTH_MODE must be explicitly set to 'keycloak' or 'dev' (got '${rawAuthMode || "<unset>"}'). Refusing implicit dev auth.`,
+    );
+  }
+  const authMode: "dev" | "keycloak" = rawAuthMode;
+  const rawDevSecret = options.devSecret ?? process.env.GENIE_DEV_JWT_SECRET ?? "";
+  if (authMode === "keycloak" && rawDevSecret === DEFAULT_DEV_SECRET) {
+    throw new Error("Default dev JWT secret must not be configured in keycloak mode.");
+  }
+  if (authMode === "dev" && !rawDevSecret && process.env.NODE_ENV === "production") {
+    throw new Error("GENIE_DEV_JWT_SECRET must be set explicitly when NODE_ENV=production.");
+  }
+  const devSecretBytes = new TextEncoder().encode(rawDevSecret || DEFAULT_DEV_SECRET);
   const keycloakUrl = (options.keycloakInternalUrl ?? process.env.KEYCLOAK_INTERNAL_URL ?? "").replace(/\/+$/, "");
-  const keycloakRealm = options.keycloakRealm ?? process.env.KEYCLOAK_REALM ?? "genie-ai";
+  const keycloakRealm = options.keycloakRealm ?? process.env.KEYCLOAK_REALM ?? "genie-cities";
+  const keycloakIssuerUrl = (
+    options.keycloakIssuerUrl ??
+    process.env.KEYCLOAK_ISSUER_URL ??
+    (keycloakUrl ? `${keycloakUrl}/realms/${keycloakRealm}` : "")
+  ).replace(/\/+$/, "");
+  if (authMode === "keycloak" && !keycloakUrl) {
+    throw new Error("KEYCLOAK_INTERNAL_URL is required when GENIE_AUTH_MODE=keycloak.");
+  }
   const fetcher = options.fetchImpl ?? fetch;
 
   let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
@@ -106,7 +127,7 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
           jwks = createRemoteJWKSet(new URL(`${keycloakUrl}/realms/${keycloakRealm}/protocol/openid-connect/certs`));
         }
         const verified = await jwtVerify(token, jwks, {
-          issuer: `${keycloakUrl}/realms/${keycloakRealm}`,
+          issuer: keycloakIssuerUrl,
         });
         payload = verified.payload as Record<string, unknown>;
       } else {
@@ -114,8 +135,8 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
         payload = verified.payload as Record<string, unknown>;
       }
 
-      const cityScope = typeof payload.city_scope === "string" ? payload.city_scope : manifest.city_id;
-      if (cityScope !== manifest.city_id) {
+      const cityScope = typeof payload.city_scope === "string" ? payload.city_scope.trim() : "";
+      if (!cityScope || cityScope !== manifest.city_id) {
         return jsonResponse({ detail: "CITY_SCOPE_MISMATCH" }, 403);
       }
       const roles = new Set<string>();
@@ -206,6 +227,11 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
     if (url.pathname === "/api/dev/token" && req.method === "POST") {
       if (authMode !== "dev") {
         return jsonResponse({ detail: "DEV_TOKEN_DISABLED_IN_KEYCLOAK_MODE" }, 403);
+      }
+      const host = url.hostname.toLowerCase();
+      const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+      if (!isLoopback && process.env.GENIE_DEV_ALLOW_REMOTE_TOKEN !== "1") {
+        return jsonResponse({ detail: "DEV_TOKEN_LOOPBACK_ONLY" }, 403);
       }
       const body = (await req.json()) as { sub?: string; name?: string; roles?: string[] };
       const validRoleIds = new Set(manifest.roles.map((r) => r.id));
@@ -355,9 +381,11 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
 }
 
 export function startBffServer(manifest: CityManifest, options: BffOptions = {}) {
+  const hostname = options.hostname ?? process.env.BFF_HOST ?? "127.0.0.1";
   const port = options.port ?? Number(process.env.BFF_PORT ?? manifest.ports.bff);
   const handler = createBffHandler(manifest, options);
   return Bun.serve({
+    hostname,
     port,
     fetch: handler,
   });

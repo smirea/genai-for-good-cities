@@ -51,19 +51,24 @@ const manifest: CityManifest = {
   default_language: "en",
   ports: { opea: OPEA_PORT, bff: BFF_PORT, frontend: 5199 },
   okf: { mode: "hybrid", default_graph: "GRAPH", authorized_graphs: ["OKF_ref_v1"] },
-  roles: [{ id: "planner", label: "Planner", description: "Test planner", can_write: true }],
+  roles: [
+    { id: "planner", label: "Planner", description: "Test planner", can_write: true },
+    { id: "dataprep_admin", label: "Dataprep Admin", description: "Test dataprep admin", can_write: true },
+  ],
   disclaimers: { banner: "Reference slice verification." },
   feature_flags: {},
 };
 
 const opeaProc = Bun.spawn(
   ["uv", "run", "uvicorn", "ref_app:app", "--app-dir", tmp, "--host", "127.0.0.1", "--port", String(OPEA_PORT)],
-  { cwd: ROOT, stdout: "pipe", stderr: "pipe" },
+  { cwd: ROOT, env: { ...process.env, GENIE_AUTH_MODE: "dev" }, stdout: "pipe", stderr: "pipe" },
 );
 
 const bffServer = startBffServer(manifest, {
+  hostname: "127.0.0.1",
   port: BFF_PORT,
   opeaUrl: `http://127.0.0.1:${OPEA_PORT}`,
+  authMode: "dev",
 });
 
 async function waitForHealth(url: string, timeoutMs = 15000): Promise<void> {
@@ -106,7 +111,11 @@ try {
     await fetch(`${base}/api/dev/token`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sub: "ref-planner", name: "Reference Planner", roles: ["planner"] }),
+      body: JSON.stringify({
+        sub: "ref-planner",
+        name: "Reference Planner",
+        roles: ["planner", "dataprep_admin"],
+      }),
     })
   ).json()) as { access_token: string };
   const authHeaders = {

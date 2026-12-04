@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # GENIE.AI Cities Edition Production Overlay (OSI-Permissive Profile)
-# Layer on top of upstream ITU GENIE.AI commit 0908ca9cba375af3abb3bc7c796a6dbad463bf92:
-#   docker compose -f <upstream>/docker-compose.yaml -f infra/genie-ai/docker-compose.override.yaml up -d
+# Run directly from repository root:
+#   docker compose -f infra/genie-ai/docker-compose.override.yaml up -d
+# Or layer over upstream ITU GENIE.AI commit 0908ca9cba375af3abb3bc7c796a6dbad463bf92 with REPO_ROOT set:
+#   REPO_ROOT=$PWD docker compose -f <upstream>/docker-compose.yaml -f infra/genie-ai/docker-compose.override.yaml up -d
 
 services:
   arangodb:
@@ -50,15 +52,16 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-change-me-local}
+      KC_HOSTNAME_STRICT: "false"
     volumes:
-      - ../keycloak/realm-cities-template.json:/opt/keycloak/data/import/realm-cities.json:ro
+      - ${REPO_ROOT:-../..}/infra/keycloak/realm-cities-template.json:/opt/keycloak/data/import/realm-cities.json:ro
     ports:
       - "8080:8080"
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.120.0
     volumes:
-      - ../observability/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ${REPO_ROOT:-../..}/infra/observability/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
     ports:
       - "4318:4318"
 
@@ -76,13 +79,14 @@ services:
     image: python:3.12-slim
     working_dir: /workspace
     volumes:
-      - ../..:/workspace
-      - ../../packages/genie-overlay/genie_overlay/data/language_registry.json:/etc/genie-ai/language-registry.json:ro
+      - ${REPO_ROOT:-../..}:/workspace
+      - ${REPO_ROOT:-../..}/packages/genie-overlay/genie_overlay/data/language_registry.json:/etc/genie-ai/language-registry.json:ro
     environment:
       CITY_ID: ${CITY_ID:-pristina}
       GENIE_RUNTIME_MODE: ${GENIE_RUNTIME_MODE:-opea}
       GENIE_AUTH_MODE: ${GENIE_AUTH_MODE:-keycloak}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_ISSUER_URL: ${KEYCLOAK_ISSUER_URL:-http://localhost:8080/realms/genie-cities}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-genie-cities}
       ARANGO_URL: http://arangodb:8529
       ARANGO_USER: root
@@ -109,13 +113,15 @@ services:
     image: oven/bun:1.4.5-alpine
     working_dir: /workspace
     volumes:
-      - ../..:/workspace
+      - ${REPO_ROOT:-../..}:/workspace
     environment:
       CITY_MANIFEST_PATH: /workspace/projects/${CITY_ID:-pristina}/city.manifest.json
       GENIE_OPEA_URL: http://city-opea-overlay:8888
       GENIE_AUTH_MODE: ${GENIE_AUTH_MODE:-keycloak}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_ISSUER_URL: ${KEYCLOAK_ISSUER_URL:-http://localhost:8080/realms/genie-cities}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-genie-cities}
+      BFF_HOST: "0.0.0.0"
       BFF_PORT: "3000"
     command: ["sh", "-c", "bun install --frozen-lockfile && bun packages/genie-bff/src/cli.ts"]
     depends_on:

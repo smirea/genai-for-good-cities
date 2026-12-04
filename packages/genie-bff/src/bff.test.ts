@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from "bun:test";
+import { SignJWT } from "jose";
 import type { CityManifest } from "./manifest.ts";
 import { createBffHandler } from "./server.ts";
 
@@ -44,6 +45,41 @@ const publicManifest: CityManifest = {
 };
 
 describe("genie-bff contracts", () => {
+  test("fails fast at startup when GENIE_AUTH_MODE is unset and enforces loopback + city_scope", async () => {
+    const prev = process.env.GENIE_AUTH_MODE;
+    delete process.env.GENIE_AUTH_MODE;
+    try {
+      expect(() => createBffHandler(staffManifest)).toThrow(/GENIE_AUTH_MODE/);
+    } finally {
+      if (prev !== undefined) process.env.GENIE_AUTH_MODE = prev;
+    }
+
+    const handle = createBffHandler(staffManifest, { authMode: "dev", devSecret: "unit-test-secret" });
+
+    // Non-loopback Host/URL is rejected on /api/dev/token.
+    const remoteTok = await handle(
+      new Request("http://100.109.70.44:3103/api/dev/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ roles: ["cadastre_approver"] }),
+      }),
+    );
+    expect(remoteTok.status).toBe(403);
+
+    // JWT without explicit city_scope claim is rejected with 403 CITY_SCOPE_MISMATCH.
+    const noScopeJwt = await new SignJWT({ sub: "no-scope", name: "NoScope", roles: ["cadastre_approver"] })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(new TextEncoder().encode("unit-test-secret"));
+    const noScopeRes = await handle(
+      new Request("http://127.0.0.1:3103/api/me/context", {
+        headers: { authorization: `Bearer ${noScopeJwt}` },
+      }),
+    );
+    expect(noScopeRes.status).toBe(403);
+  });
+
   test("staff_only city rejects anonymous chat with 401 and accepts minted dev JWT with forced review label", async () => {
     let capturedBody: Record<string, unknown> | null = null;
     let capturedTraceparent: string | null = null;
@@ -56,7 +92,7 @@ describe("genie-bff contracts", () => {
       });
     };
 
-    const handle = createBffHandler(staffManifest, { fetchImpl: mockFetch });
+    const handle = createBffHandler(staffManifest, { authMode: "dev", fetchImpl: mockFetch });
 
     const unauth = await handle(
       new Request("http://localhost/api/chat", {
@@ -103,7 +139,7 @@ describe("genie-bff contracts", () => {
         headers: { "content-type": "application/json" },
       });
 
-    const handle = createBffHandler(publicManifest, { fetchImpl: mockFetch });
+    const handle = createBffHandler(publicManifest, { authMode: "dev", fetchImpl: mockFetch });
 
     const badLang = await handle(
       new Request("http://localhost/api/chat", {

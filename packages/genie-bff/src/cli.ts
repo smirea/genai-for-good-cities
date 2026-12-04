@@ -13,4 +13,4 @@ if (!manifestPath) {
 
 const manifest = loadCityManifest(manifestPath);
 const server = startBffServer(manifest);
-console.log(`[genie-bff] ${manifest.display_name} (${manifest.city_id}) listening on http://127.0.0.1:${server.port}`);
+console.log(`[genie-bff] ${manifest.display_name} (${manifest.city_id}) listening on http://${server.hostname}:${server.port}`);

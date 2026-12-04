@@ -107,6 +107,12 @@ defineExpose({ sendPrompt });
             Confidence: {{ Math.round(msg.metadata.confidence_score * 100) }}%
           </span>
           <span class="meta-item">Mode: {{ msg.metadata.runtime_mode }}</span>
+          <span
+            v-if="msg.metadata.translation_status && msg.metadata.translation_status !== 'ok'"
+            class="genie-badge genie-badge-abstained"
+          >
+            Translation: {{ msg.metadata.translation_status }}
+          </span>
           <span class="meta-item">Trace: {{ msg.metadata.trace_id.slice(0, 12) }}</span>
         </div>
 
