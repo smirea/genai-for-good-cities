@@ -1,0 +1,52 @@
+{
+  "city_id": "skopje",
+  "display_name": "Skopje — Green Infrastructure AI Assistant",
+  "subtitle": "Internal Green Cadastre, Permit Extraction & Urban Forestry Workspace (PE Parks and Greenery / City of Skopje)",
+  "access_mode": "staff_only",
+  "supported_languages": ["mk", "sq", "en"],
+  "default_language": "mk",
+  "ports": {
+    "opea": 8103,
+    "bff": 3103,
+    "frontend": 5103
+  },
+  "okf": {
+    "mode": "okf_only",
+    "default_graph": "GRAPH",
+    "authorized_graphs": ["OKF_skopje_v1"],
+    "required_chat_labels": ["review_status_approved"]
+  },
+  "roles": [
+    {
+      "id": "cadastre_reviewer",
+      "label": "PE Parks & Greenery Specialist (Reviewer)",
+      "description": "Extracts permit documents, resolves parcel ambiguity, edits proposals, and rejects invalid records. Cannot commit final Green Cadastre approvals.",
+      "can_write": true,
+      "can_approve": false
+    },
+    {
+      "id": "cadastre_approver",
+      "label": "Authorized Green Cadastre Approver",
+      "description": "Approves verified Green Cadastre updates and records compensatory planting obligations. Exact municipal approving authority to be confirmed in Phase 2.",
+      "can_write": true,
+      "can_approve": true
+    },
+    {
+      "id": "gis_planner",
+      "label": "City of Skopje GIS / Planning Staff",
+      "description": "Queries approved Green Cadastre knowledge, runs spatial radius lookups, exports GeoJSON, and inspects cumulative heat-island analytics. Cannot approve Cadastre commits.",
+      "can_write": false,
+      "can_approve": false
+    }
+  ],
+  "approver_roles": ["cadastre_approver"],
+  "disclaimers": {
+    "banner": "INTERNAL MUNICIPAL STAFF PORTAL ONLY (No public-facing app in v1). Authorized staff review and approval are mandatory before any Green Cadastre commit. This assistant never issues permitting or enforcement decisions.",
+    "chat_footer": "Grounded strictly in reviewed and approved Green Cadastre records and reviewed permits (review_status_approved). Planned compensatory plantings remain in the Obligations Register until verified on site."
+  },
+  "feature_flags": {
+    "cumulative_impact_analytics": true,
+    "experimental_dxf_extraction": true,
+    "public_portal": false
+  }
+}
