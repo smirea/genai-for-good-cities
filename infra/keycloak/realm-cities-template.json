@@ -1,0 +1,41 @@
+{
+  "realm": "genie-cities",
+  "enabled": true,
+  "displayName": "GENIE.AI Cities Edition",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "mobility_planner", "description": "Pristina Mobility Department authorized planner" },
+      { "name": "mobility_analyst", "description": "Pristina read-only transit analyst" },
+      { "name": "energy_advisor", "description": "Rivne Energy Efficiency Office / Office for Decarbonisation advisor" },
+      { "name": "municipal_energy_manager", "description": "Rivne municipal buildings manager" },
+      { "name": "cadastre_reviewer", "description": "Skopje PE Parks and Greenery permit reviewer" },
+      { "name": "cadastre_approver", "description": "Skopje authorized Green Cadastre update approver" },
+      { "name": "gis_planner", "description": "Skopje GIS / urban planning contributor (non-approver)" },
+      { "name": "dataprep_admin", "description": "GENIE.AI document ingestion service account role" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "gov-chat-frontend",
+      "name": "GENIE.AI Municipal Web App",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "redirectUris": ["http://localhost:5101/*", "http://localhost:5102/*", "http://localhost:5103/*"],
+      "webOrigins": ["http://localhost:5101", "http://localhost:5102", "http://localhost:5103"]
+    },
+    {
+      "clientId": "genie-dataprep-service",
+      "name": "GENIE.AI Dataprep Ingestion Service Account",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "clientAuthenticatorType": "client-secret"
+    }
+  ]
+}

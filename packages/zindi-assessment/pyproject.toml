@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zindi-assessment"
+version = "0.1.0"
+description = "Apache-2.0 Phase 1 Zindi Technical Assessment pipeline (<=3B generative model, <=15 calls & <=12k tokens/question)"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "pydantic>=2.10.0",
+    "pypdf>=5.4.0",
+    "pdfplumber>=0.11.5",
+    "openpyxl>=3.1.5",
+    "pyproj>=3.7.1",
+    "nbformat>=5.10.4",
+    "httpx>=0.28.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["zindi_assessment"]

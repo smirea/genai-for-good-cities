@@ -1,0 +1,31 @@
+{
+  "name": "genai-for-good-cities-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/genie-bff",
+    "packages/genie-ui",
+    "projects/*/frontend"
+  ],
+  "scripts": {
+    "typecheck": "bun check",
+    "lint": "bunx oxlint .",
+    "lint:py": "uv run ruff check packages projects scripts",
+    "test": "bun test packages scripts",
+    "test:py": "uv run pytest -q",
+    "audit:licenses": "bun scripts/audit-licenses.ts",
+    "audit:submissions": "bun scripts/audit-submissions.ts",
+    "export:city": "bun scripts/export-city.ts",
+    "verify:all": "bun scripts/verify-all.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.10",
+    "oxlint": "^1.47.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.2.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "vue": "^3.5.13"
+  }
+}

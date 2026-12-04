@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, test } from "bun:test";
+import type { CityManifest } from "./manifest.ts";
+import { createBffHandler } from "./server.ts";
+
+const staffManifest: CityManifest = {
+  city_id: "skopje",
+  display_name: "Skopje Green Infrastructure AI Assistant",
+  subtitle: "Internal PE Parks and Greenery Portal",
+  access_mode: "staff_only",
+  supported_languages: ["mk", "sq", "en"],
+  default_language: "mk",
+  ports: { opea: 8103, bff: 3103, frontend: 5103 },
+  okf: {
+    mode: "okf_only",
+    default_graph: "GRAPH",
+    authorized_graphs: ["OKF_skopje_v1"],
+    required_chat_labels: ["review_status_approved"],
+  },
+  roles: [
+    { id: "cadastre_reviewer", label: "Cadastre Reviewer", description: "Reviews permits", can_write: true },
+    {
+      id: "cadastre_approver",
+      label: "Cadastre Approver",
+      description: "Approves Cadastre updates",
+      can_write: true,
+      can_approve: true,
+    },
+  ],
+  approver_roles: ["cadastre_approver"],
+  disclaimers: { banner: "Internal staff only." },
+  feature_flags: {},
+};
+
+const publicManifest: CityManifest = {
+  ...staffManifest,
+  city_id: "rivne",
+  display_name: "Rivne Energy Advisory",
+  access_mode: "public_with_staff_mode",
+  supported_languages: ["uk", "en"],
+  default_language: "uk",
+  okf: { mode: "hybrid", default_graph: "GRAPH", authorized_graphs: ["OKF_rivne_v1"] },
+  roles: [{ id: "energy_advisor", label: "Advisor", description: "Municipal advisor", can_write: true }],
+};
+
+describe("genie-bff contracts", () => {
+  test("staff_only city rejects anonymous chat with 401 and accepts minted dev JWT with forced review label", async () => {
+    let capturedBody: Record<string, unknown> | null = null;
+    let capturedTraceparent: string | null = null;
+    const mockFetch = async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedTraceparent = new Headers(init?.headers).get("traceparent");
+      capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      return new Response(JSON.stringify({ text: "ok", source_documents: [], metadata: { is_grounded: true } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const handle = createBffHandler(staffManifest, { fetchImpl: mockFetch });
+
+    const unauth = await handle(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: "test" }),
+      }),
+    );
+    expect(unauth.status).toBe(401);
+
+    const tokenRes = await handle(
+      new Request("http://localhost/api/dev/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sub: "elena-1", name: "Elena", roles: ["cadastre_approver"] }),
+      }),
+    );
+    expect(tokenRes.status).toBe(200);
+    const { access_token } = (await tokenRes.json()) as { access_token: string };
+
+    const chatRes = await handle(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${access_token}`,
+          traceparent: "00-11111111111111111111111111111111-2222222222222222-01",
+        },
+        body: JSON.stringify({ messages: "trees near site", language: "mk" }),
+      }),
+    );
+    expect(chatRes.status).toBe(200);
+    expect(capturedTraceparent as string | null).toBe("00-11111111111111111111111111111111-2222222222222222-01");
+    const ctx = (capturedBody as Record<string, unknown> | null)?.context as Record<string, unknown>;
+    expect(ctx.categoryLabels).toEqual(["review_status_approved"]);
+    expect(ctx.exclude_legacy).toBe(true);
+    expect(ctx.authorized_graph_names).toEqual(["OKF_skopje_v1"]);
+  });
+
+  test("public_with_staff_mode city allows anonymous chat and rejects unsupported ru locale with 400", async () => {
+    const mockFetch = async () =>
+      new Response(JSON.stringify({ text: "ok", source_documents: [], metadata: {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+
+    const handle = createBffHandler(publicManifest, { fetchImpl: mockFetch });
+
+    const badLang = await handle(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: "energy audit", language: "ru" }),
+      }),
+    );
+    expect(badLang.status).toBe(400);
+
+    const okAnon = await handle(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: "DBN V.2.6-31", language: "uk" }),
+      }),
+    );
+    expect(okAnon.status).toBe(200);
+  });
+});

@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: Apache-2.0
+# GENIE.AI Cities Edition Production Overlay (OSI-Permissive Profile)
+# Layer on top of upstream ITU GENIE.AI commit 0908ca9cba375af3abb3bc7c796a6dbad463bf92:
+#   docker compose -f <upstream>/docker-compose.yaml -f infra/genie-ai/docker-compose.override.yaml up -d
+
+services:
+  arangodb:
+    # Pin ArangoDB 3.11 Community (Apache-2.0; 3.12+ moved to source-available licensing).
+    image: arangodb:3.11.14
+    environment:
+      ARANGO_ROOT_PASSWORD: ${ARANGO_PASSWORD:-change-me-local}
+    ports:
+      - "8529:8529"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8529/_api/version >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  tei-embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.6
+    command: ["--model-id", "${EMBEDDING_MODEL_ID:-BAAI/bge-large-en-v1.5}", "--port", "8081"]
+    ports:
+      - "8081:8081"
+
+  tei-reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.6
+    command: ["--model-id", "${RERANKER_MODEL_ID:-BAAI/bge-reranker-v2-m3}", "--port", "8082"]
+    ports:
+      - "8082:8082"
+
+  vllm:
+    image: vllm/vllm-openai:v0.7.3
+    profiles: ["gpu"]
+    command:
+      - "--model"
+      - "${VLLM_LLM_MODEL_ID:-ibm-granite/granite-4.1-8b}"
+      - "--served-model-name"
+      - "${VLLM_LLM_MODEL_ID:-ibm-granite/granite-4.1-8b}"
+      - "--port"
+      - "8000"
+    environment:
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "8000:8000"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-change-me-local}
+    volumes:
+      - ../keycloak/realm-cities-template.json:/opt/keycloak/data/import/realm-cities.json:ro
+    ports:
+      - "8080:8080"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    volumes:
+      - ../observability/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4318:4318"
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.112.0
+    ports:
+      - "8428:8428"
+
+  victoriatraces:
+    image: victoriametrics/victoria-traces:v0.2.0
+    ports:
+      - "10428:10428"
+
+  city-opea-overlay:
+    image: python:3.12-slim
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+      - ../../packages/genie-overlay/genie_overlay/data/language_registry.json:/etc/genie-ai/language-registry.json:ro
+    environment:
+      CITY_ID: ${CITY_ID:-pristina}
+      GENIE_RUNTIME_MODE: ${GENIE_RUNTIME_MODE:-opea}
+      GENIE_AUTH_MODE: ${GENIE_AUTH_MODE:-keycloak}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-genie-cities}
+      ARANGO_URL: http://arangodb:8529
+      ARANGO_USER: root
+      ARANGO_PASSWORD: ${ARANGO_PASSWORD:-change-me-local}
+      DOCUMENT_INGESTION_LANGUAGE: en
+      RETRIEVER_HYBRID_RETRIEVAL_ENABLED: "true"
+      RETRIEVER_HYBRID_BM25_ANALYZER: text_en
+      EMBEDDING_MODEL_ID: ${EMBEDDING_MODEL_ID:-BAAI/bge-large-en-v1.5}
+      RERANKER_MODEL_ID: ${RERANKER_MODEL_ID:-BAAI/bge-reranker-v2-m3}
+      VLLM_LLM_ENDPOINT: ${VLLM_LLM_ENDPOINT:-http://vllm:8000}
+      VLLM_LLM_MODEL_ID: ${VLLM_LLM_MODEL_ID:-ibm-granite/granite-4.1-8b}
+      VLLM_TRANSLATION_ENDPOINT: ${VLLM_TRANSLATION_ENDPOINT:-http://vllm:8000}
+      VLLM_TRANSLATION_MODEL_ID: ${VLLM_TRANSLATION_MODEL_ID:-ibm-granite/granite-4.1-8b}
+      CHATQNA_ENFORCE_ABSTENTION: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    command:
+      - sh
+      - -c
+      - "pip install --no-cache-dir uv && uv sync --frozen && uv run uvicorn projects.${CITY_ID:-pristina}.backend.app:app --host 0.0.0.0 --port 8888"
+    ports:
+      - "8888:8888"
+
+  genie-bff:
+    image: oven/bun:1.4.5-alpine
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    environment:
+      CITY_MANIFEST_PATH: /workspace/projects/${CITY_ID:-pristina}/city.manifest.json
+      GENIE_OPEA_URL: http://city-opea-overlay:8888
+      GENIE_AUTH_MODE: ${GENIE_AUTH_MODE:-keycloak}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-genie-cities}
+      BFF_PORT: "3000"
+    command: ["sh", "-c", "bun install --frozen-lockfile && bun packages/genie-bff/src/cli.ts"]
+    depends_on:
+      - city-opea-overlay
+    ports:
+      - "3000:3000"

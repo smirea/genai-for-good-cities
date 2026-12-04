@@ -1,0 +1,61 @@
+[project]
+name = "genai-for-good-cities"
+version = "0.1.0"
+description = "Apache-2.0 GENIE.AI + OPEA monorepo for IEEE HT x UNDP GenAI for Good Challenge: Cities Edition (Pristina, Rivne, Skopje + Zindi Phase 1 Assessment)"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "genie-overlay",
+    "zindi-assessment",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "pydantic>=2.10.0",
+    "httpx>=0.28.0",
+    "python-multipart>=0.0.20",
+    "pypdf>=5.4.0",
+    "pdfplumber>=0.11.5",
+    "python-docx>=1.1.2",
+    "openpyxl>=3.1.5",
+    "reportlab>=4.3.1",
+    "pyproj>=3.7.1",
+    "ezdxf>=1.4.0",
+    "cryptography>=44.0.0",
+    "pyjwt>=2.10.1",
+    "pyyaml>=6.0.2",
+    "nbformat>=5.10.4",
+    "opentelemetry-api>=1.28.0,<1.39.0",
+    "opentelemetry-sdk>=1.28.0,<1.39.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.5",
+    "pytest-asyncio>=0.25.3",
+    "ruff>=0.11.0",
+]
+
+[tool.uv.workspace]
+members = [
+    "packages/genie-overlay",
+    "packages/zindi-assessment",
+]
+
+[tool.uv.sources]
+genie-overlay = { workspace = true }
+zindi-assessment = { workspace = true }
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["*.md", "*.ipynb", "exports"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM"]
+ignore = ["E402", "B008", "E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages", "projects"]
+python_files = ["test_*.py"]
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"

@@ -1,0 +1,13 @@
+GenAI for Good Challenge: Cities Edition — Open-Source Municipal AI Monorepo
+Copyright 2026 Challenge Applicant Team
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product incorporates protocol designs, schemas, and architectural
+conventions compatible with GENIE.AI (Global Empowerment Intelligence & Equity AI),
+developed by the International Telecommunication Union (ITU) and United Nations
+International Computing Centre (UNICC), licensed under the Apache License 2.0:
+https://gitlab.com/international-telecommunications-union/genie-ai
+
+See THIRD_PARTY.md for the full audited inventory of permissive open-source
+dependencies, container images, fonts, and AI model weights.
