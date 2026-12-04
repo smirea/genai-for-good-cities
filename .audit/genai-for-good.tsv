@@ -1,0 +1,3 @@
+ts	phase	decision	why	evidence	result
+2026-12-04T20:30:01Z	frame	Completed Phase A grounding from all 6 IEEE/UNDP PDFs, Zindi API, GENIE.AI GitLab repo, and HuggingFace API	Establish exact constraints before designing monorepo or dispatching workers	docs/challenge-facts.md	grounded; found 3 major traps (GENIE missing sq/sr/uk/mk, Zindi 3B param limit, strict non-copyleft rule)
+2026-12-04T20:30:01Z	frame	Gitignored raw third-party PDFs in .audit/sources and committed only original Apache 2.0 digests and audit trail	Avoid polluting Apache 2.0 repo with third-party binaries while giving worktrees shared specs	.gitignore,.audit/genai-for-good.todo.md	clean baseline ready for Grill Round 1
