@@ -1,69 +1,91 @@
-# GenAI for Good Challenge: Cities Edition
+# GenAI for Good Challenge: Cities Edition (3-City Evaluation Monorepo)
 
-Working repository for the [IEEE Humanitarian Technologies × UNDP GenAI for Good Challenge: Cities Edition](https://ieeeht.org/get-involved/funding-opportunities/genai-for-good/).
+Apache-2.0 monorepo implementing the recommended **GENIE.AI + OPEA** stack, the shared **Phase 1 Zindi Technical Assessment**, and complete, unsubmitted submission packages for all three IEEE Humanitarian Technologies × UNDP city use cases (**Pristina¹**, **Rivne**, **Skopje**).
+
+> **Important (Official Rules §7 & §16):** Each team may submit **ONLY ONE** application for **ONE** Use Case. Keep this 3-city monorepo private while deciding. Once you pick one city, export ONLY that city into a standalone Apache-2.0 repository with `bun scripts/export-city.ts <pristina|rivne|skopje>`. Nothing in this repository has been submitted to Zindi or the IEEE Funding Portal.
+
+---
 
 ## TL;DR
 
-- **What:** A global open-source innovation challenge run by **IEEE Humanitarian Technologies (IEEE HT)** and **UNDP** (via BOOST and the City Experiment Fund, supported by the Ministry of Finance of the Slovak Republic) pairing teams with city governments in Europe and Central Asia to build and pilot generative AI solutions for real municipal challenges (green & digital "twin transition").
-- **Funding:** Up to **$40,000 per track** for winning teams (3 tracks / 3 winners total).
-- **Application Deadline:** **December 13, 2026 at 11:59 PM EST** (both application parts required).
-- **Phase 1 Application (2 required platforms):**
-  1. **Technical Assessment** on [Zindi](https://zindi.world/competitions/GenAI-for-Good-Challenge) — top 100 performers advance to panel evaluation (does *not* require GENIE.AI).
-  2. **Narrative Application** on the [IEEE Funding Portal](https://www.grantinterface.com/Home/Logon?urlkey=ieeecorporate) — structured proposal detailing the solution and how it incorporates **GENIE.AI**.
-- **Eligibility & Rules:**
-  - Open globally to **informal teams of 2+ individuals** aged **18+** (companies/organizations are ineligible).
-  - Must address one of the **3 designated city use cases**.
-  - Must use the open-source **[GENIE.AI](https://genie-ai-7e342b.opensource.unicc.org/docs/)** framework (explained in the narrative proposal).
-  - Must release all code, data, documentation, and models under a permissive open-source license (**Apache 2.0**, **MIT**, or equivalent) without seeking personal financial gain or patent rights.
-  - Requires a **1-year commitment** across sprint, prototyping, and piloting through December 2027.
+- **Challenge:** [IEEE Humanitarian Technologies × UNDP GenAI for Good Challenge: Cities Edition](https://ieeeht.org/get-involved/funding-opportunities/genai-for-good/) (up to **$40,000 USD** per winning track: **$10,000** Phase 3 prototype grant for 9 Finalists + up to **$30,000** Phase 4 pilot award for 3 Winners through **31 December 2027**).
+- **Deadline (BOTH portals):** **13 December 2026, 23:59 EST** (`2026-12-14T04:59:00Z` on Zindi).
+- **Phase 1 Gate #1 — Zindi Technical Assessment:** Top 100 provisional teams advance to panel review. Strict limits: **1 generative model <= 3.0B parameters**, **<= 15 calls**, **<= 12,000 generated tokens/question**, open-source tools only, zero custom packages in notebook. Ready at [packages/zindi-assessment/notebooks/ZindiSubmission.ipynb](packages/zindi-assessment/notebooks/ZindiSubmission.ipynb).
+- **Phase 1 Gate #2 — IEEE Funding Portal Narrative:** Scored on Technical Approach (35%), Impact Potential (25%), Use Case Alignment (20%), and Team Capability (20%). Complete 6-document dossiers live in `projects/<city>/submission/`.
+- **GENIE.AI Upstream Gap Solved:** Upstream ITU GENIE.AI (`0908ca9c`, 41 languages) omits all four pilot languages (`sq`, `sr`, `uk`, `mk`). Our shared overlay (`packages/genie-overlay`) ships the upstream-compatible `language_registry.json` patch, entity-safe English SSOT glossary, and OSI-permissive Docker Compose override (pinning ArangoDB 3.11 Apache-2.0, Apache-2.0 Granite/Qwen models, Apache-2.0 VictoriaMetrics/VictoriaTraces, and Apache-2.0 Roboto TTF fonts; zero GPL/AGPL/LGPL/CC-BY-NC dependencies).
 
 ---
 
-## City Use Cases
+## Choose ONE City: Side-by-Side Comparison
 
-| City | Use Case | Summary | Brief |
-| --- | --- | --- | --- |
-| **Pristina, Kosovo¹** | Modernizing Transit Route Reviews | Multilingual GenAI assistant helping municipal planners synthesize transport routes, traffic data, and resident feedback to review and adapt bus routes. | [Use Case PDF](https://ieeeht.org/wp-content/uploads/2026/11/GAI4GC-Cities-Use-Case-Transit-Route-Planning-AI-Assistant-Pristina-Kosovo.pdf) |
-| **Rivne, Ukraine** | Unlocking Energy Efficiency Investments | GenAI energy-efficiency assistant guiding residents, homeowner associations, and small businesses from a building profile to indicative costs, financing options, and a ready-to-share report. | [Use Case PDF](https://ieeeht.org/wp-content/uploads/2026/11/GAI4GC-Cities-Edition-Use-Case-Energy-Advisory-AI-Assistant-Rivne-Ukraine.pdf) |
-| **Skopje, North Macedonia** | Safeguarding Green Infrastructure | GenAI solution connecting scattered departmental records to Skopje's digital Green Cadastre (trees and green spaces) to support urban decision-making. | [Use Case PDF](https://ieeeht.org/wp-content/uploads/2026/11/GAI4GC-Cities-Edition-Use-Case-Green-Infrastructure-AI-Assistant-Skopje-North-Macedonia.pdf) |
+Full analysis and pre-submission schedule: [docs/city-comparison.md](docs/city-comparison.md) and [docs/submission-playbook.md](docs/submission-playbook.md).
 
-<sub>¹ References to Kosovo are understood in the context of UN Security Council resolution 1244 (1999).</sub>
-
----
-
-## Evaluation Criteria
-
-After Phase 1 technical filtering on Zindi (top 100 advance), proposals (and later prototypes/pitches) are scored on four criteria:
-
-- **Technical Approach (35%):** Technical feasibility, methodology, appropriate use of data/technology, and plan to incorporate GENIE.AI.
-- **Impact Potential (25%):** Expected value and real-world outcomes via responsible, inclusive, open-source design.
-- **Use Case Alignment (20%):** Understanding of the city use case and how directly the solution addresses its core challenges.
-- **Team Capability (20%):** Technical expertise, relevant experience, and readiness to collaborate with the city use case owner.
+| City Track | Languages | Access Model (v1) | Key Verified Capabilities (`BUILT_SYNTHETIC` / `PROVEN`) | Standalone Export |
+| --- | --- | --- | --- | --- |
+| **[Pristina, Kosovo¹](projects/pristina/README.md)** — Transit Route Planning | `sq`, `sr` (Latin+Cyrillic), `en` | `staff_only` (Mobility Dept.) | Trilingual entity-safe GENIE.AI chat, deterministic route-review & `demand_mismatch` coverage-gap flags, stale-GPS `insufficient_evidence`, dual-pass `en`/`sq`/`sr` non-recommendation guard, `k >= 5` feedback dashboard, Cyrillic/Albanian PDF Evidence Brief | `bun scripts/export-city.ts pristina` |
+| **[Rivne, Ukraine](projects/rivne/README.md)** — Energy Advisory | `uk`, `en` (no `ru`) | `public_with_staff_mode` (anonymous capability token + authenticated advisors) | Guided building profile (HOA, SME premises, municipal) rejecting industrial process audits (422), 4-tier provenance, deterministic `DBN V.2.6-31:2021` engine with dual Owner + Municipal fiscal payback, 409 stale-report lock, Ukrainian Cyrillic PDF report | `bun scripts/export-city.ts rivne` |
+| **[Skopje, North Macedonia](projects/skopje/README.md)** — Green Infrastructure | `mk`, `sq`, `en` | `staff_only` (PE Parks & Greenery, no public app in v1) | Macedonian/Albanian permit & experimental DXF extractor with investor PII redaction & permit dedup, `(КО, КП)` parcel ambiguity detection, 403/409/422 approval gates keeping Cadastre byte-identical, separate anti-greenwashing Obligations register, `/spatial/near`, RFC 7946 GeoJSON export, approved-only chat (`review_status_approved`) | `bun scripts/export-city.ts skopje` |
 
 ---
 
-## Timeline & Phases
+## Repository Structure
 
-1. **Phase 1 — Open Call for Proposals (Nov 2026 – Jan 2027)**
-   - Applications open: Nov 5, 2026
-   - Deadline: Dec 13, 2026 (11:59 PM EST)
-   - Semi-finalists notified: Early Feb 2027 (**15–20 semi-finalists**)
-2. **Phase 2 — Use Case Sprint (Feb – Mar 2027)**
-   - Use case exploration with cities (Feb) & updated proposal submission (Mid Mar)
-   - Finalists notified: End of Mar 2027 (**9 finalists**)
-3. **Phase 3 — Prototyping (Apr – Jul 2027)**
-   - Prototype development (starts Apr), prototype submission & live pitch presentation
-   - Winners notified: Jul 2027 (**3 winners**, 1 per track)
-4. **Phase 4 — Piloting (Jul – Dec 2027)**
-   - Real-world municipal piloting (starts Jul), final reporting (Dec 2027), and solution transfer to cities
+```
+.
+├── packages/
+│   ├── genie-overlay/        # Python GENIE.AI OPEA overlay (chatqna, dataprep, retriever, reranker,
+│   │                         # language_registry.json + sq/sr/uk/mk patch, EntityGlossary, pyproj geo, JWKS auth)
+│   ├── genie-bff/            # Single shared Bun BFF parameterized by projects/<city>/city.manifest.json
+│   ├── genie-ui/             # Shared Vue 3 WCAG 2.1 AA gov-chat UI kit & SSE client
+│   └── zindi-assessment/     # Phase 1 Zindi <=3B pipeline, pre-inference budget guard & zero-custom-pkg notebook
+├── infra/
+│   ├── genie-ai/             # Pinned upstream ITU GENIE.AI Compose override (OSI-permissive profile)
+│   ├── keycloak/             # Keycloak OIDC realm template for all municipal roles
+│   ├── observability/        # Apache-2.0 OpenTelemetry Collector -> VictoriaMetrics & VictoriaTraces
+│   └── document-translation/ # Operator offline English-SSOT preprocessing CLI
+├── projects/
+│   ├── pristina/             # Complete backend + Vue 3 SPA + 6-doc IEEE submission dossier
+│   ├── rivne/                # Complete backend + Vue 3 SPA + 6-doc IEEE submission dossier
+│   └── skopje/               # Complete backend + Vue 3 SPA + 6-doc IEEE submission dossier
+├── docs/                     # Challenge ground truth, frozen architecture/specs, comparison & submission playbook
+├── scripts/                  # audit-licenses.ts, audit-submissions.ts, export-city.ts, start-city.ts, verify-all.ts
+├── .audit/                   # poteto-mode todolist, show-me-your-work decision trail TSV, design tree & learnings
+├── LICENSE / NOTICE / THIRD_PARTY.md
+```
 
 ---
 
-## Resources & Links
+## Quickstart
 
-- **Challenge Page:** https://ieeeht.org/get-involved/funding-opportunities/genai-for-good/
-- **Official Contest Rules:** [PDF](https://ieeeht.org/wp-content/uploads/2026/10/GenAI-for-Good-Challenge_-Cities-Edition-2026-Official-Rules.pdf)
-- **FAQs:** [PDF](https://ieeeht.org/wp-content/uploads/2026/11/FAQ-_-GenAI-for-Good-Challenge_-Cities-Edition-1.pdf)
-- **Info Session:** [Slides (PDF)](https://ieeeht.org/wp-content/uploads/2026/11/GAI4GC-Informational-Video-Slides.pdf) · [Q&A Recording (Zoom)](https://ieee.zoom.us/rec/share/hSA5YPt3jCBLzrY2NNjwsextXLhyv6wZscrGr89U6AcB2THxFlXrwaRKmIzO7g_M.1xbiSk3AoSDpphzw)
-- **Submission Portals:** [Narrative Application (Funding Portal)](https://www.grantinterface.com/Home/Logon?urlkey=ieeecorporate) · [Technical Assessment (Zindi)](https://zindi.world/competitions/GenAI-for-Good-Challenge)
-- **GENIE.AI Framework:** [Overview](https://www.itu.int/itu-d/sites/genieai/) · [Docs](https://genie-ai-7e342b.opensource.unicc.org/docs/) · [Install Guide](https://genie-ai-7e342b.opensource.unicc.org/docs/deploy/install-guide/) · [Training Video](https://youtu.be/HNdY0SzfdWw)
+### Prerequisites
+- [Bun](https://bun.sh) `1.4.5` (`.bun-version`)
+- [uv](https://docs.astral.sh/uv/) with Python `3.12` (`.python-version`)
+
+### Install & Verify Everything
+```bash
+uv sync
+bun install
+bun scripts/verify-all.ts        # oxlint, bun check, bun test, ruff, pytest (40 tests), license & submission audits
+bun scripts/smoke-cities.ts      # boots all 3 real OPEA + BFF stacks and exercises live APIs & PDF/GeoJSON exports
+bun scripts/verify-export.ts     # exports all 3 cities into isolated temp dirs and verifies standalone build + tests
+```
+
+### Run Any City Locally (One Command)
+```bash
+bun scripts/start-city.ts pristina   # Web UI http://127.0.0.1:5101 | BFF :3101 | OPEA :8101
+bun scripts/start-city.ts rivne      # Web UI http://127.0.0.1:5102 | BFF :3102 | OPEA :8102
+bun scripts/start-city.ts skopje     # Web UI http://127.0.0.1:5103 | BFF :3103 | OPEA :8103
+```
+
+### Export ONE City for Submission
+```bash
+bun scripts/export-city.ts <pristina|rivne|skopje> --out ~/code/genai-for-good-<city>
+```
+
+---
+
+## Audit Trail & Decision History
+
+This monorepo was built using `poteto-mode` with multi-model rotating design grills (**Sol** → **Opus** → **Fable**) and dedicated per-city `neon` implementation workers. Review the full append-only decision trail at [.audit/genai-for-good.tsv](.audit/genai-for-good.tsv), the master checklist at [.audit/genai-for-good.todo.md](.audit/genai-for-good.todo.md), and cross-project engineering learnings at [.audit/learnings.md](.audit/learnings.md).
+
+<sub>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</sub>

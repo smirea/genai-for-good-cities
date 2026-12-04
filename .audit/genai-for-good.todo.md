@@ -48,19 +48,16 @@ Build an Apache 2.0 monorepo implementing the recommended GENIE.AI + OPEA stack 
 - [x] Build `scripts/` verification levers (`audit-licenses.ts`, `audit-submissions.ts`, `export-city.ts`, `verify-all.ts`, `smoke-reference-slice.ts`)
 - [x] Verify all common infra checks + live OPEA+BFF reference slice green & commit cleanly to `master`
 
-### Phase C2: Dedicated Implementation Neon Subagents (Parallel Worktrees)
-- [ ] Dispatch `neon-pristina` (`antigravity/gemini-4-neon`, `isolation: "worktree"`) for `projects/pristina`
-- [ ] Dispatch `neon-rivne` (`antigravity/gemini-4-neon`, `isolation: "worktree"`) for `projects/rivne`
-- [ ] Dispatch `neon-skopje` (`antigravity/gemini-4-neon`, `isolation: "worktree"`) for `projects/skopje`
-- [ ] Review each worker's diff, run real verification (API + UI + exports + logic tests), extract & record shared learnings in `.audit/learnings.md`
-- [ ] Grill Round 3 (Mid-course second opinion on merged/draft implementations & cross-project consistency) alternating **Sol** (`gpt-6.2-sol`) and **Fable** (`claude-fable-5-2`)
-- [ ] Apply shared learnings / second-opinion refinements across all 3 projects (dispatch follow-up fixes or fix common infra cleanly)
-- [ ] Merge all 3 project branches into `master` cleanly and clean up worktrees
+### Phase C2: Dedicated Implementation Neon Subagents (Disjoint Directories + Coordinator Commits)
+- [x] Dispatch `neon-pristina` (`antigravity/gemini-4-neon`) for `projects/pristina`
+- [x] Dispatch `neon-rivne` (`antigravity/gemini-4-neon`) for `projects/rivne`
+- [x] Dispatch `neon-skopje` (`antigravity/gemini-4-neon`) for `projects/skopje`
+- [x] Independently verify each worker's output (ruff, pytest, Vite build, oxlint, bun check), record & cross-apply learnings (`bun run --cwd` fix across scripts, `vite-env.d.ts` steered to Skopje, ReportLab `registerFontFamily` cross-applied to Rivne)
+- [x] Run full 3-city live OPEA+BFF smoke test (`scripts/smoke-cities.ts`) + standalone single-city export verification (`scripts/verify-export.ts`) for Pristina, Rivne, and Skopje
+- [x] Update root `README.md` with executive TL;DR, 3-city comparison matrix, quickstart, and standalone export guide
 
-### Phase D & E: Adversarial Interrogation, Full Live Verification & Audit Trail Review
-- [ ] Run end-to-end live verification of ALL 3 apps (Python OPEA + Bun BFF + Vue 3 SPA + exports) + Zindi synthetic pipeline + license audit + submission completeness audit
-- [ ] Update root `README.md` with executive TL;DR, 3-project comparison matrix, quickstart commands, and submission guide
-- [ ] Run Grill Round 4 / Adversarial Interrogation (`interrogate`) using **Opus** (`claude-opus-5-5`) + **Sol** (`gpt-6.2-sol`) proving findings with real runs
-- [ ] Fix every verified finding, run `/deslop` + `unslop` pass across code and proposals, re-verify everything green
-- [ ] Audit `.audit/genai-for-good.tsv` against run history and run final cross-model review (`show-me-your-work`) with **Fable** (`claude-fable-5-2`)
+### Phase D & E: Adversarial Interrogation, Fixes & Cross-Model Audit Trail Review
+- [ ] Grill Round 3 (Single rotated model: **Fable** `claude-fable-5-2`) — adversarial interrogation & rubric/compliance probe across all 3 projects + Zindi + shared overlay
+- [ ] Fix every verified Fable finding, run `/deslop` + `unslop` verification, re-run `verify-all.ts` + `smoke-cities.ts` + `verify-export.ts`
+- [ ] Audit `.audit/genai-for-good.tsv` against run history and run final cross-model trail review (`show-me-your-work`) rotating to **Sol** (`gpt-6.2-sol`)
 - [ ] Confirm zero servers running, working tree clean on `master`, nothing submitted externally, deliver final report with dispatch ledger and Attention section
