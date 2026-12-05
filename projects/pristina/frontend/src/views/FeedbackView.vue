@@ -5,8 +5,10 @@ import { computed } from "vue";
 import { feedbackNeighborhood, socialCaveat, socialItem, underreportingCaveat } from "../content-i18n.ts";
 import { state, t, themeLabel, ui } from "../store.ts";
 import type { FeedbackCell } from "../types.ts";
+import { fill } from "../ui-copy.ts";
 
 const fb = computed(() => state.feedback);
+const hotThreshold = computed(() => Math.max(1, state.thresholds.min_edge_complaints_30d));
 const socialItems = computed(() => (fb.value?.social_media_sentiment.items ?? []).map((item) => socialItem(item, state.locale)));
 
 const matrix = computed(() => {
@@ -31,13 +33,13 @@ function cellKind(c: FeedbackCell | undefined): "none" | "value" | "primary" | "
   return (c.suppression_reason ?? c.display_value).includes("complement") ? "complement" : "primary";
 }
 
-// Classed tiers growing toward problem hotspots (dashboard-design-skill: token+alpha, warm top tier with non-colour cue, ink text always >=4.5:1).
+// Absolute problem threshold (min_edge_complaints_30d) avoids false flags on small grids; calm tiers sit beneath it.
 function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
   if (!c || c.suppressed || c.count === null) return "0";
-  const r = c.count / matrix.value.max;
-  if (r >= 0.75) return "hot";
-  if (r >= 0.5) return "3";
-  if (r >= 0.25) return "2";
+  if (c.count >= hotThreshold.value) return "hot";
+  const r = c.count / hotThreshold.value;
+  if (r >= 0.72) return "3";
+  if (r >= 0.45) return "2";
   return "1";
 }
 </script>
@@ -47,7 +49,6 @@ function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
     <div class="g-page-head">
       <div>
         <h1 class="g-page-title">{{ ui.feedbackTitle }}</h1>
-        <p class="g-page-desc">{{ ui.feedbackDesc }}</p>
       </div>
       <span class="g-tag g-tag--accent g-tag--lg"><GIcon name="lock" :size="13" />{{ t.feedback.optionalBadge }}</span>
     </div>
@@ -79,11 +80,10 @@ function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
         <header class="g-sheet-head">
           <div>
             <h2 class="g-sheet-title">{{ t.feedback.heading }}</h2>
-            <p class="g-sheet-sub">{{ t.feedback.suppressionNotice }}</p>
           </div>
           <ul class="fx-legend">
             <li><i class="lg-heat" />{{ t.feedback.countCol }}</li>
-            <li><i class="lg-hot" />{{ ui.legendHot }}</li>
+            <li><i class="lg-hot" />{{ fill(ui.legendHot, { n: hotThreshold }) }}</li>
             <li><i class="lg-primary" />{{ ui.legendPrimary }}</li>
             <li><i class="lg-comp" />{{ ui.legendComplement }}</li>
             <li><i class="lg-none">·</i>{{ ui.legendNone }}</li>
@@ -250,21 +250,21 @@ function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
 }
 
 .fx-cell[data-tier="1"] {
-  background: color-mix(in srgb, var(--g-accent) 8%, var(--g-sheet));
+  background: color-mix(in srgb, var(--g-accent) 7%, var(--g-sheet));
 }
 
 .fx-cell[data-tier="2"] {
-  background: color-mix(in srgb, var(--g-accent) 16%, var(--g-sheet));
+  background: color-mix(in srgb, var(--g-accent) 14%, var(--g-sheet));
 }
 
 .fx-cell[data-tier="3"] {
-  background: color-mix(in srgb, var(--g-accent) 26%, var(--g-sheet));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-accent) 30%, transparent);
+  background: color-mix(in srgb, var(--g-accent) 22%, var(--g-sheet));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-accent) 28%, transparent);
 }
 
 .fx-cell[data-tier="hot"] {
-  background: color-mix(in srgb, var(--g-warn-bar) 26%, var(--g-sheet));
-  box-shadow: inset 0 0 0 1px var(--g-warn-line);
+  background: color-mix(in srgb, var(--g-warn-bar) 42%, var(--g-sheet));
+  box-shadow: inset 0 0 0 1.5px var(--g-warn);
   font-weight: 700;
 }
 
@@ -288,15 +288,15 @@ function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
 }
 
 .fx-cell[data-kind="complement"] {
-  background: repeating-linear-gradient(45deg, var(--g-warn-soft) 0 5px, var(--g-sheet) 5px 10px);
-  color: var(--g-warn);
-  box-shadow: inset 0 0 0 1px var(--g-warn-line);
+  background: repeating-linear-gradient(45deg, var(--g-inset-2) 0 4px, var(--g-sheet) 4px 8px);
+  color: var(--g-ink-2);
+  box-shadow: inset 0 0 0 1px var(--g-line-3);
 }
 
 .fx-cell[data-kind="none"] {
   border: 1px dashed var(--g-line-2);
   box-shadow: none;
-  color: var(--g-ink-4);
+  color: var(--g-ink-3);
 }
 
 .fx-legend {
@@ -324,12 +324,12 @@ function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
 }
 
 .lg-heat {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--g-accent) 10%, var(--g-sheet)), color-mix(in srgb, var(--g-accent) 30%, var(--g-sheet)));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--g-accent) 8%, var(--g-sheet)), color-mix(in srgb, var(--g-accent) 24%, var(--g-sheet)));
 }
 
 .lg-hot {
-  background: color-mix(in srgb, var(--g-warn-bar) 30%, var(--g-sheet));
-  box-shadow: inset 0 0 0 1px var(--g-warn-line);
+  background: color-mix(in srgb, var(--g-warn-bar) 42%, var(--g-sheet));
+  box-shadow: inset 0 0 0 1.5px var(--g-warn);
 }
 
 .lg-primary {
@@ -337,7 +337,8 @@ function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
 }
 
 .lg-comp {
-  background: repeating-linear-gradient(45deg, var(--g-warn-soft) 0 3px, var(--g-sheet) 3px 6px);
+  background: repeating-linear-gradient(45deg, var(--g-inset-2) 0 3px, var(--g-sheet) 3px 6px);
+  box-shadow: inset 0 0 0 1px var(--g-line-3);
 }
 
 .fx-legend .lg-none {
@@ -345,7 +346,7 @@ function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
   place-items: center;
   font-style: normal;
   font-weight: 700;
-  color: var(--g-ink-4);
+  color: var(--g-ink-3);
   box-shadow: none;
 }
 

@@ -346,7 +346,7 @@ const tooltipStyle = computed(() => {
         </g>
 
         <g v-for="line in orderedLines" :key="line.id" class="cmap-route" :class="{ 'is-dim': line.id !== state.selectedRouteId, 'is-on': line.id === state.selectedRouteId }">
-          <path v-if="line.id === state.selectedRouteId" :d="line.d" class="cmap-halo" :stroke="line.color" filter="url(#cmap-glow)" />
+          <path v-if="line.id === state.selectedRouteId" :d="line.d" class="cmap-halo" :stroke="line.color" />
           <path v-if="line.exitD" :d="line.exitD" class="cmap-exit-path" :stroke="line.color" />
           <path :d="line.d" class="cmap-path" :class="{ 'is-stale': line.stale }" :stroke="line.color" />
           <path
@@ -371,7 +371,7 @@ const tooltipStyle = computed(() => {
           @pointerleave="hover = null"
           @click="flagged && focusFlagFor('neighborhood', n.neighborhood_id)"
         >
-          <circle v-if="n.outside_catchment" class="cmap-pulse" r="7" />
+          <circle v-if="n.outside_catchment" class="cmap-pulse" r="11" />
           <rect x="-5" y="-5" width="10" height="10" rx="2" transform="rotate(45)" />
         </g>
 
@@ -563,12 +563,6 @@ const tooltipStyle = computed(() => {
   opacity: 0.72;
 }
 
-@keyframes cmap-dash {
-  to {
-    stroke-dashoffset: -140;
-  }
-}
-
 .cmap-route {
   transition: opacity 0.25s;
 }
@@ -594,17 +588,10 @@ const tooltipStyle = computed(() => {
 
 .cmap-halo {
   fill: none;
-  stroke-width: 14;
+  stroke-width: 12;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: 0.55;
-  animation: cmap-breathe 3.2s ease-in-out infinite;
-}
-
-@keyframes cmap-breathe {
-  50% {
-    opacity: 0.3;
-  }
+  opacity: 0.32;
 }
 
 .cmap-exit-path {
@@ -683,20 +670,8 @@ const tooltipStyle = computed(() => {
   fill: none;
   stroke: #fbbf24;
   stroke-width: 1.5;
-  transform-origin: center;
-  transform-box: fill-box;
-  animation: cmap-pulse 2.4s var(--g-ease) infinite;
-}
-
-@keyframes cmap-pulse {
-  0% {
-    transform: scale(0.7);
-    opacity: 0.9;
-  }
-  100% {
-    transform: scale(2.8);
-    opacity: 0;
-  }
+  stroke-dasharray: 3 2.5;
+  opacity: 0.85;
 }
 
 .cmap-label rect {

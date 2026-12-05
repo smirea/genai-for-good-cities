@@ -27,7 +27,7 @@ const points = computed(() =>
     id: m.municipality_id,
     x: sx(m.biotope_canopy_pct),
     y: sy(m.uhi_delta_c),
-    hot: m.priority_tier === "critical",
+    tier: m.priority_tier === "critical" ? "critical" : m.priority_tier === "high" ? "high" : "moderate",
     key: HIGHLIGHT.has(m.municipality_id),
     selected: selectedMunicipality.value?.municipality_id === m.municipality_id,
   })),
@@ -69,7 +69,7 @@ function pick(id: string) {
         v-for="p in points"
         :key="p.id"
         class="pt"
-        :class="{ 'is-hot': p.hot, 'is-key': p.key, 'is-sel': p.selected, 'is-dim': hoveredId !== null && hoveredId !== p.id }"
+        :class="[`is-${p.tier}`, { 'is-key': p.key, 'is-sel': p.selected, 'is-dim': hoveredId !== null && hoveredId !== p.id }]"
         role="button"
         tabindex="0"
         :aria-label="`${munName(p.m)} · +${fmt(p.m.uhi_delta_c, 1)} °C · ${fmt(p.m.biotope_canopy_pct, 1)}%`"
@@ -81,7 +81,8 @@ function pick(id: string) {
         @keydown.enter.prevent="pick(p.id)"
         @keydown.space.prevent="pick(p.id)"
       >
-        <circle v-if="p.selected || hoveredId === p.id" :cx="p.x" :cy="p.y" r="13" class="pt-halo" />
+        <circle v-if="p.selected" :cx="p.x" :cy="p.y" r="13" class="pt-halo" />
+        <circle v-else-if="hoveredId === p.id" :cx="p.x" :cy="p.y" r="12" class="pt-hover-ring" />
         <circle :cx="p.x" :cy="p.y" :r="p.key ? 7 : 5.5" class="pt-dot" />
         <text
           v-if="p.key || p.selected"
@@ -162,13 +163,17 @@ function pick(id: string) {
 }
 
 .pt-dot {
-  fill: var(--g-scatter-ok);
+  fill: var(--g-ink-3);
   stroke: var(--g-sheet);
   stroke-width: 2;
   transition: r 0.15s;
 }
 
-.pt.is-hot .pt-dot {
+.pt.is-high .pt-dot {
+  fill: var(--g-warn-bar);
+}
+
+.pt.is-critical .pt-dot {
   fill: var(--g-heat);
 }
 
@@ -185,6 +190,13 @@ function pick(id: string) {
   fill: var(--g-accent-soft);
   stroke: var(--g-accent);
   stroke-width: 1.5;
+}
+
+.pt-hover-ring {
+  fill: none;
+  stroke: var(--g-ink-2);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2;
 }
 
 .pt-label {

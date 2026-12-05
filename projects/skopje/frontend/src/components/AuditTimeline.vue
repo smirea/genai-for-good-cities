@@ -241,6 +241,6 @@ function details(e: AuditEntry): Array<{ key: string; label: string; value: stri
   flex: none;
   padding-top: 5px;
   font-size: 10.5px;
-  color: var(--g-ink-4);
+  color: var(--g-ink-3);
 }
 </style>

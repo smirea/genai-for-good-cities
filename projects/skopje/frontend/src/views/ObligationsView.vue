@@ -34,14 +34,13 @@ const filterOptions = computed(() => {
   ];
 });
 
-const stats = computed(() => {
+const filterStats = computed(() => {
   const s = obligationStats.value;
   return [
-    { key: "overdue", label: t.value.obligations.overdue, value: s.overdue, tone: "danger" },
-    { key: "planned", label: t.value.obligations.planned, value: s.planned, tone: "warn" },
-    { key: "executed", label: ui.value.oblExecutedShort, value: s.executed, tone: "info" },
-    { key: "verified", label: ui.value.oblVerifiedShort, value: s.verified, tone: "ok" },
-    { key: "excluded", label: ui.value.excludedTrees, value: s.excludedTrees, tone: "plain" },
+    { key: "overdue" as const, label: t.value.obligations.overdue, value: s.overdue, tone: s.overdue > 0 ? "danger" : "plain" },
+    { key: "planned" as const, label: t.value.obligations.planned, value: s.planned, tone: "plain" },
+    { key: "executed" as const, label: ui.value.oblExecutedShort, value: s.executed, tone: "plain" },
+    { key: "verified" as const, label: ui.value.oblVerifiedShort, value: s.verified, tone: "plain" },
   ];
 });
 
@@ -74,26 +73,29 @@ function pct(o: Obligation) {
     <div class="g-page-head">
       <div>
         <h1 class="g-page-title">{{ ui.oblTitle }}</h1>
-        <p class="g-page-desc">{{ ui.oblDesc }}</p>
       </div>
     </div>
 
     <section class="g-sheet">
       <div class="g-stat-grid obl-stats" style="--stat-min: 130px">
         <button
-          v-for="s in stats"
+          v-for="s in filterStats"
           :key="s.key"
           type="button"
           class="g-stat g-stat--btn"
           :class="`is-${s.tone}`"
-          :aria-pressed="s.key !== 'excluded' && state.oblFilter === s.key"
-          @click="setFilter(s.key === 'excluded' ? 'all' : state.oblFilter === s.key ? 'all' : s.key)"
+          :aria-pressed="state.oblFilter === s.key"
+          @click="setFilter(state.oblFilter === s.key ? 'all' : s.key)"
         >
           <span class="g-stat-inner">
             <span class="g-stat-label">{{ s.label }}</span>
             <span class="g-stat-value">{{ s.value }}</span>
           </span>
         </button>
+        <div class="g-stat">
+          <span class="g-stat-label">{{ ui.excludedTrees }}</span>
+          <span class="g-stat-value">{{ obligationStats.excludedTrees }}</span>
+        </div>
       </div>
     </section>
 
@@ -133,8 +135,6 @@ function pct(o: Obligation) {
       <p v-if="!filteredObligations.length" class="reg-empty">{{ ui.oblEmpty }}</p>
       <ul v-else class="reg">
         <li v-for="o in filteredObligations" :key="o.obligation_id" class="obl" :class="`is-${tone(o)}`">
-          <span class="obl-rail" aria-hidden="true" />
-
           <div class="obl-id">
             <div class="obl-top">
               <code class="obl-code">{{ o.obligation_id }}</code>
@@ -234,18 +234,6 @@ function pct(o: Obligation) {
   color: var(--g-danger);
 }
 
-.g-stat.is-warn .g-stat-value {
-  color: var(--g-warn);
-}
-
-.g-stat.is-info .g-stat-value {
-  color: var(--g-info);
-}
-
-.g-stat.is-ok .g-stat-value {
-  color: var(--g-ok);
-}
-
 .reg-head {
   flex-wrap: wrap;
   gap: 10px;
@@ -285,13 +273,12 @@ function pct(o: Obligation) {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 252px;
   gap: 14px 22px;
   align-items: center;
-  padding: 14px 18px 14px 22px;
+  padding: 14px 18px;
   border-top: 1px solid var(--g-line);
 }
 
 .obl.is-danger {
   --tone: var(--g-danger);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--g-danger) 7%, transparent), transparent 44%);
 }
 
 .obl.is-ok {
@@ -300,16 +287,6 @@ function pct(o: Obligation) {
 
 .obl.is-info {
   --tone: var(--g-info);
-}
-
-.obl-rail {
-  position: absolute;
-  top: 14px;
-  bottom: 14px;
-  left: 9px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--tone);
 }
 
 .obl-id {
@@ -321,13 +298,15 @@ function pct(o: Obligation) {
 
 .obl-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
 }
 
 .obl-code {
   font-size: 11.5px;
   color: var(--g-ink-3);
+  white-space: nowrap;
 }
 
 .obl-status {
@@ -500,7 +479,7 @@ function pct(o: Obligation) {
 
   .obl {
     grid-template-columns: minmax(0, 1fr);
-    padding: 14px 14px 14px 20px;
+    padding: 14px;
   }
 
   .obl-actions {

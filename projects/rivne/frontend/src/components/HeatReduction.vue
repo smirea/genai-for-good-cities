@@ -74,8 +74,18 @@ const parts = computed<Part[]>(() => {
   const s = t.value.scenarios;
   const raw = [
     { key: "wall", label: s.heatBalanceWall, kwh: h.wall_delta_kwh ?? 0, color: "var(--g-accent)" },
-    { key: "roof", label: s.heatBalanceRoof, kwh: h.roof_delta_kwh ?? 0, color: "var(--g-warn-bar)" },
-    { key: "windows", label: s.heatBalanceWindows, kwh: h.windows_delta_kwh ?? 0, color: "var(--g-heat)" },
+    {
+      key: "roof",
+      label: s.heatBalanceRoof,
+      kwh: h.roof_delta_kwh ?? 0,
+      color: "color-mix(in srgb, var(--g-accent) 66%, var(--g-sheet))",
+    },
+    {
+      key: "windows",
+      label: s.heatBalanceWindows,
+      kwh: h.windows_delta_kwh ?? 0,
+      color: "color-mix(in srgb, var(--g-accent) 38%, var(--g-sheet))",
+    },
     { key: "itp", label: s.heatBalanceItp, kwh: h.itp_delta_kwh ?? 0, color: "var(--g-accent-2)" },
   ].filter((p) => p.kwh > 0);
   const sum = raw.reduce((acc, p) => acc + p.kwh, 0);

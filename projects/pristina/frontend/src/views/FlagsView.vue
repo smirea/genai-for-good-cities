@@ -143,8 +143,8 @@ function resetThresholds() {
               </span>
               <span class="fl-side">
                 <span class="fl-metric g-num">{{ flagHeadline(f) }}</span>
-                <span class="fl-status" :class="{ 'is-done': f.disposition }">
-                  {{ f.disposition ? t.flags.statuses[f.disposition.status] ?? f.disposition.status : ui.pending }}
+                <span v-if="f.disposition" class="fl-status is-done">
+                  {{ t.flags.statuses[f.disposition.status] ?? f.disposition.status }}
                 </span>
               </span>
             </button>

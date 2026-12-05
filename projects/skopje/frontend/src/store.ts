@@ -195,19 +195,19 @@ export function unfulfilled(o: Obligation): number {
 }
 
 export const obligationStats = computed(() => {
-  const by = (s: string) => state.obligations.filter((o) => effectiveStatus(o) === s).length;
+  const byEffective = (s: string) => state.obligations.filter((o) => effectiveStatus(o) === s).length;
   return {
-    planned: by("planned"),
-    executed: state.obligations.filter((o) => o.status === "executed").length,
-    verified: state.obligations.filter((o) => o.status === "verified").length,
-    overdue: by("overdue"),
+    overdue: byEffective("overdue"),
+    planned: byEffective("planned"),
+    executed: byEffective("executed"),
+    verified: byEffective("verified"),
     excludedTrees: state.obligations.reduce((acc, o) => acc + unfulfilled(o), 0),
   };
 });
 
 export const filteredObligations = computed(() => {
   const f = state.oblFilter;
-  const list = f === "all" ? state.obligations : state.obligations.filter((o) => effectiveStatus(o) === f || o.status === f);
+  const list = f === "all" ? state.obligations : state.obligations.filter((o) => effectiveStatus(o) === f);
   const rank: Record<string, number> = { overdue: 0, planned: 1, executed: 2, verified: 3 };
   return [...list].sort((a, b) => (rank[effectiveStatus(a)] ?? 9) - (rank[effectiveStatus(b)] ?? 9));
 });

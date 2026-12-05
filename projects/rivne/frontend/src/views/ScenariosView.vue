@@ -264,11 +264,6 @@ function exportTitle(format: ReportFormat): string {
           :focal="hero?.id === sc.scenario_id ? hero.label : null"
         />
       </div>
-
-      <p class="disclaimer">
-        <GIcon name="info" :size="13" />
-        {{ state.locale === "uk" ? run.disclaimer_uk : run.disclaimer_en }}
-      </p>
     </template>
   </div>
 </template>

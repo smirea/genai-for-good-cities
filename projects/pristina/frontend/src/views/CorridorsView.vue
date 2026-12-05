@@ -27,11 +27,11 @@ function focusStale() {
   if (stats.value.staleRouteId) void loadProfile(stats.value.staleRouteId);
 }
 
-function fmtDelta(v: number | null, digits = 1): string {
+function fmtDelta(v: number | null, digits = 1, unit = ""): string {
   if (v === null) return "—";
   if (v === 0) return "0";
   const glyph = v > 0 ? "▲" : "▼";
-  return `${glyph} ${Math.abs(v).toFixed(digits).replace(/\.0$/, "")}`;
+  return `${glyph} ${Math.abs(v).toFixed(digits).replace(/\.0$/, "")}${unit}`;
 }
 
 function deltaTone(v: number | null): string {
@@ -85,7 +85,8 @@ function flagRefLabel(ref: { location_type: string; location_id: string; flag_ty
               <span class="g-stat-icon" aria-hidden="true"><GIcon name="flag" :size="14" /></span>
             </span>
             <span class="g-stat-value">{{ stats.flags }}</span>
-            <span class="g-stat-sub">{{ fill(ui.kpiFlagsSub, { n: stats.pendingFlags }) }}</span>
+            <span v-if="stats.pendingFlags !== stats.flags" class="g-stat-sub">{{ fill(ui.kpiFlagsSub, { n: stats.pendingFlags }) }}</span>
+            <span v-else class="g-stat-sub">{{ state.snapshotId }}</span>
           </span>
         </button>
         <button
@@ -164,7 +165,7 @@ function flagRefLabel(ref: { location_type: string; location_id: string; flag_ty
               </td>
               <td class="is-num">
                 <span class="delta-from g-hide-xs">{{ fmtVal(d.from_headway_variance_pct, "%") }} → {{ fmtVal(d.to_headway_variance_pct, "%") }}</span>
-                <span class="delta-val" :data-dir="deltaTone(d.delta_headway_variance_pct)">{{ fmtDelta(d.delta_headway_variance_pct) }}</span>
+                <span class="delta-val" :data-dir="deltaTone(d.delta_headway_variance_pct)">{{ fmtDelta(d.delta_headway_variance_pct, 1, " pp") }}</span>
               </td>
               <td class="is-num">
                 <span class="delta-from g-hide-xs">{{ fmtVal(d.from_peak_delay_min) }} → {{ fmtVal(d.to_peak_delay_min) }}</span>

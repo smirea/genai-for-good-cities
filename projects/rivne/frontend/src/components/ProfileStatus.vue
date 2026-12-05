@@ -123,7 +123,7 @@ const tiers = computed(() => {
 }
 
 .ps-score--empty {
-  color: var(--g-ink-4);
+  color: var(--g-ink-3);
 }
 
 .ps-score-sub {

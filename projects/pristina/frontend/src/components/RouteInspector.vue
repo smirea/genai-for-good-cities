@@ -77,7 +77,7 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
             :threshold="state.thresholds.max_headway_variance_pct"
             unit="%"
             :threshold-label="ui.threshold"
-            :null-label="ui.noData"
+            null-label="—"
           />
           <ThresholdMeter
             :label="t.profiles.peakDelay"
@@ -85,7 +85,7 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
             :threshold="state.thresholds.max_peak_delay_min"
             :unit="` ${ui.minutes}`"
             :threshold-label="ui.threshold"
-            :null-label="ui.noData"
+            null-label="—"
           />
           <ThresholdMeter
             :label="ui.gpsAge"

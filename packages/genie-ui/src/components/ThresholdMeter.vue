@@ -77,6 +77,7 @@ const bulletBands = computed(() => {
       cautionWidth: Math.max(0, t - warnStart),
       riskLeft: t,
       riskWidth: Math.max(0, 100 - t),
+      riskSide: "end" as const,
     };
   }
   const warnEnd = Math.min(100, t * 1.18);
@@ -85,11 +86,12 @@ const bulletBands = computed(() => {
     cautionWidth: Math.max(0, warnEnd - t),
     riskLeft: 0,
     riskWidth: t,
+    riskSide: "start" as const,
   };
 });
 
 const statusGlyph = computed(() => {
-  if (tone.value === "danger") return "▲";
+  if (tone.value === "danger") return props.direction === "min" && !props.trigger ? "▼" : "▲";
   if (tone.value === "warn") return "◆";
   if (tone.value === "ok") return "✓";
   return "";
@@ -115,6 +117,7 @@ const statusGlyph = computed(() => {
         />
         <div
           class="g-meter-band g-meter-band--risk"
+          :data-side="bulletBands.riskSide"
           :style="{ left: `${bulletBands.riskLeft}%`, width: `${bulletBands.riskWidth}%` }"
         />
       </template>

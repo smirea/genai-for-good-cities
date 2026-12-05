@@ -32,11 +32,12 @@ const activePreset = computed(
 
 const stats = computed(() => {
   const s = result.value?.summary;
+  const planned = s?.planned_obligation_trees_within_radius ?? 0;
   return [
-    { key: "active", label: ui.value.activeTrees, value: s?.active_trees_within_radius ?? 0, tone: "ok" },
-    { key: "removed", label: ui.value.removedTrees, value: s?.removed_trees_within_radius ?? 0, tone: "muted" },
-    { key: "zones", label: ui.value.zonesNear, value: s?.green_zones_within_radius ?? 0, tone: "zone" },
-    { key: "planned", label: t.value.query.plannedTreesLabel, value: s?.planned_obligation_trees_within_radius ?? 0, tone: "warn" },
+    { key: "active", label: ui.value.activeTrees, value: s?.active_trees_within_radius ?? 0, tone: "plain" },
+    { key: "removed", label: ui.value.removedTrees, value: s?.removed_trees_within_radius ?? 0, tone: "plain" },
+    { key: "zones", label: ui.value.zonesNear, value: s?.green_zones_within_radius ?? 0, tone: "plain" },
+    { key: "planned", label: ui.value.unverifiedPlanned, value: planned, tone: planned > 0 ? "warn" : "plain" },
   ];
 });
 
@@ -127,6 +128,7 @@ onMounted(() => {
             <li><span class="lg lg-obl" />{{ ui.legend.obligation }}</li>
             <li><span class="lg lg-counted" />{{ ui.legend.counted }}</li>
             <li><span class="lg lg-radius" />{{ ui.legend.radius }}</li>
+            <li v-if="state.spatial.heat"><span class="lg lg-uhi" />{{ ui.legend.uhi }}</li>
           </ul>
           <form class="coords" @submit.prevent="runSpatial">
             <span class="g-eyebrow">{{ ui.coordinates }}</span>
@@ -388,6 +390,10 @@ onMounted(() => {
   background: color-mix(in srgb, var(--g-accent) 10%, transparent);
 }
 
+.lg-uhi {
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.72), rgba(249, 115, 22, 0.14));
+}
+
 .coords {
   display: flex;
   flex-wrap: wrap;
@@ -423,16 +429,8 @@ onMounted(() => {
   font-size: 20px;
 }
 
-.g-stat.is-ok .g-stat-value {
-  color: var(--g-ok);
-}
-
 .g-stat.is-warn .g-stat-value {
   color: var(--g-warn);
-}
-
-.g-stat.is-muted .g-stat-value {
-  color: var(--g-ink-3);
 }
 
 .res-body {

@@ -132,7 +132,7 @@ const letter = computed(() => String.fromCharCode(65 + props.index));
 
     <section class="sc-sec">
       <dl class="sc-pay">
-        <div v-for="p in paybacks" :key="p.label" class="sc-pay-row">
+        <div v-for="p in paybacks" :key="p.label" class="sc-pay-row" :title="localized(p.r.basis, p.r.basis_uk)">
           <dt>{{ p.label }}</dt>
           <dd :class="{ 'is-warn': p.r.exceeds_lifetime }">
             <span class="sc-pay-mid">{{ paybackMid(p.r) }}</span>
@@ -141,7 +141,6 @@ const letter = computed(() => String.fromCharCode(65 + props.index));
           </dd>
         </div>
       </dl>
-      <p class="sc-basis">{{ localized(s.municipal_fiscal_payback_years.basis, s.municipal_fiscal_payback_years.basis_uk) }}</p>
     </section>
 
     <section class="sc-sec">
@@ -266,7 +265,7 @@ const letter = computed(() => String.fromCharCode(65 + props.index));
 
 .sc-legend {
   font-size: 10.5px;
-  color: var(--g-ink-4);
+  color: var(--g-ink-3);
 }
 
 .sc-capex {

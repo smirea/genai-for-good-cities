@@ -246,7 +246,7 @@ function tierLabel(tier: string) {
 .row-n {
   font-family: var(--g-mono);
   font-size: 11.5px;
-  color: var(--g-ink-4);
+  color: var(--g-ink-3);
   text-align: right;
 }
 

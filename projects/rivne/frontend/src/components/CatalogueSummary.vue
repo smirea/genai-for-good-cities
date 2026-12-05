@@ -38,7 +38,7 @@ const gap = computed(() => {
         :unit="state.locale === 'uk' ? ' дн.' : ' d'"
         :digits="0"
         direction="max"
-        :threshold-label="fill(ui.catalogueAge, { days: cat.age_days, max: cat.staleness_threshold_days ?? 180 })"
+        :foot-label="fill(ui.catalogueAge, { days: cat.age_days, max: cat.staleness_threshold_days ?? 180 })"
       />
       <p v-if="cat.staleness_notice" class="cs-stale">{{ localized(cat.staleness_notice, cat.staleness_notice_uk) }}</p>
       <p class="cs-status"><GIcon name="clock" :size="12" />{{ ui.draftStatus }}</p>

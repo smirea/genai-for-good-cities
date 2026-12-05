@@ -2,13 +2,13 @@
 <script setup lang="ts">
 import { SegmentedControl } from "@genai-cities/genie-ui";
 import { computed, ref } from "vue";
-import { actualHeatTariff, fmt, GRANT_STEPS, isHeatTariffRun, localized, scenarioTitle, setGrant, state, t, ui } from "../store.ts";
+import { fmt, GRANT_STEPS, localized, scenarioTitle, setGrant, state, t, ui } from "../store.ts";
 import type { PaybackRange, ScenarioItem } from "../types.ts";
 
 type SeriesKey = "owner_payback_years" | "owner_payback_after_grant_years" | "municipal_fiscal_payback_years";
 
 const SERIES: Array<{ key: SeriesKey; color: string }> = [
-  { key: "owner_payback_years", color: "var(--g-series-a)" },
+  { key: "owner_payback_years", color: "var(--g-ink-3)" },
   { key: "owner_payback_after_grant_years", color: "var(--g-series-b)" },
   { key: "municipal_fiscal_payback_years", color: "var(--g-series-c)" },
 ];
@@ -16,10 +16,11 @@ const SERIES: Array<{ key: SeriesKey; color: string }> = [
 const activeTip = ref<{ id: string; label: string; range: string; basis: string } | null>(null);
 
 function formatBand(r: PaybackRange): string {
-  if (r.mid_years === null) return ui.value.notRecovered;
-  const lo = r.low_years !== null ? fmt(r.low_years, 1) : "—";
-  const hi = r.high_years !== null ? fmt(r.high_years, 1) : `${fmt(r.mid_years, 1)}+`;
-  return `${fmt(r.mid_years, 1)} ${ui.value.yr} (${lo}–${hi})`;
+  const lo = r.low_years !== null ? `${fmt(r.low_years, 1)} ${ui.value.yr}` : "—";
+  const hi = r.high_years !== null ? `${fmt(r.high_years, 1)} ${ui.value.yr}` : "∞";
+  if (r.mid_years === null) return `${lo} – ${hi} · ${ui.value.notRecovered}`;
+  const tail = r.exceeds_lifetime ? ` · ${ui.value.notRecovered}` : "";
+  return `${fmt(r.mid_years, 1)} ${ui.value.yr} (${lo} – ${hi})${tail}`;
 }
 
 function showTip(sc: ScenarioItem, key: SeriesKey) {
@@ -70,12 +71,6 @@ function bar(r: PaybackRange, lifetime: number) {
   };
 }
 
-const caption = computed(() =>
-  isHeatTariffRun.value
-    ? `${t.value.scenarios.chartLegendHeatPrefix} ${fmt(actualHeatTariff.value)} ${t.value.scenarios.chartLegendHeatSuffix}`
-    : t.value.scenarios.chartLegendSme,
-);
-
 function title(s: ScenarioItem): string {
   return scenarioTitle(s);
 }
@@ -93,8 +88,7 @@ function onGrant(v: unknown) {
   <section v-if="state.run" class="g-sheet pb">
     <header class="g-sheet-head">
       <div>
-        <h2 class="g-sheet-title">{{ t.scenarios.chartHeading }}</h2>
-        <p class="g-sheet-sub">{{ ui.paybackDesc }}</p>
+        <h2 class="g-sheet-title" :title="ui.paybackDesc">{{ t.scenarios.chartHeading }}</h2>
       </div>
       <div class="pb-grant">
         <span class="g-label">{{ ui.grantTitle }}</span>
@@ -154,7 +148,7 @@ function onGrant(v: unknown) {
               :style="{ left: `${bar(sc[s.key], sc.measure_lifetime_years).mid}%` }"
             />
           </div>
-          <span class="pb-val" :class="{ 'is-warn': sc[s.key].exceeds_lifetime }">
+          <span class="pb-val" :class="{ 'is-warn': sc[s.key].exceeds_lifetime || sc[s.key].mid_years === null }">
             <template v-if="sc[s.key].mid_years !== null">{{ fmt(sc[s.key].mid_years, 1) }} {{ ui.yr }}</template>
             <template v-else>{{ ui.notRecovered }}</template>
           </span>
@@ -169,8 +163,6 @@ function onGrant(v: unknown) {
         <span class="pb-val" />
       </div>
     </div>
-
-    <footer class="g-sheet-foot pb-foot">{{ caption }}</footer>
   </section>
 </template>
 
@@ -189,19 +181,25 @@ function onGrant(v: unknown) {
 }
 
 .pb-top {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 14px;
-  min-height: 28px;
+  min-height: 24px;
 }
 
 .pb-tip {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 4;
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 5px 10px;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(360px, 100%);
+  padding: 7px 11px;
 }
 
 .pb-row {
@@ -382,12 +380,6 @@ function onGrant(v: unknown) {
 .pb-axis-track span {
   position: absolute;
   transform: translateX(-50%);
-}
-
-.pb-foot {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--g-ink-3);
 }
 
 @media (max-width: 760px) {

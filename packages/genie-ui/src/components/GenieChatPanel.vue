@@ -350,7 +350,6 @@ defineExpose({ sendPrompt });
           <div v-if="messages.length === 0" class="g-chat-empty">
             <div class="g-chat-empty-mark" aria-hidden="true"><GIcon name="spark" :size="22" /></div>
             <h3 class="g-chat-empty-title">{{ ui.emptyTitle }}</h3>
-            <p class="g-chat-empty-sub">{{ placeholder ?? ui.assistantRole }}</p>
             <div v-if="suggestedPrompts?.length" class="g-prompts">
               <button
                 v-for="(prompt, idx) in suggestedPrompts"

@@ -106,12 +106,13 @@ export interface UiCopy {
   coordinates: string;
   mapHint: string;
   mapAria: string;
-  legend: Record<"active" | "removed" | "zone" | "obligation" | "counted" | "radius", string>;
+  legend: Record<"active" | "removed" | "zone" | "obligation" | "counted" | "radius" | "uhi", string>;
   resultsTitle: string;
   resultsEmpty: string;
   treesNear: string;
   zonesNear: string;
   oblNear: string;
+  unverifiedPlanned: string;
   inside: string;
   removed: string;
   chatSub: string;
@@ -335,12 +336,14 @@ export const UI_COPY: Record<SkopjeLang, UiCopy> = {
       obligation: "Obligation (not in cadastre)",
       counted: "Obligation (verified)",
       radius: "Query radius",
+      uhi: "Heat island (UHI)",
     },
     resultsTitle: "Within radius",
     resultsEmpty: "Nothing within this radius.",
     treesNear: "Cadastre trees",
     zonesNear: "Green zones",
     oblNear: "Planting obligations",
+    unverifiedPlanned: "Unverified planned",
     inside: "inside",
     removed: "removed",
     chatSub: "Approved corpus only · review_status_approved",
@@ -649,12 +652,14 @@ export const UI_COPY: Record<SkopjeLang, UiCopy> = {
       obligation: "Обврска (надвор од катастар)",
       counted: "Обврска (верификувана)",
       radius: "Радиус",
+      uhi: "Топлински остров (UHI)",
     },
     resultsTitle: "Во радиусот",
     resultsEmpty: "Ништо во овој радиус.",
     treesNear: "Дрвја од катастар",
     zonesNear: "Зелени зони",
     oblNear: "Обврски за садење",
+    unverifiedPlanned: "Неверификувани планирани",
     inside: "внатре",
     removed: "отстрането",
     chatSub: "Само одобрен корпус · review_status_approved",
@@ -963,12 +968,14 @@ export const UI_COPY: Record<SkopjeLang, UiCopy> = {
       obligation: "Detyrim (jashtë kadastrës)",
       counted: "Detyrim (verifikuar)",
       radius: "Rrezja",
+      uhi: "Ishulli i nxehtësisë (UHI)",
     },
     resultsTitle: "Brenda rrezes",
     resultsEmpty: "Asgjë brenda kësaj rrezeje.",
     treesNear: "Pemë të kadastrës",
     zonesNear: "Zona të gjelbra",
     oblNear: "Detyrime mbjelljeje",
+    unverifiedPlanned: "Të planifikuara paverifikuar",
     inside: "brenda",
     removed: "e hequr",
     chatSub: "Vetëm korpus i miratuar · review_status_approved",
