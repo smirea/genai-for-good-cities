@@ -28,6 +28,28 @@ export interface ChatTurnResult {
   metadata: ChatMetadata | null;
 }
 
+export class HttpError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly body: string,
+  ) {
+    super(`HTTP ${status}: ${body}`);
+    this.name = "HttpError";
+  }
+
+  get detail(): string {
+    try {
+      const parsed = JSON.parse(this.body) as { detail?: unknown; error?: unknown; message?: unknown };
+      const raw = parsed.detail ?? parsed.error ?? parsed.message;
+      if (typeof raw === "string") return raw;
+      if (raw !== undefined) return JSON.stringify(raw);
+    } catch {
+      // body was not JSON; fall through to the raw text
+    }
+    return this.body;
+  }
+}
+
 export interface ChatLabels {
   queryRole: string;
   assistantRole: string;
@@ -48,6 +70,16 @@ export interface ChatLabels {
   bandModerate: string;
   bandLow: string;
   bandNone?: string;
+  sources?: string;
+  evidence?: string;
+  evidenceEmpty?: string;
+  newChat?: string;
+  composerHint?: string;
+  readerBoth?: string;
+  loadingSource?: string;
+  citedPassage?: string;
+  emptyTitle?: string;
+  streaming?: string;
 }
 
 export class GenieBffClient {
@@ -76,7 +108,7 @@ export class GenieBffClient {
       headers: this.headers(extraHeaders),
     });
     if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+      throw new HttpError(resp.status, await resp.text());
     }
     return (await resp.json()) as T;
   }
@@ -88,7 +120,7 @@ export class GenieBffClient {
       body: JSON.stringify(body),
     });
     if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+      throw new HttpError(resp.status, await resp.text());
     }
     return (await resp.json()) as T;
   }
@@ -100,7 +132,30 @@ export class GenieBffClient {
       body: JSON.stringify(body),
     });
     if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+      throw new HttpError(resp.status, await resp.text());
+    }
+    return (await resp.json()) as T;
+  }
+
+  async download(path: string, filename: string, extraHeaders: Record<string, string> = {}): Promise<void> {
+    const resp = await fetch(`${this.baseUrl}${path}`, { headers: this.headers(extraHeaders) });
+    if (!resp.ok) {
+      throw new HttpError(resp.status, await resp.text());
+    }
+    const url = URL.createObjectURL(await resp.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async postForm<T>(path: string, form: FormData): Promise<T> {
+    const resp = await fetch(`${this.baseUrl}${path}`, { method: "POST", headers: this.headers(), body: form });
+    if (!resp.ok) {
+      throw new HttpError(resp.status, await resp.text());
     }
     return (await resp.json()) as T;
   }
@@ -158,7 +213,7 @@ export class GenieBffClient {
     });
 
     if (!resp.ok || !resp.body) {
-      throw new Error(`Chat failed (HTTP ${resp.status}): ${await resp.text()}`);
+      throw new HttpError(resp.status, await resp.text());
     }
 
     const reader = resp.body.getReader();

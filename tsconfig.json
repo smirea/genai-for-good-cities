@@ -16,7 +16,10 @@
     "noImplicitOverride": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "noPropertyAccessFromIndexSignature": false
+    "noPropertyAccessFromIndexSignature": false,
+    "paths": {
+      "@genai-cities/genie-ui": ["./packages/genie-ui/src/index.ts"]
+    }
   },
   "include": [
     "packages/**/*.ts",

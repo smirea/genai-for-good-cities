@@ -1,0 +1,179 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type { SegValue, ShellLabels, ShellLanguage, ShellNavItem } from "../ui-types.ts";
+import GIcon from "./Icon.vue";
+import SegmentedControl from "./SegmentedControl.vue";
+
+const props = withDefaults(
+  defineProps<{
+    theme: string;
+    brandTitle: string;
+    brandSubtitle?: string;
+    crumbRoot?: string;
+    nav: ShellNavItem[];
+    active: string;
+    languages: ShellLanguage[];
+    language: string;
+    labels?: Partial<ShellLabels>;
+  }>(),
+  { brandSubtitle: undefined, crumbRoot: undefined, labels: () => ({}) },
+);
+
+const emit = defineEmits<{ "update:active": [id: string]; "update:language": [code: string] }>();
+
+const drawerOpen = ref(false);
+const current = computed(() => props.nav.find((n) => n.id === props.active));
+const ui = computed<ShellLabels>(() => ({
+  menu: "Open navigation",
+  close: "Close navigation",
+  language: "Language",
+  navigation: "Workspace",
+  skip: "Skip to content",
+  ...props.labels,
+}));
+const langOptions = computed(() => props.languages.map((l) => ({ value: l.code, label: l.label, title: l.title })));
+
+function go(id: string) {
+  drawerOpen.value = false;
+  if (id !== props.active) {
+    emit("update:active", id);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+}
+
+function setLanguage(value: SegValue) {
+  emit("update:language", String(value));
+}
+
+function onKey(event: KeyboardEvent) {
+  if (event.key === "Escape" && drawerOpen.value) drawerOpen.value = false;
+}
+
+watch(
+  () => props.theme,
+  (next, prev) => {
+    if (prev) document.documentElement.classList.remove(prev);
+    document.documentElement.classList.add(next);
+  },
+  { immediate: true },
+);
+
+onMounted(() => window.addEventListener("keydown", onKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
+</script>
+
+<template>
+  <div class="g-app" :class="theme" :data-drawer="drawerOpen ? 'open' : 'closed'">
+    <a class="g-skip" href="#g-main">{{ ui.skip }}</a>
+
+    <aside class="g-sidebar" :aria-label="ui.navigation">
+      <div class="g-brand">
+        <span class="g-brand-mark"><slot name="emblem" /></span>
+        <div class="g-brand-text">
+          <div class="g-brand-title">{{ brandTitle }}</div>
+          <div v-if="brandSubtitle" class="g-brand-sub">{{ brandSubtitle }}</div>
+        </div>
+        <button type="button" class="g-btn g-btn--ghost g-btn--icon g-only-sm" :aria-label="ui.close" @click="drawerOpen = false">
+          <GIcon name="x" />
+        </button>
+      </div>
+
+      <slot name="sidebar-top" />
+
+      <nav class="g-nav" :aria-label="ui.navigation">
+        <div class="g-eyebrow g-nav-label">{{ ui.navigation }}</div>
+        <button
+          v-for="item in nav"
+          :key="item.id"
+          type="button"
+          class="g-nav-item"
+          :aria-current="item.id === active ? 'page' : undefined"
+          @click="go(item.id)"
+        >
+          <GIcon :name="item.icon" />
+          <span class="g-truncate">{{ item.label }}</span>
+          <span
+            v-if="item.badge !== undefined && item.badge !== null && item.badge !== ''"
+            class="g-nav-badge"
+            :data-tone="item.badgeTone ?? 'neutral'"
+          >
+            {{ item.badge }}
+          </span>
+        </button>
+      </nav>
+
+      <div class="g-only-sm g-sidebar-status"><slot name="status" /></div>
+      <slot name="sidebar" />
+      <div class="g-sidebar-footer"><slot name="sidebar-footer" /></div>
+    </aside>
+
+    <div class="g-scrim" aria-hidden="true" @click="drawerOpen = false" />
+
+    <div class="g-main">
+      <header class="g-header">
+        <div class="g-topbar">
+          <button
+            type="button"
+            class="g-btn g-btn--ghost g-btn--icon g-menu-btn"
+            :aria-label="ui.menu"
+            :aria-expanded="drawerOpen"
+            @click="drawerOpen = true"
+          >
+            <GIcon name="menu" />
+          </button>
+          <nav class="g-crumbs" aria-label="Breadcrumb">
+            <span v-if="crumbRoot" class="g-crumb-root g-hide-sm">{{ crumbRoot }}</span>
+            <GIcon v-if="crumbRoot" name="chevron-right" :size="14" class="g-crumb-sep g-hide-sm" />
+            <span class="g-crumb-current" aria-current="page">
+              <span class="g-hide-sm">{{ current?.label }}</span>
+              <span class="g-only-sm">{{ current?.short ?? current?.label }}</span>
+            </span>
+          </nav>
+          <div class="g-topbar-status g-hide-sm"><slot name="status" /></div>
+          <div class="g-topbar-spacer" />
+          <div class="g-topbar-actions"><slot name="actions" /></div>
+          <SegmentedControl
+            :model-value="language"
+            :options="langOptions"
+            :aria-label="ui.language"
+            size="sm"
+            @update:model-value="setLanguage"
+          />
+        </div>
+        <slot name="notice" />
+      </header>
+
+      <main id="g-main" class="g-content" tabindex="-1">
+        <slot />
+      </main>
+
+      <footer class="g-footer">
+        <slot name="footer" />
+      </footer>
+    </div>
+
+    <nav class="g-bottom-nav" :aria-label="ui.navigation">
+      <button
+        v-for="item in nav"
+        :key="item.id"
+        type="button"
+        class="g-bn-item"
+        :aria-current="item.id === active ? 'page' : undefined"
+        @click="go(item.id)"
+      >
+        <span class="g-bn-icon">
+          <GIcon :name="item.icon" :size="20" />
+          <span
+            v-if="item.badge !== undefined && item.badge !== null && item.badge !== ''"
+            class="g-bn-badge"
+            :data-tone="item.badgeTone ?? 'neutral'"
+          >
+            {{ item.badge }}
+          </span>
+        </span>
+        <span class="g-bn-label">{{ item.short ?? item.label }}</span>
+      </button>
+    </nav>
+  </div>
+</template>
