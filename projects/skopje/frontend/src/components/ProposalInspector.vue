@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { GIcon, ProgressRing } from "@genai-cities/genie-ui";
 import { computed } from "vue";
-import { chatIndexLabel, decide, flagLabel, fmt, municipalityName, rematchSelected, state, statusLabel, t, ui } from "../store.ts";
+import { chatIndexLabel, decide, fieldLabel, flagLabel, fmt, municipalityName, rematchSelected, state, statusLabel, t, ui } from "../store.ts";
 import type { FieldProvenance, Proposal } from "../types.ts";
 import { fill } from "../ui-copy.ts";
 import ErrorCallout from "./ErrorCallout.vue";
@@ -14,6 +14,10 @@ const emit = defineEmits<{ back: [] }>();
 
 const p = computed(() => props.proposal);
 const munLabel = computed(() => {
+  const candidates = [...new Set(p.value.candidate_parcels.map((c) => c.municipality_id))];
+  if (!p.value.cadastral_municipality_ko && candidates.length > 1) {
+    return fill(ui.value.ambiguousMun, { names: candidates.map((id) => municipalityName(id)).join(" / ") });
+  }
   const name = p.value.municipality_name;
   if (!p.value.municipality_id) return name || "—";
   return municipalityName(p.value.municipality_id, {
@@ -66,7 +70,7 @@ function provValue(f: FieldProvenance): string {
         </ProgressRing>
       </div>
       <div class="insp-tags">
-        <span v-if="p.redaction_log.length" class="g-tag g-tag--ok" :title="p.redaction_log.map((r) => r.field).join(', ')">
+        <span v-if="p.redaction_log.length" class="g-tag g-tag--ok" :title="p.redaction_log.map((r) => fieldLabel(r.field)).join(', ')">
           <GIcon name="shield-check" :size="12" />{{ fill(ui.piiBadge, { n: p.redaction_log.length }) }}
         </span>
         <span class="g-tag g-tag--outline"><GIcon name="file" :size="12" />{{ ui.method }} · {{ p.extraction_method }}</span>
@@ -88,13 +92,13 @@ function provValue(f: FieldProvenance): string {
         </div>
         <div>
           <dt>{{ ui.municipality }}</dt>
-          <dd>{{ munLabel }}</dd>
+          <dd :class="{ 'is-ambiguous': !p.cadastral_municipality_ko && p.candidate_parcels.length > 1 }">{{ munLabel }}</dd>
         </div>
         <div v-if="p.crs_info">
           <dt>CRS</dt>
           <dd class="g-mono">
             {{ p.crs_info.source_crs }} → {{ p.crs_info.target_crs }}
-            <template v-if="p.crs_info.uncertainty_m !== null"> · ±{{ fmt(p.crs_info.uncertainty_m, 1) }} m</template>
+            <span v-if="p.crs_info.uncertainty_m !== null" class="nowrap">· ±{{ fmt(p.crs_info.uncertainty_m, 1) }}&nbsp;m</span>
           </dd>
         </div>
       </dl>
@@ -155,7 +159,7 @@ function provValue(f: FieldProvenance): string {
           <ul class="prov-list">
             <li v-for="f in p.field_provenance" :key="f.field" class="prov-item">
               <div class="prov-top">
-                <code class="prov-field">{{ f.field }}</code>
+                <span class="prov-field" :title="f.field">{{ fieldLabel(f.field) }}</span>
                 <span v-if="f.needs_manual_verification" class="g-tag g-tag--warn">{{ ui.needsCheck }}</span>
               </div>
               <div class="prov-val">{{ provValue(f) }}</div>
@@ -360,6 +364,14 @@ function provValue(f: FieldProvenance): string {
   font-size: 11.5px;
 }
 
+.insp-kv dd.is-ambiguous {
+  color: #a2620d;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
 .insp-body {
   display: flex;
   flex-direction: column;
@@ -527,7 +539,8 @@ function provValue(f: FieldProvenance): string {
 }
 
 .prov-field {
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--g-ink-3);
 }
 

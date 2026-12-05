@@ -1,10 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { GIcon } from "@genai-cities/genie-ui";
+import { computed } from "vue";
 import { fmt, fmtDate, t, ui } from "../store.ts";
 import type { Proposal } from "../types.ts";
+import { fill } from "../ui-copy.ts";
 
-defineProps<{ proposal: Proposal }>();
+const props = defineProps<{ proposal: Proposal }>();
+
+const heldRemovals = computed(() => {
+  const p = props.proposal;
+  if (p.proposed_cadastre_actions.length || p.cadastral_municipality_ko || p.candidate_parcels.length < 2) return 0;
+  return (p.field_provenance ?? [])
+    .filter((f) => f.field === "approved_removals")
+    .reduce((sum, f) => sum + Number((f.value as { count?: number } | null)?.count ?? 0), 0);
+});
 </script>
 
 <template>
@@ -25,7 +35,14 @@ defineProps<{ proposal: Proposal }>();
             <small>{{ ui.cadastreColSub }}</small>
           </span>
         </div>
-        <p v-if="!proposal.proposed_cadastre_actions.length" class="sd-none">{{ t.review.noActions }}</p>
+        <div v-if="heldRemovals" class="sd-held">
+          <GIcon name="clock" :size="14" />
+          <span>
+            <strong>{{ heldRemovals === 1 ? ui.heldRemovalsOne : fill(ui.heldRemovalsMany, { n: heldRemovals }) }}</strong>
+            <small>{{ ui.heldHint }}</small>
+          </span>
+        </div>
+        <p v-else-if="!proposal.proposed_cadastre_actions.length" class="sd-none">{{ t.review.noActions }}</p>
         <ul v-else class="sd-lines">
           <li v-for="(a, i) in proposal.proposed_cadastre_actions" :key="i" class="sd-line sd-line--minus">
             <span class="sd-sign" aria-hidden="true">−</span>
@@ -41,7 +58,7 @@ defineProps<{ proposal: Proposal }>();
               </div>
               <div class="sd-tags">
                 <code v-for="id in a.tree_ids ?? []" :key="id" class="sd-id">{{ id }}</code>
-                <code v-if="a.removal_stage_on_approve" class="sd-stage">{{ a.removal_stage_on_approve }}</code>
+                <span v-if="a.removal_stage_on_approve" class="sd-stage" :title="a.removal_stage_on_approve">{{ ui.codeLabels[a.removal_stage_on_approve] ?? a.removal_stage_on_approve }}</span>
                 <span v-if="a.source_locator" class="sd-loc"><GIcon name="file" :size="11" />{{ a.source_locator }}</span>
               </div>
             </div>
@@ -74,11 +91,11 @@ defineProps<{ proposal: Proposal }>();
               </div>
               <div class="sd-facts">
                 <span>{{ o.due_date ? `${ui.due} ${fmtDate(o.due_date)}` : ui.noDue }}</span>
-                <span>{{ o.ko_display }} · KP {{ o.kp }}</span>
+                <span>{{ o.ko_display === "UNRESOLVED_KO" ? t.review.missingKo : o.ko_display }} · KP {{ o.kp }}</span>
               </div>
               <div class="sd-tags">
                 <code class="sd-stage">{{ ui.willBePlanned }}</code>
-                <code v-if="o.target_register" class="sd-id">{{ o.target_register }}</code>
+                <span v-if="o.target_register" class="sd-id" :title="o.target_register">{{ ui.codeLabels[o.target_register] ?? o.target_register }}</span>
                 <span v-if="o.source_locator" class="sd-loc"><GIcon name="file" :size="11" />{{ o.source_locator }}</span>
               </div>
             </div>
@@ -173,6 +190,39 @@ defineProps<{ proposal: Proposal }>();
   padding: 14px 12px;
   font-size: 12.5px;
   color: var(--g-ink-3);
+}
+
+.sd-held {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px;
+  padding: 10px 12px;
+  border: 1px dashed rgba(162, 98, 13, 0.45);
+  border-radius: 10px;
+  background: rgba(255, 247, 230, 0.7);
+  color: #a2620d;
+}
+
+.sd-held .g-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.sd-held span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sd-held strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.sd-held small {
+  font-size: 12px;
+  color: var(--g-ink-2);
 }
 
 .sd-lines {

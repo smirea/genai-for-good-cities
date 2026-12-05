@@ -26,12 +26,6 @@ const API = "/api/domain/skopje";
 export const client = new GenieBffClient("");
 export const toaster = createToaster();
 
-export const STAFF_NAMES: Record<StaffRole, string> = {
-  cadastre_approver: "Elena (Approver)",
-  cadastre_reviewer: "Elena (PE Parks Reviewer)",
-  gis_planner: "City of Skopje GIS Planner",
-};
-
 export const RADIUS_STEPS = [300, 600, 1200, 2500];
 
 export const PRESETS = [
@@ -246,9 +240,45 @@ export function municipalityName(id: string, fallback: Partial<Obligation> = {})
   return fallback.municipality_name_en ?? id;
 }
 
-export function flagLabel(flag: string): string {
-  return ui.value.flagLabels[flag] ?? flag.replace(/_/g, " ");
+function humanize(key: string): string {
+  const text = key.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+export function flagLabel(flag: string): string {
+  return ui.value.flagLabels[flag] ?? humanize(flag);
+}
+
+export function fieldLabel(field: string): string {
+  return ui.value.fieldLabels[field] ?? humanize(field);
+}
+
+export function zoneTypeLabel(type: string): string {
+  return ui.value.zoneTypes[type] ?? humanize(type);
+}
+
+export function auditActionLabel(action: string): string {
+  return ui.value.auditActions[action] ?? humanize(action);
+}
+
+export function auditDetailLabel(key: string): string {
+  return ui.value.auditDetailKeys[key] ?? humanize(key);
+}
+
+export function roleName(role: string): string {
+  return ui.value.roleNames[role] ?? role;
+}
+
+export function shortStatus(status: string): string {
+  if (status === "executed") return ui.value.oblExecutedShort;
+  if (status === "verified") return ui.value.oblVerifiedShort;
+  return statusLabel(status);
+}
+
+export const actorName = computed(() => {
+  if (!state.actor) return ui.value.signedOut;
+  return state.actor.dev ? ui.value.staffNames[state.role] : state.actor.name;
+});
 
 export function statusLabel(status: string): string {
   const own = ui.value.statusLabels[status];
@@ -320,7 +350,11 @@ export async function refreshAll() {
     state.proposals = props.proposals;
     state.obligations = obls.obligations;
     for (const o of obls.obligations) {
-      if (state.verifyCounts[o.obligation_id] === undefined) state.verifyCounts[o.obligation_id] = unfulfilled(o) || o.required_trees;
+      const count = state.verifyCounts[o.obligation_id];
+      // The verified count is cumulative: anything at or below what is already verified would revert trees.
+      if (count === undefined || count <= o.verified_trees || count > o.required_trees) {
+        state.verifyCounts[o.obligation_id] = o.required_trees;
+      }
     }
     state.impact = impact;
     state.features = geo.features;
@@ -339,9 +373,10 @@ export async function signInAs(role: StaffRole) {
   state.authBusy = true;
   state.authError = "";
   try {
-    const res = await client.mintDevToken(role, STAFF_NAMES[role]);
+    const name = ui.value.staffNames[role];
+    const res = await client.mintDevToken(role, name);
     state.role = role;
-    state.actor = { name: res.name || STAFF_NAMES[role], roles: res.roles };
+    state.actor = { name: res.name || name, roles: res.roles, dev: true };
     state.editor.error = null;
     await refreshAll();
     toaster.push(fill(ui.value.toastSignedIn, { name: state.actor.name }), "info");
@@ -458,7 +493,7 @@ export async function runCadSample(kind: "dxf" | "dwg") {
       form.append("file", new File([DXF_SAMPLE], "aerodrom_site_plan.dxf", { type: "application/dxf" }));
       form.append("permit_no", "SKP-2026-DXF-DEMO");
       form.append("issuing_authority", "City of Skopje");
-      form.append("language", "en");
+      form.append("language", state.locale);
     }
     const ext = await client.postForm<{ extraction_id: string }>(`${API}/documents/extract`, form);
     await matchExtraction(ext.extraction_id);
@@ -543,8 +578,8 @@ export function sitePrompt(): string {
   const { lon, lat } = state.spatial;
   const permits = r?.obligations.map((o) => o.permit_no).join(", ");
   return permits
-    ? `What replacement planting obligations (${permits}) and approved Green Cadastre trees apply near lon ${lon}, lat ${lat}?`
-    : `What approved Green Cadastre trees or replacement planting policies apply near lon ${lon}, lat ${lat}?`;
+    ? fill(ui.value.sitePromptWith, { permits, lon, lat })
+    : fill(ui.value.sitePromptWithout, { lon, lat });
 }
 
 export async function askAboutSite() {
@@ -557,9 +592,7 @@ export async function advanceObligation(id: string, status: "executed" | "verifi
   try {
     const payload: Record<string, unknown> = {
       status,
-      note:
-        (state.verifyNotes[id] ?? "").trim() ||
-        (status === "verified" ? "Verified in field inspection." : "Marked planted pending verification."),
+      note: (state.verifyNotes[id] ?? "").trim() || (status === "verified" ? ui.value.noteVerified : ui.value.notePlanted),
     };
     if (status === "verified" && state.verifyCounts[id] !== undefined) payload.verified_trees = state.verifyCounts[id];
     await client.postJson(`${API}/obligations/${encodeURIComponent(id)}/status`, payload);

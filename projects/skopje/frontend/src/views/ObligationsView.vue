@@ -60,6 +60,10 @@ function dueText(o: Obligation) {
   return d < 0 ? fill(ui.value.overdueBy, { d: -d }) : fill(ui.value.dueIn, { d });
 }
 
+function needsVerification(o: Obligation) {
+  return o.status === "executed" || (o.status === "verified" && unfulfilled(o) > 0);
+}
+
 function pct(o: Obligation) {
   return o.required_trees ? Math.min(100, Math.round((o.verified_trees / o.required_trees) * 100)) : 0;
 }
@@ -97,8 +101,22 @@ function pct(o: Obligation) {
           <p v-if="!canEdit" class="g-sheet-sub"><GIcon name="lock" :size="12" />{{ ui.oblReadOnly }}</p>
           <p v-else-if="!isApprover" class="g-sheet-sub"><GIcon name="lock" :size="12" />{{ ui.oblVerifyRole }}</p>
         </div>
-        <div class="filter">
+        <div class="filter g-hide-sm">
           <SegmentedControl :model-value="state.oblFilter" :options="filterOptions" :aria-label="t.obligations.colStatus" size="sm" @update:model-value="setFilter" />
+        </div>
+        <div class="g-only-sm filter-sm">
+          <div class="filter-chips" role="group" :aria-label="t.obligations.colStatus">
+            <button
+              v-for="f in filterOptions"
+              :key="f.value"
+              type="button"
+              class="g-chip"
+              :aria-pressed="state.oblFilter === f.value"
+              @click="setFilter(f.value)"
+            >
+              {{ f.label }}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -124,7 +142,11 @@ function pct(o: Obligation) {
               <span class="g-tag g-tag--mono">{{ o.permit_no }}</span>
               <span v-if="o.counted_in_official_cadastre" class="g-tag g-tag--ok"><GIcon name="check" :size="11" />{{ t.obligations.countedTag }}</span>
               <span v-else class="g-tag g-tag--warn"><GIcon name="lock" :size="11" />{{ t.obligations.excludedTag }}</span>
-              <span class="g-tag g-tag--outline" :class="{ 'g-tag--danger': o.chat_index_status === 'pending_retry' }">
+              <span
+                v-if="o.chat_index_status && o.chat_index_status !== 'not_applicable'"
+                class="g-tag g-tag--outline"
+                :class="{ 'g-tag--danger': o.chat_index_status === 'pending_retry' }"
+              >
                 {{ ui.chatIndex }} · {{ chatIndexLabel(o.chat_index_status) }}
               </span>
             </div>
@@ -157,7 +179,7 @@ function pct(o: Obligation) {
                 {{ t.obligations.markExecutedBtn }}
               </button>
             </template>
-            <template v-else-if="o.status === 'executed'">
+            <template v-else-if="needsVerification(o)">
               <div class="verify">
                 <label class="verify-count">
                   <span class="g-sr-only">{{ ui.treesVerifiedLabel }}</span>
@@ -165,7 +187,7 @@ function pct(o: Obligation) {
                     v-model.number="state.verifyCounts[o.obligation_id]"
                     class="g-input g-input--sm g-input--mono"
                     type="number"
-                    min="0"
+                    min="1"
                     :max="o.required_trees"
                     :disabled="!isApprover"
                   />
@@ -186,7 +208,7 @@ function pct(o: Obligation) {
                 @click="advanceObligation(o.obligation_id, 'verified')"
               >
                 <span v-if="state.oblBusy === o.obligation_id" class="g-spin" /><GIcon v-else name="tree" :size="13" />
-                {{ t.obligations.verifyIntoCadastreBtn }}
+                {{ o.status === "verified" ? ui.verifyRemaining : t.obligations.verifyIntoCadastreBtn }}
               </button>
             </template>
             <span v-else class="obl-done"><GIcon name="check" :size="13" />{{ t.obligations.verified }}</span>
@@ -224,6 +246,16 @@ function pct(o: Obligation) {
   overflow-x: auto;
 }
 
+.filter-sm {
+  width: 100%;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .reg-empty {
   padding: 18px;
   font-size: 13px;
@@ -240,7 +272,7 @@ function pct(o: Obligation) {
   --tone: #a2620d;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(220px, auto);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 252px;
   gap: 14px 22px;
   align-items: center;
   padding: 14px 18px 14px 22px;

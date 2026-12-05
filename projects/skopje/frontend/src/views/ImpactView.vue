@@ -4,6 +4,7 @@ import { GIcon, ProgressRing } from "@genai-cities/genie-ui";
 import { computed, ref } from "vue";
 import HeatScatter from "../components/HeatScatter.vue";
 import { fmt, focusMunicipalityOnMap, municipalities, munName, selectedMunicipality, state, t, ui } from "../store.ts";
+import { fill } from "../ui-copy.ts";
 
 const UHI_MAX = 4.6;
 const CANOPY_MAX = 40;
@@ -20,6 +21,11 @@ function pick(id: string) {
 
 function tierTone(tier: string) {
   return tier === "critical" ? "danger" : tier === "high" ? "warn" : "neutral";
+}
+
+// Same thresholds the priority model uses: under 15% canopy is critical, under 22% is below the city norm.
+function canopyTone(pct: number): "danger" | "warn" | "ok" {
+  return pct < 15 ? "danger" : pct < 22 ? "warn" : "ok";
 }
 
 function tierLabel(tier: string) {
@@ -41,7 +47,7 @@ function tierLabel(tier: string) {
 
     <div v-if="state.impact" class="g-callout g-callout--warn">
       <span class="g-callout-icon"><GIcon name="info" :size="16" /></span>
-      <div class="g-callout-body">{{ state.impact.disclaimer }}</div>
+      <div class="g-callout-body">{{ ui.impactDisclaimer }}</div>
     </div>
 
     <div class="g-split" style="--aside: 380px">
@@ -56,8 +62,8 @@ function tierLabel(tier: string) {
           <div class="rank-cols" aria-hidden="true">
             <span />
             <span>{{ t.impact.colMunicipality }}</span>
-            <span>{{ ui.yAxis }}</span>
-            <span>{{ ui.xAxis }}</span>
+            <span>{{ ui.rankColUhi }}</span>
+            <span>{{ ui.rankColCanopy }}</span>
             <span class="rank-od-h"><GIcon name="clock" :size="11" /></span>
           </div>
           <ol class="rank" role="listbox" :aria-label="ui.rankTitle">
@@ -79,7 +85,7 @@ function tierLabel(tier: string) {
                   <span class="bar-v">+{{ fmt(m.uhi_delta_c, 1) }}°</span>
                 </span>
                 <span class="bar-cell">
-                  <span class="bar bar--canopy"><span :style="{ width: `${(m.biotope_canopy_pct / CANOPY_MAX) * 100}%` }" /></span>
+                  <span class="bar bar--canopy" :class="`is-${canopyTone(m.biotope_canopy_pct)}`"><span :style="{ width: `${(m.biotope_canopy_pct / CANOPY_MAX) * 100}%` }" /></span>
                   <span class="bar-v">{{ fmt(m.biotope_canopy_pct, 1) }}%</span>
                 </span>
                 <span class="row-od">
@@ -119,10 +125,17 @@ function tierLabel(tier: string) {
             <span class="d-heat-scale"><span :style="{ width: `${(sel.uhi_delta_c / UHI_MAX) * 100}%` }" /></span>
           </div>
           <div class="d-canopy">
-            <ProgressRing :value="(sel.biotope_canopy_pct / CANOPY_MAX) * 100" :size="76" :stroke="7" tone="ok" :label="`${sel.biotope_canopy_pct}%`">
-              <span class="d-ring-v">{{ fmt(sel.biotope_canopy_pct, 1) }}<small>%</small></span>
+            <ProgressRing
+              :value="(sel.biotope_canopy_pct / CANOPY_MAX) * 100"
+              :size="76"
+              :stroke="7"
+              :tone="canopyTone(sel.biotope_canopy_pct)"
+              :label="`${fmt(sel.biotope_canopy_pct, 1)}% ${fill(ui.canopyTarget, { t: CANOPY_MAX })}`"
+            >
+              <span class="d-ring-v" :class="`is-${canopyTone(sel.biotope_canopy_pct)}`">{{ fmt(sel.biotope_canopy_pct, 1) }}<small>%</small></span>
             </ProgressRing>
             <span class="d-heat-label">{{ t.impact.colCanopy }}</span>
+            <span class="d-target">{{ fill(ui.canopyTarget, { t: CANOPY_MAX }) }}</span>
           </div>
         </div>
 
@@ -181,7 +194,7 @@ function tierLabel(tier: string) {
 .rank-cols,
 .row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 40px;
+  grid-template-columns: 22px minmax(176px, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) 40px;
   gap: 12px;
 }
 
@@ -304,6 +317,14 @@ function tierLabel(tier: string) {
 
 .bar--canopy span {
   background: linear-gradient(90deg, #6fcf97, #17784a);
+}
+
+.bar--canopy.is-warn span {
+  background: linear-gradient(90deg, #f6c453, #c98512);
+}
+
+.bar--canopy.is-danger span {
+  background: linear-gradient(90deg, #f59a8b, #d92d20);
 }
 
 .bar-v {
@@ -440,6 +461,20 @@ function tierLabel(tier: string) {
   color: var(--g-ink-3);
 }
 
+.d-ring-v.is-danger {
+  color: var(--g-danger);
+}
+
+.d-ring-v.is-warn {
+  color: #a2620d;
+}
+
+.d-target {
+  font-size: 11px;
+  color: var(--g-ink-3);
+  white-space: nowrap;
+}
+
 .d-kv {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -495,16 +530,17 @@ function tierLabel(tier: string) {
   }
 
   .row {
-    grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 6px 10px;
   }
 
   .row-name {
-    grid-column: 2 / -1;
+    grid-column: 2 / 4;
   }
 
   .row-od {
-    display: none;
+    grid-column: 4;
+    grid-row: 1;
   }
 
   .bar-cell:nth-of-type(3) {

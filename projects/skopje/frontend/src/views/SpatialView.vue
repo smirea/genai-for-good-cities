@@ -13,10 +13,11 @@ import {
   registerChatSender,
   runSpatial,
   setPoint,
+  shortStatus,
   state,
-  statusLabel,
   t,
   ui,
+  zoneTypeLabel,
 } from "../store.ts";
 
 const chat = ref<InstanceType<typeof GenieChatPanel> | null>(null);
@@ -44,6 +45,10 @@ function setRadius(value: SegValue) {
   void runSpatial();
 }
 
+function isCounted(id: string) {
+  return state.obligations.find((o) => o.obligation_id === id)?.counted_in_official_cadastre ?? false;
+}
+
 function distance(m: number) {
   return m >= 1000 ? `${fmt(m / 1000, 2)} km` : `${fmt(m)} m`;
 }
@@ -68,7 +73,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="g-split" style="--aside: 340px">
+    <div class="g-split map-split" style="--aside: 340px">
       <section class="g-sheet map-sheet">
         <div class="toolbar">
           <div class="presets" role="group" :aria-label="ui.presetsLabel">
@@ -103,7 +108,7 @@ onMounted(() => {
             />
             <label class="heat-toggle" :title="ui.impactTitle">
               <input v-model="state.spatial.heat" type="checkbox" class="g-switch" />
-              <GIcon name="thermo" :size="13" /><span class="g-hide-sm">UHI</span>
+              <GIcon name="thermo" :size="13" /><span>UHI</span>
             </label>
           </div>
         </div>
@@ -169,7 +174,7 @@ onMounted(() => {
                 <span class="res-dot is-zone" />
                 <span class="res-main">
                   <strong class="g-truncate">{{ z.name }}</strong>
-                  <small class="g-mono">{{ z.zone_type }}</small>
+                  <small>{{ zoneTypeLabel(z.zone_type) }}</small>
                 </span>
                 <span class="res-dist" :class="{ 'is-in': z.inside_zone }">{{ z.inside_zone ? ui.inside : distance(z.distance_m) }}</span>
               </li>
@@ -180,10 +185,11 @@ onMounted(() => {
             <h3 class="g-eyebrow">{{ ui.oblNear }}</h3>
             <ul>
               <li v-for="o in result.obligations" :key="o.obligation_id" class="res-row">
-                <span class="res-dot is-obl" />
+                <span class="res-dot is-obl" :class="{ 'is-counted': isCounted(o.obligation_id) }" />
                 <span class="res-main">
                   <strong class="g-truncate">{{ o.required_trees }} × <em>{{ o.species_canonical }}</em></strong>
-                  <small class="g-mono g-truncate">{{ o.permit_no }} · {{ statusLabel(o.status) }} · {{ fmtDate(o.due_date) }}</small>
+                  <small class="g-mono g-truncate">{{ o.permit_no }} · {{ shortStatus(o.status) }}</small>
+                  <small class="res-due"><GIcon name="calendar" :size="11" />{{ fmtDate(o.due_date) }}</small>
                 </span>
                 <span class="res-dist">{{ distance(o.distance_m) }}</span>
               </li>
@@ -434,9 +440,33 @@ onMounted(() => {
   flex: 1;
   flex-direction: column;
   gap: 14px;
+  min-height: 0;
   max-height: 440px;
   padding: 12px 14px;
   overflow-y: auto;
+}
+
+.res-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+@media (min-width: 1181px) {
+  .map-split {
+    align-items: stretch;
+  }
+
+  /* The map sheet sets the row height; results scroll inside it so the chat stays near the fold. */
+  .results {
+    height: 0;
+    min-height: 100%;
+  }
+
+  .res-body {
+    max-height: none;
+  }
 }
 
 .res-empty {
@@ -487,6 +517,10 @@ onMounted(() => {
   border-radius: 2px;
   background: #e09a2d;
   transform: rotate(45deg) scale(0.9);
+}
+
+.res-dot.is-obl.is-counted {
+  background: #12a39a;
 }
 
 .res-main {

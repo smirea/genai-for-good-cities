@@ -4,9 +4,11 @@ import { GIcon } from "@genai-cities/genie-ui";
 import { computed, ref } from "vue";
 import { extractAndMatch, loadSample, runCadSample, setFile, state, t, ui } from "../store.ts";
 import type { SampleKind } from "../types.ts";
+import { fill } from "../ui-copy.ts";
 import ErrorCallout from "./ErrorCallout.vue";
 
 const dragging = ref(false);
+const formOpen = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 const intake = computed(() => state.intake);
@@ -17,6 +19,16 @@ const textSamples: Array<{ id: SampleKind; icon: string }> = [
   { id: "albanian", icon: "globe" },
   { id: "ocr", icon: "eye" },
 ];
+
+function fillSample(kind: SampleKind) {
+  loadSample(kind);
+  formOpen.value = true;
+}
+
+async function submit() {
+  await extractAndMatch();
+  if (!state.intake.error) formOpen.value = false;
+}
 
 function onPick(e: Event) {
   setFile((e.target as HTMLInputElement).files?.[0] ?? null);
@@ -47,9 +59,9 @@ function sizeLabel(bytes: number) {
       </div>
     </header>
 
-    <div class="g-sheet-body g-stack" style="--gap: 12px">
-      <div>
-        <div class="g-eyebrow">{{ ui.samplesLabel }}</div>
+    <div class="g-sheet-body intake-samples">
+      <div class="sample-group">
+        <div class="g-eyebrow"><GIcon name="file" :size="11" />{{ ui.samplesFill }}</div>
         <div class="samples">
           <button
             v-for="s in textSamples"
@@ -58,90 +70,157 @@ function sizeLabel(bytes: number) {
             class="g-chip"
             :aria-pressed="intake.sample === s.id"
             :disabled="intake.busy"
-            @click="loadSample(s.id)"
+            @click="fillSample(s.id)"
           >
             <GIcon :name="s.icon" :size="13" />{{ ui.samples[s.id] }}
           </button>
-          <button type="button" class="g-chip" :aria-pressed="intake.sample === 'dxf'" :disabled="intake.busy" @click="runCadSample('dxf')">
-            <GIcon name="layers" :size="13" />{{ ui.samples.dxf }}
+        </div>
+      </div>
+      <div class="sample-group">
+        <div class="g-eyebrow"><GIcon name="bolt" :size="11" />{{ ui.samplesRun }}</div>
+        <div class="samples">
+          <button type="button" class="g-chip chip-run" :aria-pressed="intake.sample === 'dxf'" :disabled="intake.busy" @click="runCadSample('dxf')">
+            <span v-if="intake.busy && intake.sample === 'dxf'" class="g-spin" /><GIcon v-else name="bolt" :size="13" />{{ ui.samples.dxf }}
           </button>
-          <button type="button" class="g-chip chip-block" :aria-pressed="intake.sample === 'dwg'" :disabled="intake.busy" @click="runCadSample('dwg')">
-            <GIcon name="x" :size="13" />{{ ui.samples.dwg }}
+          <button type="button" class="g-chip chip-run chip-block" :aria-pressed="intake.sample === 'dwg'" :disabled="intake.busy" @click="runCadSample('dwg')">
+            <span v-if="intake.busy && intake.sample === 'dwg'" class="g-spin" /><GIcon v-else name="bolt" :size="13" />{{ ui.samples.dwg }}
           </button>
         </div>
       </div>
-
-      <div class="g-grid-2 tight">
-        <label class="g-field">
-          <span class="g-label">{{ t.review.permitNoLabel }}</span>
-          <input v-model="state.intake.permitNo" class="g-input g-input--mono" placeholder="SKP-2026-001" autocomplete="off" />
-        </label>
-        <label class="g-field">
-          <span class="g-label">{{ t.review.authorityLabel }}</span>
-          <input v-model="state.intake.authority" class="g-input" autocomplete="off" />
-        </label>
-      </div>
-
-      <label class="g-field">
-        <span class="g-label">{{ t.review.textLabel }}</span>
-        <textarea v-model="state.intake.text" class="g-textarea" rows="4" :disabled="!!intake.file" />
-        <span v-if="intake.method === 'ocr'" class="g-hint ocr-hint">
-          <GIcon name="eye" :size="12" />OCR · confidence {{ intake.ocr }}
-        </span>
-      </label>
-
-      <div
-        class="drop"
-        :class="{ 'is-drag': dragging, 'has-file': intake.file }"
-        @dragover.prevent="dragging = true"
-        @dragleave.prevent="dragging = false"
-        @drop.prevent="onDrop"
-      >
-        <template v-if="intake.file">
-          <span class="drop-icon"><GIcon name="file" :size="18" /></span>
-          <span class="drop-text">
-            <strong class="g-truncate">{{ intake.file.name }}</strong>
-            <span class="g-mono">{{ sizeLabel(intake.file.size) }}</span>
-          </span>
-          <button type="button" class="g-btn g-btn--ghost g-btn--icon g-btn--sm" :title="ui.clearFile" :aria-label="ui.clearFile" @click="clearFile">
-            <GIcon name="x" :size="14" />
-          </button>
-        </template>
-        <label v-else class="drop-label">
-          <input
-            ref="fileInput"
-            type="file"
-            class="g-sr-only"
-            accept=".pdf,.docx,.xlsx,.dxf,.csv,.geojson,.txt,.dwg"
-            @change="onPick"
-          />
-          <span class="drop-icon"><GIcon name="upload" :size="18" /></span>
-          <span class="drop-text">
-            <strong>{{ ui.dropTitle }}</strong>
-            <span>{{ ui.dropSub }}</span>
-          </span>
-        </label>
-      </div>
-      <p class="g-hint dwg"><GIcon name="info" :size="12" />{{ t.review.dwgNotice }}</p>
-
-      <ErrorCallout v-if="intake.error" :error="intake.error" />
+      <ErrorCallout v-if="intake.error && !formOpen" :error="intake.error" />
     </div>
 
-    <footer class="g-sheet-foot">
-      <button type="button" class="g-btn g-btn--primary g-btn--block" :disabled="!canSubmit" @click="extractAndMatch">
-        <span v-if="intake.busy" class="g-spin" /><GIcon v-else name="wand" :size="15" />
-        {{ intake.busy ? ui.extracting : t.review.extractAndMatchBtn }}
-      </button>
-    </footer>
+    <button type="button" class="form-toggle" :aria-expanded="formOpen" aria-controls="intake-form" @click="formOpen = !formOpen">
+      <GIcon name="upload" :size="14" />
+      <span>{{ ui.manualEntry }}</span>
+      <GIcon :name="formOpen ? 'chevron-up' : 'chevron-down'" :size="14" class="form-chev" />
+    </button>
+
+    <div v-show="formOpen" id="intake-form" class="intake-form">
+      <div class="g-sheet-body g-stack" style="--gap: 12px">
+        <div class="g-grid-2 tight">
+          <label class="g-field">
+            <span class="g-label">{{ t.review.permitNoLabel }}</span>
+            <input v-model="state.intake.permitNo" class="g-input g-input--mono" placeholder="SKP-2026-001" autocomplete="off" />
+          </label>
+          <label class="g-field">
+            <span class="g-label">{{ t.review.authorityLabel }}</span>
+            <input v-model="state.intake.authority" class="g-input" autocomplete="off" />
+          </label>
+        </div>
+
+        <label class="g-field">
+          <span class="g-label">{{ t.review.textLabel }}</span>
+          <textarea v-model="state.intake.text" class="g-textarea" rows="4" :disabled="!!intake.file" />
+          <span v-if="intake.method === 'ocr'" class="g-hint ocr-hint">
+            <GIcon name="eye" :size="12" />{{ fill(ui.ocrConfidence, { c: intake.ocr ?? "—" }) }}
+          </span>
+        </label>
+
+        <div
+          class="drop"
+          :class="{ 'is-drag': dragging, 'has-file': intake.file }"
+          @dragover.prevent="dragging = true"
+          @dragleave.prevent="dragging = false"
+          @drop.prevent="onDrop"
+        >
+          <template v-if="intake.file">
+            <span class="drop-icon"><GIcon name="file" :size="18" /></span>
+            <span class="drop-text">
+              <strong class="g-truncate">{{ intake.file.name }}</strong>
+              <span class="g-mono">{{ sizeLabel(intake.file.size) }}</span>
+            </span>
+            <button type="button" class="g-btn g-btn--ghost g-btn--icon g-btn--sm" :title="ui.clearFile" :aria-label="ui.clearFile" @click="clearFile">
+              <GIcon name="x" :size="14" />
+            </button>
+          </template>
+          <label v-else class="drop-label">
+            <input
+              ref="fileInput"
+              type="file"
+              class="g-sr-only"
+              accept=".pdf,.docx,.xlsx,.dxf,.csv,.geojson,.txt,.dwg"
+              @change="onPick"
+            />
+            <span class="drop-icon"><GIcon name="upload" :size="18" /></span>
+            <span class="drop-text">
+              <strong>{{ ui.dropTitle }}</strong>
+              <span>{{ ui.dropSub }}</span>
+            </span>
+          </label>
+        </div>
+        <p class="g-hint dwg"><GIcon name="info" :size="12" />{{ t.review.dwgNotice }}</p>
+
+        <ErrorCallout v-if="intake.error" :error="intake.error" />
+      </div>
+
+      <footer class="g-sheet-foot">
+        <button type="button" class="g-btn g-btn--primary g-btn--block" :disabled="!canSubmit" @click="submit">
+          <span v-if="intake.busy" class="g-spin" /><GIcon v-else name="wand" :size="15" />
+          {{ intake.busy ? ui.extracting : t.review.extractAndMatchBtn }}
+        </button>
+      </footer>
+    </div>
   </section>
 </template>
 
 <style scoped>
+.intake-samples {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sample-group .g-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .samples {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 7px;
+}
+
+.chip-run {
+  border-style: dashed;
+  border-color: var(--g-accent-line);
+  color: var(--g-accent-ink);
+}
+
+.chip-run :deep(.g-icon) {
+  color: #c27a0e;
+}
+
+.form-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 18px;
+  border: 0;
+  border-top: 1px solid var(--g-line);
+  background: var(--g-inset);
+  color: var(--g-ink-2);
+  font-size: 13px;
+  font-weight: 620;
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-toggle:hover {
+  color: var(--g-ink);
+}
+
+.form-toggle[aria-expanded="true"] {
+  border-bottom: 1px solid var(--g-line);
+  background: var(--g-sheet);
+}
+
+.form-chev {
+  margin-left: auto;
 }
 
 .chip-block[aria-pressed="true"] {

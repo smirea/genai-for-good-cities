@@ -8,6 +8,7 @@ import ExportMenu from "./components/ExportMenu.vue";
 import type { SkopjeLang } from "./locales.ts";
 import {
   activeTreeCount,
+  actorName,
   hasPendingOutbox,
   initStore,
   obligationStats,
@@ -65,7 +66,7 @@ const roleOptions = computed(() =>
 );
 
 const initials = computed(() =>
-  (state.actor?.name ?? "?")
+  (state.actor ? actorName.value : "?")
     .split(/[\s(]+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -111,7 +112,9 @@ onMounted(initStore);
         {{ state.actor ? ui.roleShort[state.role] : ui.signedOut }}
       </span>
       <span class="g-tag g-tag--lg g-tag--mono">v{{ state.cadastreVersion }}</span>
-      <span class="g-tag g-tag--lg g-tag--dark portal-tag">{{ ui.portalTag }}</span>
+      <span class="g-tag g-tag--lg g-tag--dark portal-tag" :title="ui.portalTag">
+        <GIcon name="lock" :size="12" /><span class="portal-long">{{ ui.portalTag }}</span><span class="portal-short">{{ ui.portalTagShort }}</span>
+      </span>
     </template>
 
     <template #actions>
@@ -172,7 +175,7 @@ onMounted(initStore);
         <div class="g-identity">
           <span class="g-avatar">{{ initials }}</span>
           <div class="g-truncate">
-            <div class="g-identity-name g-truncate">{{ state.actor?.name ?? ui.signedOut }}</div>
+            <div class="g-identity-name g-truncate">{{ actorName }}</div>
             <div class="g-identity-role g-mono g-truncate">{{ state.actor?.roles.join(", ") ?? "—" }}</div>
           </div>
         </div>
@@ -248,7 +251,21 @@ onMounted(initStore);
   background: #6b7280;
 }
 
-@media (max-width: 1360px) {
+.portal-short {
+  display: none;
+}
+
+@media (max-width: 1440px) {
+  .portal-long {
+    display: none;
+  }
+
+  .portal-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 1023px) {
   .portal-tag {
     display: none;
   }

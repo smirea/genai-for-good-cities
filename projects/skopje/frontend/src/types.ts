@@ -203,6 +203,7 @@ export interface ImpactPayload {
 export interface Actor {
   name: string;
   roles: string[];
+  dev?: boolean;
 }
 
 export interface DecisionError {

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { GIcon } from "@genai-cities/genie-ui";
-import { fmtTime, state, t, ui } from "../store.ts";
+import { auditActionLabel, auditDetailLabel, fieldLabel, flagLabel, fmtTime, roleName, shortStatus, state, t, ui } from "../store.ts";
 import type { AuditEntry } from "../types.ts";
 
 const STYLE: Array<[RegExp, string, string]> = [
@@ -18,19 +18,25 @@ function look(action: string): { icon: string; tone: string } {
   return hit ? { icon: hit[1], tone: hit[2] } : { icon: "dot", tone: "plain" };
 }
 
-function details(e: AuditEntry): string[] {
+function detailValue(key: string, v: unknown): string {
+  if (Array.isArray(v)) return v.map((x) => (key.startsWith("uncertainty_flags") ? flagLabel(String(x)) : String(x))).join(", ");
+  if (v && typeof v === "object") return Object.keys(v).map(fieldLabel).join(", ");
+  if (key === "status" || key === "from_status") return shortStatus(String(v));
+  return String(v);
+}
+
+function details(e: AuditEntry): Array<{ key: string; label: string; value: string }> {
   return Object.entries(e.detail ?? {})
     .filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length))
     .slice(0, 4)
-    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+    .map(([k, v]) => ({ key: k, label: auditDetailLabel(k), value: detailValue(k, v) }));
 }
 </script>
 
 <template>
   <div class="audit">
     <div class="audit-head">
-      <span class="g-tag g-tag--mono"><GIcon name="lock" :size="11" />append-only</span>
-      <span class="audit-count">{{ state.audit.length }} {{ t.audit.recentEvents }}</span>
+      <span class="audit-count"><GIcon name="lock" :size="11" />{{ state.audit.length }} {{ t.audit.recentEvents }}</span>
     </div>
     <p v-if="!state.audit.length" class="audit-empty">{{ ui.auditEmpty }}</p>
     <ol v-else class="tl">
@@ -38,19 +44,19 @@ function details(e: AuditEntry): string[] {
         <span class="tl-node"><GIcon :name="look(e.action).icon" :size="12" /></span>
         <div class="tl-body">
           <div class="tl-top">
-            <code class="tl-action">{{ e.action }}</code>
+            <span class="tl-action" :title="e.action">{{ auditActionLabel(e.action) }}</span>
             <time class="tl-time" :datetime="e.timestamp">{{ fmtTime(e.timestamp) }}</time>
           </div>
           <div class="tl-target">
-            <span class="tl-type">{{ e.target_type }}</span>
+            <span class="tl-type">{{ ui.auditTargets[e.target_type] ?? e.target_type }}</span>
             <code>{{ e.target_id }}</code>
           </div>
           <div class="tl-actor">
             <GIcon name="user" :size="11" />{{ e.actor_name }}
-            <span v-if="e.actor_roles?.length" class="g-mono">· {{ e.actor_roles.join(", ") }}</span>
+            <span v-if="e.actor_roles?.length">· {{ e.actor_roles.map(roleName).join(", ") }}</span>
           </div>
           <ul v-if="details(e).length" class="tl-detail">
-            <li v-for="d in details(e)" :key="d" class="g-mono">{{ d }}</li>
+            <li v-for="d in details(e)" :key="d.key" :title="d.key"><span class="tl-k">{{ d.label }}</span> {{ d.value }}</li>
           </ul>
         </div>
         <span class="tl-id g-mono">#{{ e.audit_id }}</span>
@@ -69,6 +75,9 @@ function details(e: AuditEntry): string[] {
 }
 
 .audit-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   color: var(--g-ink-3);
 }
@@ -213,10 +222,19 @@ function details(e: AuditEntry): string[] {
 }
 
 .tl-detail li {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
   color: var(--g-ink-2);
   overflow-wrap: anywhere;
+}
+
+.tl-k {
+  font-weight: 650;
+  color: var(--g-ink-3);
+}
+
+.tl-k::after {
+  content: ":";
 }
 
 .tl-id {
