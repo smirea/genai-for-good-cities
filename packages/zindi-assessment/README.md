@@ -27,7 +27,14 @@ Shared open-source (Apache-2.0) technical assessment harness for the [IEEE HT ×
 2. Run A/B model comparison on `Train.csv`:
    - Profile A: `ZINDI_MODEL_ID=Qwen/Qwen3-1.7B` + deterministic tools + optional Tesseract (Apache-2.0) OCR.
    - Profile B: `ZINDI_MODEL_ID=Qwen/Qwen3.5-2B` (promote B only if overall Train score > 0 and >= A, no domain regresses > 2 points, and clean-kernel execution succeeds on public wheels).
-3. Generate `outputs/Submission.md` either via CLI (`ZINDI_USE_LIVE_MODEL=1 ZINDI_MODEL_ID=Qwen/Qwen3-1.7B ZINDI_MODEL_REVISION=<40-char-sha> ZINDI_DATA_DIR=./packages/zindi-assessment/data/raw ZINDI_OUTPUT_MD=./outputs/live_profile_a/Submission.md uv run python -m zindi_assessment`) or by running all cells of `notebooks/ZindiSubmission.ipynb` on a GPU kernel with `ZINDI_USE_LIVE_MODEL=1`, inspect the validation report (`upload_ready: true`, `revision_pinned: true`), and upload manually on Zindi.
+3. For live GPU execution, create a dedicated live inference environment with the pinned HuggingFace/PyTorch wheels (`uv venv .venv-zindi && uv pip install --python .venv-zindi/bin/python -r packages/zindi-assessment/requirements.txt && uv pip install --python .venv-zindi/bin/python -e packages/zindi-assessment` — the lightweight monorepo `pyproject.toml` intentionally omits heavy `torch`/`transformers`/`accelerate` wheels). Then generate `outputs/Submission.md` either via CLI:
+   ```bash
+   ZINDI_USE_LIVE_MODEL=1 ZINDI_MODEL_ID=Qwen/Qwen3-1.7B ZINDI_MODEL_REVISION='<40-char-sha>' \
+     ZINDI_DATA_DIR=./packages/zindi-assessment/data/raw \
+     ZINDI_OUTPUT_MD=./outputs/live_profile_a/Submission.md \
+     .venv-zindi/bin/python -m zindi_assessment
+   ```
+   (or omit `ZINDI_MODEL_REVISION` to resolve and pin the immutable 40-char commit SHA before loading tokenizer and weights), or by running all cells of `notebooks/ZindiSubmission.ipynb` on a GPU kernel with `ZINDI_USE_LIVE_MODEL=1`. Inspect the validation report (`upload_ready: true`, `revision_pinned: true`) and upload manually on Zindi.
 
 ## Verification Status
 - `BUILT_SYNTHETIC`: Verified end-to-end on synthetic multi-domain fixtures (transport headway & metric buffer, 3D BAG CityJSON EPSG:28992 height/footprint, gas m³->kWh + VAT payback, *Tilia* DBH `C/pi`, snapshot precedence, abstention) and verified standalone execution of `notebooks/ZindiSubmission.ipynb` from an empty temporary directory.

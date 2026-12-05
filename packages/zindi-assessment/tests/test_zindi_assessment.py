@@ -948,6 +948,28 @@ def test_zindi_unicode_bm25_sql_typing_recursive_cte_fingerprinted_checkpoints_a
         )
         assert "Q1" in calls_after_edit and "Q2" in calls_after_edit
 
+        # Deterministic-tool synthesis branch also scrubs raw TOOL_CALL leaks before marking upload_ready.
+        det_md = root / "DetToolLeak.md"
+
+        def leaky_det_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
+            _ = (prompt, max_new_tokens, seed)
+            return RawModelOutput(text="Answer prefix\nTOOL_CALL: CALC 1+1", generated_token_count=8)
+
+        det_rep = run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=det_md,
+            gateway=GenerationGateway("Qwen/Qwen3-1.7B", seed=42),
+            split="test",
+            model_invoke_fn=leaky_det_invoker,
+            max_tool_steps=1,
+            resume_from_checkpoint=False,
+            model_revision=pinned_sha,
+        )
+        assert "TOOL_CALL" not in det_md.read_text(encoding="utf-8")
+        assert det_rep["validation_errors"] == []
+
         # 4. A/B runner never promotes Profile B without two verified live invokers or on a 0.0 == 0.0 tie.
         from zindi_assessment.ab_eval import decide_promotion
 

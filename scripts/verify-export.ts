@@ -89,12 +89,17 @@ for (const city of cities) {
           baseLower.endsWith(".db") ||
           baseLower.endsWith(".db-wal") ||
           baseLower.endsWith(".db-shm") ||
+          baseLower.endsWith(".sqlite") ||
+          baseLower.endsWith(".sqlite-wal") ||
+          baseLower.endsWith(".sqlite-shm") ||
           baseLower.endsWith(".sqlite3") ||
           baseLower.endsWith(".sqlite3-wal") ||
           baseLower.endsWith(".sqlite3-shm") ||
+          baseLower.endsWith(".pem") ||
+          baseLower.endsWith(".key") ||
+          baseLower.endsWith(".p12") ||
           baseLower === ".env" ||
-          baseLower === ".env.local" ||
-          /^\.env\..*\.local$/i.test(baseLower)
+          (baseLower.startsWith(".env.") && baseLower !== ".env.example")
         ) {
           throw new Error(`Runtime state/secret file leaked into ${city} export: '${full.slice(tmp.length + 1)}'`);
         }
@@ -149,6 +154,14 @@ for (const city of cities) {
     }
 
     // Run the exact CI frozen installs + lint + typecheck + tests + frontend build + audits.
+    const exportedChecklistPath = join(tmp, "projects", city, "submission", "submission-checklist.md");
+    if (existsSync(exportedChecklistPath)) {
+      const clTxt = readFileSync(exportedChecklistPath, "utf8");
+      if (clTxt.includes("scripts/export-city.ts") || clTxt.includes("scripts/verify-export.ts")) {
+        throw new Error(`Exported ${city} submission-checklist.md still references monorepo exporter scripts`);
+      }
+    }
+
     runChecked(["uv", "sync", "--frozen"], tmp, `uv sync --frozen (${city})`);
     runChecked(["uv", "run", "ruff", "check", "packages", "projects", "infra"], tmp, `ruff (${city})`);
     runChecked(["uv", "run", "pytest", "-q"], tmp, `pytest (${city})`);

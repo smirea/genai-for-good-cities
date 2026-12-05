@@ -70,16 +70,22 @@ function copyFiltered(src: string, dst: string) {
     filter: (p) => {
       const norm = p.replaceAll("\\", "/");
       const base = norm.split("/").pop() ?? "";
+      const baseLower = base.toLowerCase();
       if (
-        base.endsWith(".sqlite3") ||
-        base.endsWith(".db") ||
-        base.endsWith(".db-wal") ||
-        base.endsWith(".db-shm") ||
-        base.endsWith(".sqlite3-wal") ||
-        base.endsWith(".sqlite3-shm") ||
-        base === ".env" ||
-        base === ".env.local" ||
-        /^\.env\..*\.local$/i.test(base) ||
+        baseLower.endsWith(".sqlite") ||
+        baseLower.endsWith(".sqlite-wal") ||
+        baseLower.endsWith(".sqlite-shm") ||
+        baseLower.endsWith(".sqlite3") ||
+        baseLower.endsWith(".sqlite3-wal") ||
+        baseLower.endsWith(".sqlite3-shm") ||
+        baseLower.endsWith(".db") ||
+        baseLower.endsWith(".db-wal") ||
+        baseLower.endsWith(".db-shm") ||
+        baseLower.endsWith(".pem") ||
+        baseLower.endsWith(".key") ||
+        baseLower.endsWith(".p12") ||
+        baseLower === ".env" ||
+        (baseLower.startsWith(".env.") && baseLower !== ".env.example") ||
         base === ".DS_Store"
       ) {
         return false;
@@ -419,7 +425,27 @@ if (existsSync(exportedChecklist)) {
     .replaceAll("(Pristina, Rivne, OR Skopje)", `(${manifest.display_name})`)
     .replaceAll("with zero files from Pristina or Rivne:", "containing only this single city track:")
     .replaceAll("with zero files from Pristina or Skopje:", "containing only this single city track:")
-    .replaceAll("with zero files from Rivne or Skopje:", "containing only this single city track:");
+    .replaceAll("with zero files from Rivne or Skopje:", "containing only this single city track:")
+    .replace(
+      /Export ONLY [^\n]+ using `bun scripts\/export-city\.ts [^`]+`[^\n]*/g,
+      "This standalone single-city repository is already exported for this single city track. Keep it private until written organizer confirmation under Official Rules Section 16.",
+    )
+    .replace(
+      /Export ONLY [^\n]+ with `bun scripts\/export-city\.ts [^`]+`[^\n]*/g,
+      "This standalone single-city repository is already exported for this single city track. Keep it private until written organizer confirmation under Official Rules Section 16.",
+    )
+    .replace(
+      /Always export the standalone single-city [^\n]+ using `bun scripts\/export-city\.ts [^`]+`[^\n]*/g,
+      "This standalone single-city repository is already exported for this single city track. Keep it private until written organizer confirmation under Official Rules Section 16.",
+    )
+    .replace(
+      /```bash\s*\nbun scripts\/export-city\.ts[^\n]*\n(?:bun scripts\/verify-export\.ts[^\n]*\n)?```\s*/g,
+      "> Standalone single-city repository already exported (`projects/` contains only this city track; `packages/zindi-assessment` is omitted).\n",
+    )
+    .replace(
+      /Run (?:the single-city exporter )?from the (?:workspace|monorepo) root[^\n]*:\s*\n/g,
+      "Verify this exported single-city repository:\n",
+    );
   for (const other of otherCities) {
     cl = cl.replace(new RegExp(`\\b${other}\\b`, "gi"), "other cities");
   }

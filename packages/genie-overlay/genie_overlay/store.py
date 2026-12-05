@@ -643,18 +643,21 @@ class ArangoHybridStore:
             raise
         return rows
 
-    def _discover_graphs(self) -> list[str]:
+    def _discover_graphs(self, *, strict: bool = False) -> list[str]:
         discovered = set(self._known_graphs)
-        with contextlib.suppress(Exception):
+        try:
             resp = self._request("GET", f"/_db/{self.db_name}/_api/collection?excludeSystem=true")
-            if resp.status_code == 200:
-                data = resp.json()
-                for col in data.get("result", []) if isinstance(data, dict) else []:
-                    name = str(col.get("name", "")) if isinstance(col, dict) else ""
-                    if name.endswith("_SOURCE") and len(name) > len("_SOURCE"):
-                        gname = name[: -len("_SOURCE")]
-                        discovered.add(gname)
-                        self._known_graphs.add(gname)
+            resp.raise_for_status()
+            data = resp.json()
+            for col in data.get("result", []) if isinstance(data, dict) else []:
+                name = str(col.get("name", "")) if isinstance(col, dict) else ""
+                if name.endswith("_SOURCE") and len(name) > len("_SOURCE"):
+                    gname = name[: -len("_SOURCE")]
+                    discovered.add(gname)
+                    self._known_graphs.add(gname)
+        except Exception:
+            if strict:
+                raise
         return sorted(discovered)
 
     def health_check(self) -> dict[str, Any]:
@@ -792,7 +795,7 @@ class ArangoHybridStore:
 
     def retract_document(self, document_id: str) -> IngestionLogEntry:
         removed = 0
-        for safe in self._discover_graphs():
+        for safe in self._discover_graphs(strict=True):
             src_col = f"{safe}_SOURCE"
             edge_col = f"{safe}_EDGES"
             try:

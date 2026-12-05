@@ -103,6 +103,15 @@ describe("genie-bff contracts", () => {
     );
     expect(unauth.status).toBe(401);
 
+    const badSubRes = await handle(
+      new Request("http://localhost/api/dev/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sub: 12345, roles: ["record_approver"] }),
+      }),
+    );
+    expect(badSubRes.status).toBe(400);
+
     const tokenRes = await handle(
       new Request("http://localhost/api/dev/token", {
         method: "POST",

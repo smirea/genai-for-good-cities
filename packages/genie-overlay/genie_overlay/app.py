@@ -273,7 +273,9 @@ def create_genie_app(
             )
             if masked:
                 chunks = [c for c in chunks if c.document_id not in masked]
-            chunks = chunks[: req.k]
+            primary = [c for c in chunks if not (c.metadata.get("graph_traversed") or c.metadata.get("via_traversal"))]
+            traversed = [c for c in chunks if c.metadata.get("graph_traversed") or c.metadata.get("via_traversal")]
+            chunks = primary[: req.k] + traversed[: req.traversal_max_returned]
         return {"trace_id": trace_id, "chunks": [c.model_dump() for c in chunks]}
 
     @app.post("/v1/reranking")

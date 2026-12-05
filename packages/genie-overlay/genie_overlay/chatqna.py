@@ -297,7 +297,13 @@ class ChatQnAOrchestrator:
                 )
                 if masked_ids:
                     candidates = [c for c in candidates if c.document_id not in masked_ids]
-                candidates = candidates[:k_base]
+                primary_cands = [
+                    c for c in candidates if not (c.metadata.get("graph_traversed") or c.metadata.get("via_traversal"))
+                ]
+                traversed_cands = [
+                    c for c in candidates if c.metadata.get("graph_traversed") or c.metadata.get("via_traversal")
+                ]
+                candidates = primary_cands[:k_base] + traversed_cands[: (req.traversal_max_returned or 3)]
                 if self.extra_chunks_provider is not None:
                     extra_chunks = self.extra_chunks_provider(en_query, req.context, headers_map)
                     if extra_chunks:

@@ -10,15 +10,25 @@
 # Run standalone with GPU vLLM inference & translation enabled:
 #   VLLM_LLM_ENDPOINT=http://vllm:8000 VLLM_TRANSLATION_ENDPOINT=http://vllm:8000 \
 #     docker compose --profile gpu -f infra/genie-ai/docker-compose.override.yaml up -d
-# Or layer over upstream ITU GENIE.AI commit 0908ca9cba375af3abb3bc7c796a6dbad463bf92:
-#   REPO_ROOT=$PWD docker compose -f <upstream>/docker-compose.yaml -f infra/genie-ai/docker-compose.override.yaml up -d
+# Or layer over upstream ITU GENIE.AI commit 0908ca9cba375af3abb3bc7c796a6dbad463bf92 (explicitly
+# targeting only OSI-permissive services so upstream's GPLv2 clamav/busybox and AGPLv3 grafana never start):
+#   REPO_ROOT=$PWD docker compose -f <upstream>/docker-compose.yaml -f infra/genie-ai/docker-compose.override.yaml \
+#     up -d arango-vector-db tei tei_reranker keycloak otel-collector victoriametrics victoriatraces city-opea-overlay genie-bff
 
 services:
+  clamav:
+    # Upstream GENIE.AI enables ClamAV (GPLv2) by default; push it into an opt-out profile so
+    # layered OSI-permissive deployments never pull or start a copyleft container (Official Rules §9).
+    image: clamav/clamav:stable-debian
+    profiles: !override ["excluded-non-permissive"]
+
   arango-vector-db:
     # Pin ArangoDB 3.11 Community (Apache-2.0; 3.12+ moved to source-available licensing).
-    # Override upstream's `--experimental-vector-index=true` flag, which 3.11 does not recognize.
+    # Override upstream's `--experimental-vector-index=true` flag, which 3.11 does not recognize,
+    # and clear upstream's busybox init-container dependency for OSI-permissive compliance.
     image: arangodb:3.11.14
     command: !override ["arangod"]
+    depends_on: !reset {}
     environment:
       ARANGO_ROOT_PASSWORD: ${ARANGO_PASSWORD:-change-me-local}
     ports:
@@ -35,6 +45,11 @@ services:
     image: ${TEI_EMBEDDING_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3}
     profiles: !reset []
     command: !override ["--model-id", "${EMBEDDING_MODEL_ID:-BAAI/bge-large-en-v1.5}", "--port", "8081"]
+    healthcheck:
+      test: !override ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 6s
+      retries: 48
     ports:
       - "8081:8081"
     networks:
@@ -44,6 +59,11 @@ services:
     image: ${TEI_RERANKING_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3}
     profiles: !reset []
     command: !override ["--model-id", "${RERANKER_MODEL_ID:-BAAI/bge-reranker-v2-m3}", "--port", "8082"]
+    healthcheck:
+      test: !override ["CMD", "curl", "-f", "http://localhost:8082/health"]
+      interval: 10s
+      timeout: 6s
+      retries: 48
     ports:
       - "8082:8082"
     networks:
@@ -89,6 +109,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.152.0
+    depends_on: !reset {}
     volumes:
       - ${REPO_ROOT:-../..}/infra/observability/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
     ports:
@@ -98,6 +119,7 @@ services:
 
   victoriametrics:
     image: victoriametrics/victoria-metrics:v1.138.0
+    profiles: !reset []
     ports:
       - "8428:8428"
     networks:
@@ -105,6 +127,7 @@ services:
 
   victoriatraces:
     image: victoriametrics/victoria-traces:v0.9.2
+    profiles: !reset []
     ports:
       - "10428:10428"
     networks:

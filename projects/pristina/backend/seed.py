@@ -705,14 +705,16 @@ def seed_pristina_corpus(store: SQLiteHybridStore) -> int:
                     "sec-feedback-line3",
                     (
                         "Synthetic fixture: Over 30 days, Pristina resident feedback portals logged 24 service "
-                        "reports referencing Line 3: 14 from Veternik, 6 from Ulpiana / Ulpijana, "
-                        "and <5 (suppressed) from Mati 1. Reports describe morning headway bunching and crowded departures on Line 3. "
-                        "Digital feedback underrepresents riders without smartphone access."
+                        "reports referencing Line 3: 14 from Veternik, while smaller neighborhood breakdowns "
+                        "(Ulpiana / Ulpijana and Mati 1) are suppressed under Pristina's k>=5 primary and "
+                        "complementary disclosure floor. Reports describe morning headway bunching and crowded "
+                        "departures on Line 3. Digital feedback underrepresents riders without smartphone access."
                     ),
                     (
                         "Синтетички подаци: За 30 дана забележене су 24 пријаве грађана за Линију 3: "
-                        "14 из Ветерника, 6 из Улпијане и <5 (потиснуто) из Мати 1. Пријаве наводе неравномерне јутарње интервале "
-                        "и гужве на Линији 3. Дигитални канали не обухватају равномерно све путнике."
+                        "14 из Ветерника, док су мање вредности по насељима (Улпијана и Мати 1) потиснуте "
+                        "ради заштите приватности (k>=5 примарно и комплементарно потискивање). Пријаве наводе "
+                        "неравномерне јутарње интервале и гужве на Линији 3. Дигитални канали не обухватају равномерно све путнике."
                     ),
                     {"route_id": "3", "synthetic_fixture": True},
                 )

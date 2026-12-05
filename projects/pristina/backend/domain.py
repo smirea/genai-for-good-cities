@@ -152,7 +152,7 @@ class DispositionRequest(BaseModel):
     status: DispositionStatus
     note: str | None = Field(default=None, max_length=2000)
     rationale: str | None = Field(default=None, max_length=2000)
-    expected_revision_id: str | None = Field(default=None, max_length=64)
+    expected_revision_id: str = Field(..., min_length=1, max_length=64)
 
     @model_validator(mode="after")
     def _ensure_non_empty_note(self) -> DispositionRequest:
@@ -563,29 +563,63 @@ def _matches_directive_patterns(text: str, language: str = "en") -> bool:
     return False
 
 
+def _is_verified_evidence_line(stripped_line: str, sources: list[SourceDocument]) -> bool:
+    """Only exempt a citation bullet or blockquote when backed by a real retrieved SourceDocument."""
+    if not sources:
+        return False
+    source_names = {s.document_name.strip().lower() for s in sources if s.document_name}
+    source_texts = [s.context_text for s in sources if getattr(s, "context_text", None)]
+    m_bullet = _OFFLINE_CITATION_BULLET_RE.match(stripped_line)
+    if m_bullet:
+        rest = stripped_line[m_bullet.end() :].strip()
+        head, sep, body = rest.partition("**:")
+        if not sep:
+            return False
+        head_clean = re.sub(r"\s*\([^)]*\)\s*$", "", head).strip().lower()
+        if head_clean not in source_names:
+            return False
+        body_clean = body.strip()
+        if source_texts and body_clean:
+            return any(body_clean[:80].lower() in st.lower() for st in source_texts)
+        return not _matches_directive_patterns(body_clean, "any")
+    if stripped_line.startswith(">"):
+        quoted = stripped_line.lstrip("> ").strip()
+        if quoted and source_texts:
+            return any(quoted[:80].lower() in st.lower() for st in source_texts)
+    return False
+
+
 def contains_operational_directive(text: str, language: str = "en") -> bool:
     """Return True if non-quoted text contains a prescriptive operational transit directive in en, sq, or sr."""
     stripped = text.strip()
-    if not stripped or stripped.startswith((">", "[Offline grounded mode:")) or _OFFLINE_CITATION_BULLET_RE.match(stripped):
+    if not stripped or stripped.startswith("[Offline grounded mode:"):
         return False
+    # Strip blockquote prefix so unverified `> Line 4 should be cancelled.` is inspected like any other sentence.
+    inspected = stripped.lstrip("> ").strip() if stripped.startswith(">") else stripped
     # If a sentence begins with resident-feedback attribution, still inspect any consequent tail clause
     # (e.g. "Residents requested more buses, so add 2 extra departures on Line 3.").
-    if _EVIDENCE_ATTRIBUTION_RE.search(fold_for_matching(stripped)):
-        parts = _CONSEQUENT_CLAUSE_SPLIT_RE.split(stripped)
+    if _EVIDENCE_ATTRIBUTION_RE.search(fold_for_matching(inspected)):
+        parts = _CONSEQUENT_CLAUSE_SPLIT_RE.split(inspected)
         if len(parts) <= 1:
             return False
         return any(_matches_directive_patterns(tail, language) for tail in parts[1:])
-    return _matches_directive_patterns(stripped, language)
+    return _matches_directive_patterns(inspected, language)
 
 
-def _neutralize_directives(text: str, *, language: str, check_localized: bool) -> str:
+def _neutralize_directives(
+    text: str,
+    *,
+    language: str,
+    check_localized: bool,
+    sources: list[SourceDocument],
+) -> str:
     replacement = PREPARATORY_REPLACEMENT.get(language, PREPARATORY_REPLACEMENT["en"])
     out_lines: list[str] = []
     replaced_any = False
 
     for line in text.splitlines():
         stripped_line = line.strip()
-        if not stripped_line or stripped_line.startswith((">", "[Offline grounded mode:")) or _OFFLINE_CITATION_BULLET_RE.match(stripped_line):
+        if not stripped_line or stripped_line.startswith("[Offline grounded mode:") or _is_verified_evidence_line(stripped_line, sources):
             out_lines.append(line)
             continue
         sentences = re.split(r"(?<=[.!?])\s+", line)
@@ -605,15 +639,15 @@ def _neutralize_directives(text: str, *, language: str, check_localized: bool) -
     return "\n".join(out_lines)
 
 
-def enforce_preparatory_only_en(text: str, _sources: list[SourceDocument]) -> str:
+def enforce_preparatory_only_en(text: str, sources: list[SourceDocument]) -> str:
     """Pass 1 validator: runs on English SSOT text BEFORE translation."""
-    return _neutralize_directives(text, language="en", check_localized=False)
+    return _neutralize_directives(text, language="en", check_localized=False, sources=sources)
 
 
-def enforce_preparatory_only_localized(text: str, language: str, _sources: list[SourceDocument]) -> str:
+def enforce_preparatory_only_localized(text: str, language: str, sources: list[SourceDocument]) -> str:
     """Pass 2 validator: runs on localized sq/sr/en output AFTER translation."""
     lang = language if language in PREPARATORY_REPLACEMENT else "en"
-    return _neutralize_directives(text, language=lang, check_localized=True)
+    return _neutralize_directives(text, language=lang, check_localized=True, sources=sources)
 
 
 def suppress_complaint_breakdown(

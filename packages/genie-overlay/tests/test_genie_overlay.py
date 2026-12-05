@@ -523,7 +523,23 @@ def test_opea_adapters_arango_tei_otlp_translation_failover_and_upstream_patch()
     hits = arango.hybrid_search("wall insulation", search_start=ss, k=1, enable_traversal=True, traversal_max_returned=2)
     assert [h.document_id for h in hits] == ["doc-arango-1", "doc-arango-neighbor"]
     assert hits[1].metadata.get("via_traversal") is True
+    # /v1/retrieval preserves graph traversal chunks even after masking budget over-fetch + primary k slicing.
+    r_ret_trav = arango_client.post(
+        "/v1/retrieval",
+        json={"text": "wall insulation", "k": 1, "enable_traversal": True, "traversal_max_returned": 2},
+    )
+    assert r_ret_trav.status_code == 200
+    assert [c["document_id"] for c in r_ret_trav.json()["chunks"]] == ["doc-arango-1", "doc-arango-neighbor"]
     assert arango.hybrid_search("wall insulation", search_start=encode_search_start("chunk", labels=["other_label"], graphs=["OKF_demo_v1"], no_legacy=True)) == []
+
+    # Retraction fails closed (retryable) if Arango collection discovery fails instead of silently succeeding.
+    failing_arango = ArangoHybridStore(
+        url="http://arango.test:8529",
+        graph_name="OKF_demo_v1",
+        http_client=httpx.Client(transport=httpx.MockTransport(lambda _req: httpx.Response(503))),
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        failing_arango.retract_document("doc-arango-1")
 
     # 3. TEI cross-encoder reranker client scores candidates via /rerank.
     tei_rr = TEIRerankerClient("http://tei-rerank.test", http_client=httpx.Client(transport=httpx.MockTransport(tei_handler)))

@@ -247,9 +247,18 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
       }
       const bodyOrErr = await readJsonObject(req, traceId);
       if (bodyOrErr instanceof Response) return bodyOrErr;
-      const body = bodyOrErr as { sub?: string; name?: string; roles?: string[] };
+      const body = bodyOrErr as { sub?: unknown; name?: unknown; roles?: unknown };
+      if (body.sub !== undefined && typeof body.sub !== "string") {
+        return jsonResponse({ detail: "Field 'sub' must be a string." }, 400, { "x-trace-id": traceId });
+      }
+      if (body.name !== undefined && typeof body.name !== "string") {
+        return jsonResponse({ detail: "Field 'name' must be a string." }, 400, { "x-trace-id": traceId });
+      }
       const validRoleIds = new Set(manifest.roles.map((r) => r.id));
       const requestedRoles = Array.isArray(body.roles) ? body.roles : [];
+      if (!requestedRoles.every((r): r is string => typeof r === "string")) {
+        return jsonResponse({ detail: "Field 'roles' must be an array of strings." }, 400, { "x-trace-id": traceId });
+      }
       const invalid = requestedRoles.filter((r) => !validRoleIds.has(r));
       if (requestedRoles.length === 0 || invalid.length > 0) {
         return jsonResponse(
@@ -257,8 +266,8 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
           400,
         );
       }
-      const sub = (body.sub ?? `dev-${requestedRoles[0]}`).trim();
-      const name = (body.name ?? manifest.roles.find((r) => r.id === requestedRoles[0])?.label ?? "Staff User").trim();
+      const sub = ((body.sub as string | undefined) ?? `dev-${requestedRoles[0]}`).trim();
+      const name = ((body.name as string | undefined) ?? manifest.roles.find((r) => r.id === requestedRoles[0])?.label ?? "Staff User").trim();
       const token = await new SignJWT({
         sub,
         name,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,22 @@ from zindi_assessment.budget import (
     strip_thinking_blocks,
 )
 from zindi_assessment.pipeline import run_zindi_pipeline
+
+_PINNED_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+
+
+def _resolve_pinned_revision(model_id: str, revision: str) -> str:
+    """Resolve a mutable branch/tag to one immutable 40-char commit SHA BEFORE loading tokenizer or weights."""
+    rev = revision.strip()
+    if _PINNED_SHA_RE.fullmatch(rev):
+        return rev
+    from huggingface_hub import HfApi
+
+    info = HfApi().model_info(model_id, revision=rev)
+    sha = str(getattr(info, "sha", "") or "").strip()
+    if not _PINNED_SHA_RE.fullmatch(sha):
+        raise RuntimeError(f"Could not resolve immutable 40-char commit SHA for {model_id}@{rev}: got '{sha}'")
+    return sha
 
 
 def build_hf_invoker(
@@ -32,6 +49,7 @@ def build_hf_invoker(
     if spec is None:
         raise ModelPolicyError(f"Unapproved model '{model_id}'.")
 
+    pinned_rev = _resolve_pinned_revision(model_id, revision)
     torch.manual_seed(seed)
     system_msg = (
         "You answer municipal questions concisely in natural English using ONLY verified facts "
@@ -43,16 +61,16 @@ def build_hf_invoker(
     if spec.supports_vision:
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
-        processor = AutoProcessor.from_pretrained(model_id, revision=revision)
+        processor = AutoProcessor.from_pretrained(model_id, revision=pinned_rev)
         model = AutoModelForImageTextToText.from_pretrained(
             model_id,
-            revision=revision,
+            revision=pinned_rev,
             torch_dtype="auto",
             device_map="auto",
         )
         model.eval()
         tokenizer = getattr(processor, "tokenizer", processor)
-        resolved_rev = str(getattr(model.config, "_commit_hash", "") or revision)
+        resolved_rev = str(getattr(model.config, "_commit_hash", "") or pinned_rev)
 
         def _invoke_vlm(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
             torch.manual_seed(call_seed)
@@ -84,15 +102,15 @@ def build_hf_invoker(
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=pinned_rev)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
-        revision=revision,
+        revision=pinned_rev,
         torch_dtype="auto",
         device_map="auto",
     )
     model.eval()
-    resolved_rev = str(getattr(model.config, "_commit_hash", "") or revision)
+    resolved_rev = str(getattr(model.config, "_commit_hash", "") or pinned_rev)
 
     def _invoke_text(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
         torch.manual_seed(call_seed)

@@ -1996,6 +1996,7 @@ _FRACTION_DURATION_RE = re.compile(
 _SUFFIX_QUANT_RE = re.compile(
     rf"(?<![\w.,])({_NUM_TOKEN})\s*"
     r"((?:UAH|грн)\s*/\s*(?:m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л)|"
+    r"(?:kWh|кВт·год|кВт\.год|кВт\s+год)\s*/\s*(?:m2|m²|м2|м²)(?:\s*[*·/]\s*(?:yr|year|рік))?|"
     r"%|percent|pct|відсотк\w*|UAH|hryvnias?|hryvnia|грн|гривень|гривні|EUR|€|євро|USD|\$|долар\w*|"
     r"MWh|МВт·год|kWh|кВт·год|кВт\.год|кВт\s+год|Gcal|Гкал|kW|кВт|"
     r"m2|m²|м2|м²|m3|m³|м3|м³|куб\.м|"
@@ -2058,6 +2059,8 @@ def _normalize_unit_family(raw_unit: str) -> str:
     if "/" in u and (u.startswith("uah") or u.startswith("грн")):
         _, denom = u.split("/", 1)
         return _normalize_rate_denom(denom)
+    if re.fullmatch(r"(?:kwh|квт·год|квт\.год|квтгод)/(?:m2|m²|м2|м²)(?:[*·/](?:yr|year|рік))?", u):
+        return "kwh_m2_yr"
     if u in {"uah", "грн", "hryvnia", "hryvnias", "гривень", "гривні"}:
         return "uah"
     if u in {"eur", "€", "євро"}:
@@ -2230,15 +2233,15 @@ def _collect_allowed_quantities(
         _add("m2", base.get("estimated_roof_m2"))
         _add("m2", base.get("estimated_common_windows_m2"))
         _add("kwh", base.get("annual_heating_kwh"))
-        _add("kwh", base.get("specific_heat_intensity_kwh_m2_yr"))
+        _add("kwh_m2_yr", base.get("specific_heat_intensity_kwh_m2_yr"))
         _add("gcal", base.get("annual_heating_gcal"))
         _add("mwh", base.get("annual_heating_mwh"))
         _add("litres", base.get("diesel_generator_litres_per_year"))
         _add("kwh", base.get("diesel_generator_kwh_per_year"))
         for sc in run.get("scenarios") or []:
             hb = sc.get("heat_balance_breakdown") or {}
-            _add("kwh", hb.get("specific_heat_before_kwh_m2"))
-            _add("kwh", hb.get("specific_heat_after_kwh_m2"))
+            _add("kwh_m2_yr", hb.get("specific_heat_before_kwh_m2"))
+            _add("kwh_m2_yr", hb.get("specific_heat_after_kwh_m2"))
             _add("kwh", hb.get("wall_delta_kwh"))
             _add("kwh", hb.get("roof_delta_kwh"))
             _add("kwh", hb.get("windows_delta_kwh"))

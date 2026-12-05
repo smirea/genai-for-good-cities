@@ -221,6 +221,39 @@ function auditFontsModelsContainers(): { entries: LicenseEntry[]; failures: stri
     entries.push({ ecosystem: "container", name, version, license, note });
   }
 
+  // Verify every active (non-excluded) image declared in docker-compose.override.yaml is audited above.
+  const composePath = join(ROOT, "infra/genie-ai/docker-compose.override.yaml");
+  if (existsSync(composePath)) {
+    const auditedImageNames = new Set(containers.map(([n]) => n));
+    const lines = readFileSync(composePath, "utf8").split("\n");
+    let currentSvc = "";
+    let currentImage = "";
+    let currentExcluded = false;
+    const flushService = () => {
+      if (!currentSvc || !currentImage || currentExcluded) return;
+      const resolved = currentImage.replace(/\$\{[^:}]+:-([^}]+)\}/g, "$1").trim();
+      const repo = resolved.includes(":") ? resolved.slice(0, resolved.lastIndexOf(":")) : resolved;
+      if (!auditedImageNames.has(repo)) {
+        failures.push(`compose/${currentSvc}: active container image '${resolved}' is missing from permissive audit allowlist`);
+      }
+    };
+    for (const rawLine of lines) {
+      const svcMatch = rawLine.match(/^ {2}([a-zA-Z0-9_-]+):\s*$/);
+      if (svcMatch) {
+        flushService();
+        currentSvc = svcMatch[1] ?? "";
+        currentImage = "";
+        currentExcluded = false;
+        continue;
+      }
+      if (!currentSvc) continue;
+      const imgMatch = rawLine.match(/^ {4}image:\s*(.+?)\s*$/);
+      if (imgMatch) currentImage = (imgMatch[1] ?? "").replace(/^["']|["']$/g, "");
+      if (rawLine.includes("excluded-non-permissive")) currentExcluded = true;
+    }
+    flushService();
+  }
+
   return { entries, failures };
 }
 

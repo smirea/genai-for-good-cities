@@ -102,17 +102,20 @@ async function smokePristina() {
       body: JSON.stringify({}),
     });
     if (!evalRes.ok) throw new Error(`Pristina flags/evaluate failed: ${evalRes.status}`);
-    const evalJson = (await evalRes.json()) as { flags: Array<{ flag_id: string; flag_type: string }> };
+    const evalJson = (await evalRes.json()) as {
+      flags: Array<{ flag_id: string; revision_id: string; flag_type: string }>;
+    };
     const types = new Set(evalJson.flags.map((f) => f.flag_type));
     if (!types.has("demand_mismatch") || !types.has("insufficient_evidence")) {
       throw new Error(`Pristina missing required flag families; got: ${[...types].join(", ")}`);
     }
 
     const firstFlag = evalJson.flags[0]!.flag_id;
+    const firstRev = evalJson.flags[0]!.revision_id;
     const forbiddenDisp = await fetch(`${base}/api/domain/pristina/flags/${firstFlag}/disposition`, {
       method: "POST",
       headers: hAnalyst,
-      body: JSON.stringify({ status: "acknowledged", note: "test" }),
+      body: JSON.stringify({ status: "acknowledged", note: "test", expected_revision_id: firstRev }),
     });
     if (forbiddenDisp.status !== 403) {
       throw new Error(`Pristina expected 403 for mobility_analyst disposition, got ${forbiddenDisp.status}`);
@@ -121,7 +124,11 @@ async function smokePristina() {
     const okDisp = await fetch(`${base}/api/domain/pristina/flags/${firstFlag}/disposition`, {
       method: "POST",
       headers: hPlanner,
-      body: JSON.stringify({ status: "scheduled_for_review", note: "Verified in smoke test" }),
+      body: JSON.stringify({
+        status: "scheduled_for_review",
+        note: "Verified in smoke test",
+        expected_revision_id: firstRev,
+      }),
     });
     if (!okDisp.ok) throw new Error(`Pristina planner disposition failed: ${okDisp.status}`);
 

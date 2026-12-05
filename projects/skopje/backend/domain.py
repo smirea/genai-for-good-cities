@@ -970,6 +970,43 @@ def _has_residual_pii_risk(text: str) -> bool:
     return False
 
 
+def _redact_residual_pii_cues(text: str) -> tuple[str, list[dict[str, str]]]:
+    """Fail-closed scrubber: masks any residual PII cues BEFORE persistence or API return."""
+    redactions: list[dict[str, str]] = []
+    out = text
+
+    def _sub_res_lbl(match: re.Match[str]) -> str:
+        tail = (match.group(1) or "").strip()
+        if not tail or tail.startswith("[REDACTED_") or _is_public_institution(tail):
+            return match.group(0)
+        redactions.append({"field": "residual_investor_label", "replacement": "[REDACTED_POTENTIAL_PII]"})
+        full = match.group(0)
+        idx = full.rfind(tail)
+        return f"{full[:idx]}[REDACTED_POTENTIAL_PII]" if idx >= 0 else "[REDACTED_POTENTIAL_PII]"
+
+    out = _RESIDUAL_INVESTOR_LABEL_RE.sub(_sub_res_lbl, out)
+    out = _EMAIL_RE.sub("[REDACTED_EMAIL]", out)
+    out = _BARE_EMBG_RE.sub("[REDACTED_EMBG]", out)
+
+    def _sub_res_cue(match: re.Match[str]) -> str:
+        raw_match = match.group(0)
+        if "[REDACTED_" in raw_match:
+            return raw_match
+        snippet = fold_for_matching(raw_match)
+        if _is_public_institution(snippet) or snippet in _SAFE_CAPITALIZED_TERMS:
+            return raw_match
+        tokens = snippet.split()
+        if len(tokens) == 2 and not re.search(r"\.", raw_match) and (
+            tokens[0] in _SAFE_FIRST_WORD_HINTS or tokens[1] in _SAFE_FIRST_WORD_HINTS
+        ):
+            return raw_match
+        redactions.append({"field": "residual_pii_cue", "replacement": "[REDACTED_POTENTIAL_PII]"})
+        return "[REDACTED_POTENTIAL_PII]"
+
+    out = _RESIDUAL_PII_CUE_RE.sub(_sub_res_cue, out)
+    return out, redactions
+
+
 def redact_investor_pii(text: str) -> tuple[str, list[dict[str, str]]]:
     """Strip private investor/owner names (with titles/initials), EMBG/ID cards, emails, phones, and street addresses."""
     redactions: list[dict[str, str]] = []
@@ -1590,9 +1627,14 @@ def parse_permit_units(
     """Parse redacted permit text/units into structured urban-forestry fields with exact locators."""
     redacted_units: list[ExtractedUnit] = []
     all_redactions: list[dict[str, str]] = []
+    residual_pii_flagged = False
     for u in units:
         red_text, red_log = redact_investor_pii(u.text)
         all_redactions.extend(red_log)
+        if _has_residual_pii_risk(red_text):
+            residual_pii_flagged = True
+            red_text, res_log = _redact_residual_pii_cues(red_text)
+            all_redactions.extend(res_log)
         redacted_units.append(ExtractedUnit(locator=u.locator, text=red_text, metadata=dict(u.metadata)))
 
     full_text = "\n".join(u.text for u in redacted_units if u.text).strip()
@@ -1815,7 +1857,7 @@ def parse_permit_units(
         if mun:
             municipality_id = mun.municipality_id
 
-    if _has_residual_pii_risk(full_text) and "pii_manual_review_required" not in flags:
+    if (residual_pii_flagged or _has_residual_pii_risk(full_text)) and "pii_manual_review_required" not in flags:
         flags.append("pii_manual_review_required")
 
     if (

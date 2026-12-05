@@ -38,6 +38,7 @@ from zindi_assessment.tools import (
 )
 
 PIPELINE_VERSION = "2026.12.r3"
+MAX_GEOJSON_BYTES = 50 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -411,6 +412,11 @@ def _extract_source_excerpt(fpath: Path, *, query_text: str = "", max_chars: int
 
     if suffix == ".geojson":
         try:
+            if fpath.stat().st_size > MAX_GEOJSON_BYTES:
+                return (
+                    f"GeoJSON '{fpath.name}' exceeds {MAX_GEOJSON_BYTES // (1024 * 1024)} MiB in-memory excerpt limit.",
+                    "GeoJSON size limit guard",
+                )
             geo = json.loads(fpath.read_text(encoding="utf-8", errors="replace"))
             summary = analyze_geojson_features(geo)
             text = json.dumps(summary, ensure_ascii=False, indent=2)
@@ -455,6 +461,8 @@ def _extract_source_excerpt(fpath: Path, *, query_text: str = "", max_chars: int
 
 def _extract_polygon_from_geojson(fpath: Path) -> list[list[float]] | None:
     try:
+        if fpath.stat().st_size > MAX_GEOJSON_BYTES:
+            return None
         geo = json.loads(fpath.read_text(encoding="utf-8", errors="replace"))
     except Exception:
         return None
@@ -774,7 +782,7 @@ def _execute_model_tool_call(
         fpath = files_by_sid.get(sid)
         if fpath is None:
             raise ValueError(f"Unknown GeoJSON source_id '{sid}'. Available: {sorted(files_by_sid)}")
-        if fpath.stat().st_size > 50 * 1024 * 1024:
+        if fpath.stat().st_size > MAX_GEOJSON_BYTES:
             raise ValueError(f"GeoJSON file '{fpath.name}' exceeds 50 MB in-memory analysis cap.")
         pfilter: dict[str, str] = {}
         for tok in parts[1:]:
@@ -809,13 +817,9 @@ def _execute_model_tool_call(
 def _hash_source_file(h: Any, path: Path) -> None:
     st = path.stat()
     h.update(f"{path.name}:{st.st_size}:".encode())
-    if st.st_size <= 5 * 1024 * 1024:
-        h.update(path.read_bytes())
-    else:
-        with path.open("rb") as fh:
-            h.update(fh.read(65_536))
-            fh.seek(max(0, st.st_size - 65_536))
-            h.update(fh.read(65_536))
+    with path.open("rb") as fh:
+        while chunk := fh.read(65_536):
+            h.update(chunk)
 
 
 def _compute_run_fingerprint(
@@ -892,10 +896,13 @@ def _load_checkpoint(
             if calls_used < 0 or calls_used > max_calls or tokens_generated < 0 or tokens_generated > max_tokens:
                 continue
             qid = str(rec["question_id"])
+            ans = str(rec["answer"])
+            if not ans.strip() or _contains_tool_call_leak(ans):
+                continue
             loaded[qid] = (
                 SubmissionEntry(
                     question_id=qid,
-                    answer=str(rec["answer"]),
+                    answer=ans,
                     evidence=[str(e) for e in rec.get("evidence", [])],
                 ),
                 calls_used,
@@ -1107,7 +1114,11 @@ def run_zindi_pipeline(
                     enable_thinking=enable_thinking,
                 )
                 clean_answer, _ = strip_thinking_blocks(raw_answer)
-                final_answer = _extract_final_answer(clean_answer) or "Insufficient evidence in the provided source files."
+                extracted_det = _extract_final_answer(clean_answer)
+                if not extracted_det or _contains_tool_call_leak(extracted_det):
+                    final_answer = "Insufficient evidence in the provided source files."
+                else:
+                    final_answer = extracted_det
             else:
                 files_by_sid = {sid: fp for sid, fp in resolved_files}
                 for sid, fp in resolved_files:
@@ -1243,6 +1254,9 @@ def run_zindi_pipeline(
     md = render_submission_markdown(entries, template=template)
     expected_ids = template.question_ids if (template and template.question_ids) else [q.question_id for q in questions]
     validation_errors = validate_submission_markdown(md, expected_ids, template=template)
+    for ent in entries:
+        if _contains_tool_call_leak(ent.answer):
+            validation_errors.append(f"{ent.question_id}: final answer contains raw TOOL_CALL protocol text")
     if validation_errors:
         raise ValueError(f"Generated submission failed validation: {validation_errors}")
 

@@ -389,12 +389,15 @@ async function submitProfile(andRunScenarios: boolean) {
   }
 }
 
+let scenarioRequestSeq = 0;
+
 async function runScenarios() {
   if (!currentProfile.value) return;
+  const seq = ++scenarioRequestSeq;
   busy.value = true;
   errorBanner.value = "";
   try {
-    currentRun.value = await client.postJson<ScenarioRun>(
+    const result = await client.postJson<ScenarioRun>(
       `/api/domain/rivne/profiles/${encodeURIComponent(currentProfile.value.profile_id)}/scenarios`,
       {
         as_of: scenarioAsOf.value || null,
@@ -403,11 +406,16 @@ async function runScenarios() {
       },
       authOrCapHeaders(),
     );
-    statusBanner.value = `Scenario run ${currentRun.value.run_id} (profile v${currentRun.value.profile_version}, catalogue ${currentRun.value.catalogue_version}).`;
+    if (seq !== scenarioRequestSeq) return;
+    currentRun.value = result;
+    statusBanner.value = `Scenario run ${result.run_id} (profile v${result.profile_version}, catalogue ${result.catalogue_version}).`;
   } catch (err) {
+    if (seq !== scenarioRequestSeq) return;
     errorBanner.value = err instanceof Error ? err.message : String(err);
   } finally {
-    busy.value = false;
+    if (seq === scenarioRequestSeq) {
+      busy.value = false;
+    }
   }
 }
 
@@ -913,7 +921,7 @@ onMounted(() => {
             <input v-model="scenarioAsOf" type="date" />
           </label>
           <label class="check-row">
-            <input v-model="includeGrants" type="checkbox" @change="onIncludeGrantsToggle" />
+            <input v-model="includeGrants" type="checkbox" :disabled="busy" @change="onIncludeGrantsToggle" />
             <span>{{ t.scenarios.includeGrantsLabel }}</span>
           </label>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">

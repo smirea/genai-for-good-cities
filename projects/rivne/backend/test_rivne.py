@@ -646,7 +646,8 @@ def test_rivne_address_stripping_profile_chat_source_resolver_traceability_varia
     assert src_ok.status_code == 200
     assert src_ok.json()["document_id"] == doc_id
 
-    # 4. Extended numeric traceability catches NBSP thousands, млрд, 12k, тисячі, року, €, $, and півтора мільйона.
+    # 4. Extended numeric traceability catches NBSP thousands, млрд, 12k, тисячі, року, €, $, півтора мільйона,
+    #    and keeps energy intensity (kWh/m2*yr) strictly separate from total energy (kWh).
     for sample in [
         "Кошторис 1\u00a0200\u00a0000 грн.",
         "Бюджет 2 млрд грн.",
@@ -657,6 +658,8 @@ def test_rivne_address_stripping_profile_chat_source_resolver_traceability_varia
     ]:
         ok, unv = validate_numeric_traceability(sample, {})
         assert ok is False and len(unv) >= 1, f"Missed fabricated quantity in: {sample}"
-
-
+    ok_int, unv_int = validate_numeric_traceability("Intensity is 149.5 kWh/m2*yr.", {"kwh_m2_yr": {149.5}})
+    assert ok_int is True and unv_int == []
+    ok_cross, unv_cross = validate_numeric_traceability("Total savings are 149.5 kWh.", {"kwh_m2_yr": {149.5}})
+    assert ok_cross is False and len(unv_cross) == 1
 

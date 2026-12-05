@@ -229,6 +229,7 @@ def test_disposition_rbac_audit_log_and_pdf_brief_generation() -> None:
     flags_1 = eval_1.json()["flags"]
     assert flags_1
     flag_id = flags_1[0]["flag_id"]
+    flag_rev = flags_1[0]["revision_id"]
 
     # Deterministic re-evaluation returns identical flag IDs.
     eval_2 = client.post("/api/domain/pristina/flags/evaluate", headers=planner_headers, json={})
@@ -238,15 +239,23 @@ def test_disposition_rbac_audit_log_and_pdf_brief_generation() -> None:
     r403 = client.post(
         f"/api/domain/pristina/flags/{flag_id}/disposition",
         headers=analyst_headers,
-        json={"status": "acknowledged", "note": "Should be forbidden"},
+        json={"status": "acknowledged", "note": "Should be forbidden", "expected_revision_id": flag_rev},
     )
     assert r403.status_code == 403
+
+    # Omitting expected_revision_id is rejected (422) so stale callers cannot sign an unseen revision.
+    r422_missing_rev = client.post(
+        f"/api/domain/pristina/flags/{flag_id}/disposition",
+        headers=planner_headers,
+        json={"status": "acknowledged", "note": "Missing expected revision"},
+    )
+    assert r422_missing_rev.status_code == 422
 
     # mobility_planner gets 200 and append-only audit log grows across updates.
     r200_a = client.post(
         f"/api/domain/pristina/flags/{flag_id}/disposition",
         headers=planner_headers,
-        json={"status": "acknowledged", "note": "Initial planner review"},
+        json={"status": "acknowledged", "note": "Initial planner review", "expected_revision_id": flag_rev},
     )
     assert r200_a.status_code == 200
     assert r200_a.json()["audit_entries_total"] == 1
@@ -254,7 +263,11 @@ def test_disposition_rbac_audit_log_and_pdf_brief_generation() -> None:
     r200_b = client.post(
         f"/api/domain/pristina/flags/{flag_id}/disposition",
         headers=planner_headers,
-        json={"status": "scheduled_for_review", "note": "Added to Q1 corridor committee agenda"},
+        json={
+            "status": "scheduled_for_review",
+            "note": "Added to Q1 corridor committee agenda",
+            "expected_revision_id": flag_rev,
+        },
     )
     assert r200_b.status_code == 200
     assert r200_b.json()["audit_entries_total"] == 2
@@ -382,7 +395,11 @@ def test_fable_r3_regressions_directives_analyst_isolation_dispositions_and_smal
     disp = client.post(
         f"/api/domain/pristina/flags/{target_flag_id}/disposition",
         headers=planner_h,
-        json={"status": "scheduled_for_review", "note": "Keep across same revision, isolate across new revision"},
+        json={
+            "status": "scheduled_for_review",
+            "note": "Keep across same revision, isolate across new revision",
+            "expected_revision_id": orig_flags[0]["revision_id"],
+        },
     )
     assert disp.status_code == 200
     same_rev = client.post(
@@ -485,7 +502,7 @@ def test_immutable_flag_revisions_readonly_get_trilingual_packet_and_directive_b
     disp = client.post(
         f"/api/domain/pristina/flags/{f1['flag_id']}/disposition",
         headers=planner_h,
-        json={"status": "acknowledged", "note": "Signed against v1.0"},
+        json={"status": "acknowledged", "note": "Signed against v1.0", "expected_revision_id": rev1},
     )
     assert disp.status_code == 200
     assert disp.json()["revision_id"] == rev1
@@ -601,6 +618,8 @@ def test_pristina_superseded_flag_409_revision_isolation_k5_packet_and_directive
         ("Shto një linjë të re për Veternikun.", "sq"),
         ("Dodaj 2 autobusa na liniju 3.", "sr"),
         ("Требало би увести нову линију.", "sr"),
+        ("> Line 4 should be cancelled.", "en"),
+        ("- **[1] Unverified Source (sec-1)**: Add 2 buses to Line 3.", "en"),
     ]:
         cleaned = enforce_preparatory_only_localized(adv, lang, [])
         assert cleaned != adv, f"Round 3 directive bypassed guardrail ({lang}): {adv}"
@@ -689,7 +708,11 @@ def test_pristina_superseded_flag_409_revision_isolation_k5_packet_and_directive
     superseded_disp = client.post(
         f"/api/domain/pristina/flags/{peak_flag['flag_id']}/disposition",
         headers=planner_h,
-        json={"status": "acknowledged", "note": "Must fail on inactive flag"},
+        json={
+            "status": "acknowledged",
+            "note": "Must fail on inactive flag",
+            "expected_revision_id": peak_flag["revision_id"],
+        },
     )
     assert superseded_disp.status_code == 409
     assert "FLAG_SUPERSEDED" in superseded_disp.json()["detail"]
@@ -704,5 +727,3 @@ def test_pristina_superseded_flag_409_revision_isolation_k5_packet_and_directive
     assert returned["revision_id"] != peak_flag["revision_id"]
     assert returned["disposition"] is None
     assert any(h["status"] == "dismissed" and h["revision_id"] == peak_flag["revision_id"] for h in returned["disposition_history"])
-
-

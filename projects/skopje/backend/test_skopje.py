@@ -1055,15 +1055,30 @@ def test_skopje_pii_fail_closed_refused_permits_meter_dbh_and_outbox_permissions
             "text": "Сеча на 1 дрво липа на КО Аеродром, КП 882/3. МАРКО ПЕТРОВСКИ.",
         },
     ).json()
+    # Flagged residual PII is scrubbed BEFORE persistence and API return, while still requiring manual review.
+    assert "МАРКО ПЕТРОВСКИ" not in ext_unlab["redacted_text"]
+    assert "[REDACTED_POTENTIAL_PII]" in ext_unlab["redacted_text"]
     assert "pii_manual_review_required" in ext_unlab["extraction_flags"]
     prop_unlab = client.post(f"/api/domain/skopje/extractions/{ext_unlab['extraction_id']}/match", headers=h_reviewer).json()
+    # Approval stays blocked until reviewer explicitly confirms redaction; re-introducing raw PII fails with 422.
+    assert (
+        client.post(
+            f"/api/domain/skopje/proposals/{prop_unlab['proposal_id']}/decision",
+            headers=h_approver,
+            json={"action": "approve", "expected_cadastre_version": prop_unlab["cadastre_version"]},
+        ).status_code
+        == 422
+    )
     r_bypass = client.post(
         f"/api/domain/skopje/proposals/{prop_unlab['proposal_id']}/decision",
         headers=h_reviewer,
         json={
             "action": "edit",
             "expected_cadastre_version": prop_unlab["cadastre_version"],
-            "edits": {"verify_pii_redacted": True},
+            "edits": {
+                "redacted_text": "Сеча на 1 дрво липа на КО Аеродром, КП 882/3. МАРКО ПЕТРОВСКИ.",
+                "verify_pii_redacted": True,
+            },
         },
     )
     assert r_bypass.status_code == 422
@@ -1146,7 +1161,4 @@ def test_skopje_pii_fail_closed_refused_permits_meter_dbh_and_outbox_permissions
 
     # 6. gis_planner cannot invoke admin outbox reconciliation (403).
     assert client.post("/api/domain/skopje/admin/reconcile-outbox", headers=h_gis).status_code == 403
-
-
-
 

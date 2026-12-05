@@ -132,6 +132,19 @@ print(
     cells.append(
         nbf.v4.new_code_cell(
             """# Cell 6: Live Open-Source HuggingFace Transformers Loader (text + multimodal VLM support)
+def _resolve_pinned_revision(model_id: str, revision: str) -> str:
+    rev = revision.strip()
+    if re.fullmatch(r"[0-9a-fA-F]{40}", rev):
+        return rev
+    from huggingface_hub import HfApi
+
+    info = HfApi().model_info(model_id, revision=rev)
+    sha = str(getattr(info, "sha", "") or "").strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+        raise RuntimeError(f"Could not resolve immutable 40-char commit SHA for {model_id}@{rev}: got '{sha}'")
+    return sha
+
+
 def build_hf_invoker(
     model_id: str,
     seed: int = 42,
@@ -144,6 +157,7 @@ def build_hf_invoker(
     if spec is None:
         raise ModelPolicyError(f"Unapproved model '{model_id}'.")
 
+    pinned_rev = _resolve_pinned_revision(model_id, revision)
     torch.manual_seed(seed)
     system_msg = (
         "You answer municipal questions concisely in natural English using ONLY verified facts "
@@ -156,16 +170,16 @@ def build_hf_invoker(
         # Experimental Profile B (requires transformers>=5.2.0 for qwen3_5; text-only prompt path).
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
-        processor = AutoProcessor.from_pretrained(model_id, revision=revision)
+        processor = AutoProcessor.from_pretrained(model_id, revision=pinned_rev)
         model = AutoModelForImageTextToText.from_pretrained(
             model_id,
-            revision=revision,
+            revision=pinned_rev,
             torch_dtype="auto",
             device_map="auto",
         )
         model.eval()
         tokenizer = getattr(processor, "tokenizer", processor)
-        resolved_revision = str(getattr(model.config, "_commit_hash", "") or revision)
+        resolved_revision = str(getattr(model.config, "_commit_hash", "") or pinned_rev)
 
         def _invoke_vlm(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
             torch.manual_seed(call_seed)
@@ -209,15 +223,15 @@ def build_hf_invoker(
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=pinned_rev)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
-        revision=revision,
+        revision=pinned_rev,
         torch_dtype="auto",
         device_map="auto",
     )
     model.eval()
-    resolved_revision = str(getattr(model.config, "_commit_hash", "") or revision)
+    resolved_revision = str(getattr(model.config, "_commit_hash", "") or pinned_rev)
 
     def _invoke_text(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
         torch.manual_seed(call_seed)

@@ -359,7 +359,7 @@ class PristinaDomainStore:
                     f"FLAG_SUPERSEDED: Flag '{flag_id}' is no longer active under the latest snapshot evaluation."
                 )
             live_revision = str(row["revision_id"])
-            if req.expected_revision_id and req.expected_revision_id != live_revision:
+            if req.expected_revision_id != live_revision:
                 raise ValueError(
                     f"REVISION_CONFLICT: expected_revision_id='{req.expected_revision_id}' "
                     f"does not match active revision '{live_revision}'. Reload flags before signing."
