@@ -196,7 +196,9 @@ const extracting = ref(false);
 const proposals = ref<ProposalItem[]>([]);
 const selectedProposalId = ref<string | null>(null);
 const editKo = ref("");
+const editRedactedText = ref("");
 const verifyOcr = ref(false);
+const verifyPii = ref(false);
 const reviewerNote = ref("");
 const decisionFeedback = ref("");
 const decisionError = ref("");
@@ -299,15 +301,25 @@ async function reconcileOutbox() {
   globalError.value = "";
   globalStatus.value = "";
   try {
-    const res = await client.postJson<{ processed: number; succeeded: number; pending_remaining: number }>(
+    const res = await client.postJson<{ processed: number; failed: number; pending_remaining: number }>(
       "/api/domain/skopje/admin/reconcile-outbox",
       {},
     );
-    globalStatus.value = `Chat index outbox reconciled: ${res.succeeded}/${res.processed} succeeded, ${res.pending_remaining} pending.`;
+    const total = res.processed + res.failed;
+    globalStatus.value = `Chat index outbox reconciled: ${res.processed}/${total} succeeded, ${res.pending_remaining} pending.`;
     await refreshAll();
   } catch (err) {
     globalError.value = err instanceof Error ? err.message : String(err);
   }
+}
+
+function obligationFilterLabel(st: string): string {
+  if (st === "all") return copy.value.obligations.filterAll;
+  if (st === "overdue") return copy.value.obligations.overdue;
+  if (st === "planned") return copy.value.obligations.planned;
+  if (st === "executed") return copy.value.obligations.executed;
+  if (st === "verified") return copy.value.obligations.verified;
+  return st;
 }
 
 function munName(row: { name_mk?: string; name_sq?: string; name_en?: string; municipality_name_mk?: string; municipality_name_sq?: string; municipality_name_en?: string }): string {
@@ -380,7 +392,9 @@ async function refreshAll() {
 function syncProposalEditor(prop: ProposalItem) {
   selectedProposalId.value = prop.proposal_id;
   editKo.value = prop.cadastral_municipality_ko ?? "";
+  editRedactedText.value = prop.redacted_text ?? "";
   verifyOcr.value = !prop.uncertainty_flags.includes("low_confidence_ocr");
+  verifyPii.value = !prop.uncertainty_flags.includes("pii_manual_review_required");
   reviewerNote.value = prop.reviewer_note ?? "";
 }
 
@@ -472,6 +486,12 @@ async function runDecision(action: "edit" | "approve" | "reject") {
     if (action === "edit") {
       if (editKo.value.trim()) edits.cadastral_municipality_ko = editKo.value.trim();
       if (verifyOcr.value) edits.verify_low_confidence_ocr = true;
+      if (prop.uncertainty_flags.includes("pii_manual_review_required")) {
+        if (editRedactedText.value.trim() && editRedactedText.value !== prop.redacted_text) {
+          edits.redacted_text = editRedactedText.value;
+        }
+        if (verifyPii.value) edits.verify_pii_redacted = true;
+      }
     }
     const updated = await client.postJson<ProposalItem>(
       `/api/domain/skopje/proposals/${encodeURIComponent(prop.proposal_id)}/decision`,
@@ -964,6 +984,17 @@ onMounted(async () => {
               <span>{{ copy.review.verifyOcrLabel }}</span>
             </label>
 
+            <div v-if="selectedProposal.uncertainty_flags.includes('pii_manual_review_required')" class="stack">
+              <label class="field-block">
+                <span>{{ copy.review.editRedactedTextLabel }}</span>
+                <textarea v-model="editRedactedText" rows="3" class="txt-area" />
+              </label>
+              <label class="check-row">
+                <input v-model="verifyPii" type="checkbox" />
+                <span>{{ copy.review.verifyPiiLabel }}</span>
+              </label>
+            </div>
+
             <label class="field-block">
               <span>{{ copy.review.reviewerNoteLabel }}</span>
               <input v-model="reviewerNote" type="text" class="txt-input" />
@@ -1184,7 +1215,7 @@ onMounted(async () => {
             :class="{ 'chip-active': obligationFilter === st }"
             @click="obligationFilter = st"
           >
-            {{ st === 'all' ? copy.obligations.filterAll : st }}
+            {{ obligationFilterLabel(st) }}
           </button>
         </div>
 

@@ -22,6 +22,7 @@ const DEFAULT_LABELS: ChatLabels = {
   bandHigh: "high",
   bandModerate: "moderate",
   bandLow: "low",
+  bandNone: "none",
 };
 
 interface DisplayMessage {
@@ -53,6 +54,7 @@ function retrievalBandLabel(meta: ChatMetadata): string {
   const band =
     meta.retrieval_quality_band ??
     (meta.confidence_score >= 0.72 ? "high" : meta.confidence_score >= 0.45 ? "moderate" : "low");
+  if (band === "none") return ui.value.bandNone ?? "none";
   if (band === "high") return ui.value.bandHigh;
   if (band === "moderate") return ui.value.bandModerate;
   return ui.value.bandLow;
@@ -111,6 +113,7 @@ async function inspectSource(chip: SourceDocumentChip) {
     const q = chip.locator ? `?locator=${encodeURIComponent(chip.locator)}` : "";
     inspectingSource.value = await props.client.getJson(
       `/api/documents/${encodeURIComponent(chip.document_id)}/source${q}`,
+      props.extraHeaders ?? {},
     );
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : String(err);

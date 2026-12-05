@@ -436,14 +436,14 @@ _EVIDENCE_ATTRIBUTION_RE = re.compile(
 
 _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?:re-?route|redirect|divert|cancel|scrap|abolish|remove|close|eliminate|extend|shorten|discontinue|split|merge)\s+"
+        r"\b(?:re-?route|redirect|divert|cancel|scrap|abolish|remove|close|eliminate|extend|shorten|discontinue|split|merge|withdraw|suspend|halt)\s+"
         r"(?:the\s+|a\s+|an\s+)?(?:bus\s+)?(?:line|route|stop|service|corridor)\b",
         re.IGNORECASE,
     ),
     re.compile(
         r"\b(?:add|introduce|launch|create|open|establish|deploy|dispatch|assign|allocate|put)\s+"
         r"(?:a\s+|an\s+|new\s+|extra\s+|additional\s+|more\s+|fewer\s+|\d+\s+|(?:one|two|three|four|five|six|several)\s+)?"
-        r"(?:extra\s+|additional\s+|more\s+|new\s+)?(?:bus\s+)?(?:line|route|stop|bus|buses|vehicle|vehicles|service|departures?)\b",
+        r"(?:extra\s+|additional\s+|more\s+|new\s+|peak\s+|off-peak\s+|morning\s+|evening\s+)*(?:bus\s+)?(?:line|route|stop|bus|buses|vehicle|vehicles|service|departures?|trips?|runs?)\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -452,10 +452,19 @@ _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(
+        r"\b(?:run|operate|schedule)\s+(?:bus\s+)?(?:line|route)\s+[a-z0-9]+\s+every\s+\d+\s*(?:min|minute|minutes|hr|hour|hours)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bconsider\s+(?:re-?rout\w*|redirect\w*|divert\w*|add\w*|cancel\w*|withdraw\w*|remov\w*|clos\w*|"
+        r"extend\w*|shorten\w*|chang\w*|modif\w*|increas\w*|decreas\w*|reduc\w*|running|operating|deploying|dispatching)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
         r"\b(?:should|must|ought\s+to|need(?:s)?\s+to|ha(?:s|ve)\s+to|will\s+have\s+to|is\s+to|are\s+to)\s+"
         r"(?:be\s+)?(?:re-?rout\w*|redirect\w*|divert\w*|add\w*|cancel\w*|scrap\w*|abolish\w*|remov\w*|clos\w*|"
         r"increas\w*|decreas\w*|reduc\w*|cut\w*|chang\w*|modif\w*|extend\w*|shorten\w*|deploy\w*|dispatch\w*|"
-        r"introduc\w*|launch\w*|open\w*|establish\w*|discontinu\w*|split\w*|merg\w*|replac\w*|adjust\w*|"
+        r"introduc\w*|launch\w*|open\w*|establish\w*|discontinu\w*|split\w*|merg\w*|replac\w*|adjust\w*|withdraw\w*|suspend\w*|"
         r"run|operat\w*|depart\w*|serv\w*|stop\w*|bypass\w*|shift\w*|mov\w*|maintain\w*|eliminat\w*)\b",
         re.IGNORECASE,
     ),
@@ -484,32 +493,39 @@ _EN_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
 # Matched against fold_for_matching() output, covering Albanian diacritics + ASCII and Serbian Cyrillic + Latin.
 _SQ_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?:ndryshoni|devijoni|ridrejtoni|zgjatni|zgjeroni|shkurtoni|anuloni|hiqni|mbyllni|shtoni|hapni|vendosni|nderprisni)\s+"
+        r"\b(?:ndryshoni|ndrysho|devijoni|devijo|ridrejtoni|ridrejto|zgjatni|zgjat|zgjeroni|zgjero|shkurtoni|shkurto|"
+        r"anuloni|anulo|hiqni|hiq|mbyllni|mbyll|shtoni|shto|hapni|hap|vendosni|vendos|nderprisni|nderprit)\s+"
         r"(?:nje\s+|\d+\s+|dy\s+|tre\s+|me\s+shume\s+)?(?:linj\w*|rrug\w*|stacion\w*|autobus\w*|orarin)\b"
     ),
-    re.compile(r"\b(?:rritni|zvogeloni|ulni|ndryshoni)\s+(?:frekuenc\w*|orarin|interval\w*)\b"),
+    re.compile(r"\b(?:rritni|rrit|zvogeloni|zvogelo|ulni|ul|ndryshoni|ndrysho)\s+(?:frekuenc\w*|orarin|interval\w*)\b"),
     re.compile(
         r"\b(?:duhet|lypset|nevojitet|do\s+te\s+duhej)\s+(?:te\s+)?(?:ndrysh\w*|sht\w*|anul\w*|devij\w*|rrit\w*|zvogel\w*|hiq\w*|heq\w*|"
         r"mbyll\w*|zgjat\w*|zgjer\w*|shkurt\w*|hap\w*|vendos\w*|ul\w*|pezull\w*|nderpr\w*|"
         r"qarkullo\w*|oper\w*|nise\w*|ndal\w*|sherb\w*)\b"
     ),
     re.compile(r"\b(?:rekomando\w*|propozo\w*|sugjero\w*|keshillo\w*|opsioni\s+me\s+i\s+mire|zgjidhja\s+me\s+e\s+mire)\b"),
-    re.compile(r"\bdevijoni\b"),
+    re.compile(r"\b(?:devijoni|devijo)\b"),
 )
 
 _SR_FOLDED_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?:promenite|ukinite|uvedite|dodajte|zatvorite|preusmerite|produzite|skratite|izmenite|obustavite)\s+"
+        r"\b(?:promenite|promeni|ukinite|ukini|uvedite|uvedi|dodajte|dodaj|zatvorite|zatvori|"
+        r"preusmerite|preusmeri|produzite|produzi|skratite|skrati|izmenite|izmeni|obustavite|obustavi)\s+"
         r"(?:novu\s+|\d+\s+|dva\s+|tri\s+|vise\s+)?(?:linij\w*|stanic\w*|rut\w*|autobus\w*|red\s+voznje)\b"
     ),
-    re.compile(r"\b(?:povecajte|smanjite|izmenite|promenite)\s+(?:frekvencij\w*|ucestalost\w*|interval\w*|red\s+voznje)\b"),
+    re.compile(r"\b(?:povecajte|povecaj|smanjite|smanji|izmenite|izmeni|promenite|promeni)\s+(?:frekvencij\w*|ucestalost\w*|interval\w*|red\s+voznje)\b"),
     re.compile(
-        r"\b(?:treba(?:lo\s+bi)?|morate|mora(?:lo\s+bi)?|neophodno\s+je|potrebno\s+je|bilo\s+bi\s+dobro)\s+(?:da\s+se\s+|da\s+|se\s+)?(?:promen\w*|izmen\w*|ukin\w*|uved\w*|"
+        r"\b(?:treba(?:lo\s+bi)?|morate|mora(?:lo\s+bi)?|neophodno\s+je|potrebno\s+je|bilo\s+bi\s+dobro)\s+(?:da\s+se\s+|da\s+|se\s+)?(?:promen\w*|izmen\w*|ukin\w*|uved\w*|uves\w*|"
         r"dod\w*|preusmer\w*|povec\w*|smanj\w*|produz\w*|skrat\w*|zatvor\w*|otvor\w*|uspostav\w*|obustav\w*|"
         r"saobrac\w*|vozi\w*|polaz\w*|staj\w*|opsluz\w*|ide|idu)\b"
     ),
     re.compile(r"\b(?:preporuc\w*|predlaz\w*|predloz\w*|savetuj\w*|najbolj\w*\s+opcij\w*|najbolj\w*\s+resenj\w*)\b"),
-    re.compile(r"\bpreusmerite\b"),
+    re.compile(r"\b(?:preusmerite|preusmeri)\b"),
+)
+
+_CONSEQUENT_CLAUSE_SPLIT_RE = re.compile(
+    r"(?:,\s*(?:so|therefore|thus|hence|consequently|prandaj|kështu\s+që|keshtu\s+qe|па|тако\s+да|zato|stoga)\s+|;\s*)",
+    re.IGNORECASE,
 )
 
 
@@ -534,10 +550,7 @@ def _is_quoted_or_attributed_evidence(sentence: str) -> bool:
     return bool(_EVIDENCE_ATTRIBUTION_RE.search(folded))
 
 
-def contains_operational_directive(text: str, language: str = "en") -> bool:
-    """Return True if non-quoted text contains a prescriptive operational transit directive in en, sq, or sr."""
-    if _is_quoted_or_attributed_evidence(text):
-        return False
+def _matches_directive_patterns(text: str, language: str = "en") -> bool:
     if any(pat.search(text) for pat in _EN_DIRECTIVE_PATTERNS):
         return True
     folded = fold_for_matching(text)
@@ -548,6 +561,21 @@ def contains_operational_directive(text: str, language: str = "en") -> bool:
     if language not in {"en", "sq", "sr"}:
         return any(pat.search(folded) for pat in (*_SQ_FOLDED_DIRECTIVE_PATTERNS, *_SR_FOLDED_DIRECTIVE_PATTERNS))
     return False
+
+
+def contains_operational_directive(text: str, language: str = "en") -> bool:
+    """Return True if non-quoted text contains a prescriptive operational transit directive in en, sq, or sr."""
+    stripped = text.strip()
+    if not stripped or stripped.startswith((">", "[Offline grounded mode:")) or _OFFLINE_CITATION_BULLET_RE.match(stripped):
+        return False
+    # If a sentence begins with resident-feedback attribution, still inspect any consequent tail clause
+    # (e.g. "Residents requested more buses, so add 2 extra departures on Line 3.").
+    if _EVIDENCE_ATTRIBUTION_RE.search(fold_for_matching(stripped)):
+        parts = _CONSEQUENT_CLAUSE_SPLIT_RE.split(stripped)
+        if len(parts) <= 1:
+            return False
+        return any(_matches_directive_patterns(tail, language) for tail in parts[1:])
+    return _matches_directive_patterns(stripped, language)
 
 
 def _neutralize_directives(text: str, *, language: str, check_localized: bool) -> str:
@@ -688,7 +716,11 @@ def evaluate_route_review_flags(
                         "gps_coverage_pct": route.gps_coverage_pct,
                         "min_gps_coverage_pct": thresholds.min_gps_coverage_pct,
                         "data_status": "insufficient_evidence",
-                        "complaints_30d_total": route.complaints_30d_total,
+                        "complaints_30d_total": (
+                            f"<{MIN_FEEDBACK_K} (suppressed)"
+                            if route.complaints_30d_total < MIN_FEEDBACK_K
+                            else route.complaints_30d_total
+                        ),
                     },
                     evidence_doc_ids=list(route.evidence_doc_ids),
                     disposition=dispositions.get(fid),
@@ -1447,7 +1479,7 @@ def render_route_packet_markdown(
         f"| Data Status | `{route.data_status()}` (GPS age: `{route.gps_age_hours}` h, coverage: `{route.gps_coverage_pct}%`) |",
         f"| Headway (Scheduled / Observed / Variance) | `{route.scheduled_headway_min} min` / `{route.observed_headway_min} min` / `{route.headway_variance_pct}%` |",
         f"| Mean Peak Delay | `{route.mean_peak_delay_min} min` |",
-        f"| 30-Day Complaints (Suppressed k>=5) | Total `{route.complaints_30d_total}` (`{json.dumps(suppressed_map, ensure_ascii=False)}`) |",
+        f"| 30-Day Complaints (Suppressed k>=5) | Total `{'<5 (suppressed)' if route.complaints_30d_total < MIN_FEEDBACK_K else route.complaints_30d_total}` (`{json.dumps(suppressed_map, ensure_ascii=False)}`) |",
         "",
         f"## {lbl['stops_h']}",
         "",

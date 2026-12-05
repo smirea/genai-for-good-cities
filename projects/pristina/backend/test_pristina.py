@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from genie_overlay.auth import mint_dev_token
@@ -381,9 +382,19 @@ def test_fable_r3_regressions_directives_analyst_isolation_dispositions_and_smal
     disp = client.post(
         f"/api/domain/pristina/flags/{target_flag_id}/disposition",
         headers=planner_h,
-        json={"status": "scheduled_for_review", "note": "Keep across relabel"},
+        json={"status": "scheduled_for_review", "note": "Keep across same revision, isolate across new revision"},
     )
     assert disp.status_code == 200
+    same_rev = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={},
+    )
+    assert same_rev.status_code == 200
+    same_refetched = next(f for f in same_rev.json()["flags"] if f["flag_id"] == target_flag_id)
+    assert same_refetched["disposition"] is not None
+    assert same_refetched["disposition"]["status"] == "scheduled_for_review"
+
     relabel = client.post(
         "/api/domain/pristina/flags/evaluate",
         headers=planner_h,
@@ -391,8 +402,9 @@ def test_fable_r3_regressions_directives_analyst_isolation_dispositions_and_smal
     )
     assert relabel.status_code == 200
     refetched = next(f for f in relabel.json()["flags"] if f["flag_id"] == target_flag_id)
-    assert refetched["disposition"] is not None
-    assert refetched["disposition"]["status"] == "scheduled_for_review"
+    # New revision never silently inherits a prior revision's sign-off, while preserving full audit history.
+    assert refetched["disposition"] is None
+    assert refetched["disposition_history"][-1]["status"] == "scheduled_for_review"
 
     # 2.3: Route profiles and complaint_surge metrics never leak raw counts < 5.
     for rid in ("1A", "3", "3B", "7C"):
@@ -567,4 +579,130 @@ def test_immutable_flag_revisions_readonly_get_trilingual_packet_and_directive_b
     after_empty = client.get("/api/domain/pristina/flags?snapshot_id=2026-10-w4", headers=analyst_h).json()
     assert after_empty["persisted"] is True
     assert after_empty["flag_count"] == 0
+
+
+def test_pristina_superseded_flag_409_revision_isolation_k5_packet_and_directives(tmp_path: Path) -> None:
+    from projects.pristina.backend.app import PristinaDomainStore
+    from projects.pristina.backend.domain import (
+        FlagThresholdProfile,
+        RouteSnapshotMetrics,
+        evaluate_route_review_flags,
+        render_route_packet_markdown,
+    )
+
+    # 1. Hardened English, Albanian, Serbian, and consequent-clause operational directives are neutralized.
+    for adv, lang in [
+        ("Consider rerouting Line 4 to Kolovica.", "en"),
+        ("Run Line 3 every 5 minutes.", "en"),
+        ("Add 2 extra peak departures on Line 3.", "en"),
+        ("Withdraw Line 4 from Mati 1.", "en"),
+        ("Residents requested more buses, so add 2 buses to Line 3.", "en"),
+        ("Ndrysho orarin e linjës 3.", "sq"),
+        ("Shto një linjë të re për Veternikun.", "sq"),
+        ("Dodaj 2 autobusa na liniju 3.", "sr"),
+        ("Требало би увести нову линију.", "sr"),
+    ]:
+        cleaned = enforce_preparatory_only_localized(adv, lang, [])
+        assert cleaned != adv, f"Round 3 directive bypassed guardrail ({lang}): {adv}"
+
+    # 2. k>=5 suppression holds on insufficient_evidence metrics and Markdown route packets.
+    low_route = RouteSnapshotMetrics(
+        route_id="9Z",
+        route_name_sq="Linja 9Z",
+        route_name_sr_latn="Linija 9Z",
+        route_name_sr_cyrl="Линија 9З",
+        route_name_en="Line 9Z",
+        corridor_summary="Synthetic low-count corridor",
+        snapshot_id="2026-11-w4",
+        snapshot_captured_at="2026-11-28T08:00:00Z",
+        scheduled_headway_min=15.0,
+        observed_headway_min=16.0,
+        mean_peak_delay_min=3.0,
+        gps_last_seen_at="2026-11-24T08:00:00Z",
+        gps_age_hours=96.0,
+        gps_coverage_pct=40.0,
+        complaints_30d_total=3,
+        complaints_by_neighborhood={"Mati 1": 2, "Veternik": 1},
+        stops=[],
+        evidence_doc_ids=["PR-TEST-LOW"],
+    )
+    insuff_flags = evaluate_route_review_flags(
+        snapshot_id="2026-11-w4",
+        routes=[low_route],
+        neighborhoods=[],
+        thresholds=FlagThresholdProfile(),
+    )
+    insuff = next(f for f in insuff_flags if f.flag_type == "insufficient_evidence")
+    assert insuff.metrics["complaints_30d_total"] == "<5 (suppressed)"
+    assert 3 not in insuff.metrics.values()
+
+    pkt_md = render_route_packet_markdown(
+        route=low_route,
+        route_flags=insuff_flags,
+        evidence_docs=[],
+        audit_by_flag={},
+        lang="en",
+    )
+    assert "Total `<5 (suppressed)`" in pkt_md
+    assert '"Mati 1": "<5 (suppressed)"' in pkt_md
+    assert '"Veternik": "<5 (suppressed)"' in pkt_md
+
+    # 3. Captured-empty pinned evidence ("[]") stays empty [] rather than falling back to None.
+    store = PristinaDomainStore(db_path=str(tmp_path / "domain.sqlite"))
+    store.save_evaluation(
+        "2026-11-w4",
+        insuff_flags,
+        evaluated_at="2026-11-28T08:05:00Z",
+        evidence_by_flag={insuff.flag_id: []},
+    )
+    assert store.get_pinned_evidence(insuff.flag_id, insuff.revision_id) == []
+
+    # 4. Deactivated (superseded) flag rejects new dispositions atomically with 409 FLAG_SUPERSEDED,
+    #    and a stale "dismissed" disposition never applies to a newly created revision.
+    client = _client()
+    planner_h = _auth_headers("mobility_planner", sub="gent-1", name="Gent")
+    ev1 = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={"snapshot_id": "2026-11-w4", "thresholds": {"threshold_profile_version": "r3-v1"}},
+    ).json()
+    peak_flag = next(f for f in ev1["flags"] if f["flag_type"] == "peak_delay")
+    d1 = client.post(
+        f"/api/domain/pristina/flags/{peak_flag['flag_id']}/disposition",
+        headers=planner_h,
+        json={"status": "dismissed", "note": "Dismissed under r3-v1", "expected_revision_id": peak_flag["revision_id"]},
+    )
+    assert d1.status_code == 200
+
+    # Re-evaluate with higher max_peak_delay_min so peak_flag is deactivated (superseded).
+    ev_deactivate = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={
+            "snapshot_id": "2026-11-w4",
+            "thresholds": {"threshold_profile_version": "r3-v2-high", "max_peak_delay_min": 99.0},
+        },
+    )
+    assert ev_deactivate.status_code == 200
+    assert all(f["flag_id"] != peak_flag["flag_id"] for f in ev_deactivate.json()["flags"])
+
+    superseded_disp = client.post(
+        f"/api/domain/pristina/flags/{peak_flag['flag_id']}/disposition",
+        headers=planner_h,
+        json={"status": "acknowledged", "note": "Must fail on inactive flag"},
+    )
+    assert superseded_disp.status_code == 409
+    assert "FLAG_SUPERSEDED" in superseded_disp.json()["detail"]
+
+    # Re-evaluate again so peak_flag re-enters with a brand-new revision: stale dismissal must NOT carry over.
+    ev_return = client.post(
+        "/api/domain/pristina/flags/evaluate",
+        headers=planner_h,
+        json={"snapshot_id": "2026-11-w4", "thresholds": {"threshold_profile_version": "r3-v3"}},
+    ).json()
+    returned = next(f for f in ev_return["flags"] if f["flag_id"] == peak_flag["flag_id"])
+    assert returned["revision_id"] != peak_flag["revision_id"]
+    assert returned["disposition"] is None
+    assert any(h["status"] == "dismissed" and h["revision_id"] == peak_flag["revision_id"] for h in returned["disposition_history"])
+
 

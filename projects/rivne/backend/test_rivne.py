@@ -576,3 +576,87 @@ def test_rivne_consistent_heat_balance_advisor_address_redaction_intake_validati
     assert len(unv_mln) == 3
 
 
+def test_rivne_address_stripping_profile_chat_source_resolver_traceability_variants_and_honest_dbn_copy() -> None:
+    from projects.rivne.backend.domain import validate_numeric_traceability
+
+    app = build_app(auth_mode="dev")
+    client = TestClient(app)
+
+    # 1. Free-text intake handles 'без ЦТП' negation and does not misread '12 кв. м' as 12 apartments.
+    neg_intake = client.post(
+        "/api/domain/rivne/profiles/parse-intake",
+        json={"text": "Офіс 12 кв. м, без ЦТП, індивідуальний газовий котел"},
+    ).json()["parsed_fields"]
+    assert neg_intake["floor_area_m2"] == 12.0
+    assert "apartments_count" not in neg_intake
+    assert neg_intake["connected_to_municipal_ctp"] is False
+    assert neg_intake["heating_system"] == "individual_gas"
+
+    # 2. optional_address is stripped from advisor PATCH, POST /scenarios, and GET /scenario-runs; high intensity warns; no false "full DBN compliance".
+    created = client.post(
+        "/api/domain/rivne/profiles",
+        json={
+            "track": "municipal_building",
+            "legal_form": "municipal",
+            "optional_address": "вул. Таємна 77",
+            "building_type": "kindergarten",
+            "construction_year": 1978,
+            "floors": 2,
+            "floor_area_m2": 1000,
+            "heating_system": "district_heating",
+            "annual_heating_gcal": 600,  # ~697.8 kWh/m2*yr -> high-intensity warning
+        },
+    ).json()
+    pid = created["profile"]["profile_id"]
+    h_cap = {"x-capability-token": created["capability_token"]}
+    adv_hdrs = _advisor_headers()
+
+    adv_patch = client.patch(
+        f"/api/domain/rivne/profiles/{pid}",
+        headers=adv_hdrs,
+        json={"updates": {"floors": 2}, "note": "Verified storeys"},
+    )
+    assert adv_patch.status_code == 200
+    assert "optional_address" not in adv_patch.json()["fields"]
+    assert "Таємна" not in adv_patch.text
+
+    run_resp = client.post(f"/api/domain/rivne/profiles/{pid}/scenarios", headers=h_cap, json={})
+    assert run_resp.status_code == 200
+    assert "Таємна" not in run_resp.text
+    run = run_resp.json()
+    assert any("> 600 kWh/m2*yr" in w for w in run["data_quality_warnings"])
+    pkg_b = next(s for s in run["scenarios"] if s["scenario_id"] == "package_b_deep_retrofit")
+    assert "full dbn v.2.6-31:2021 envelope compliance" not in pkg_b["legal_form_eligibility_note"].lower()
+    assert "повна відповідність дбн" not in pkg_b["legal_form_eligibility_note_uk"].lower()
+
+    runs_list = client.get(f"/api/domain/rivne/profiles/{pid}/scenario-runs", headers=h_cap)
+    assert runs_list.status_code == 200
+    assert "Таємна" not in runs_list.text
+
+    # 3. Profile-scoped chat does NOT self-flag its own specific_heat_intensity_kwh_m2_yr, and source chip resolves 200 (404 unauth).
+    chat = client.post(
+        "/v1/chatqna",
+        headers=h_cap,
+        json={"messages": "What is my baseline heating and Package B CapEx?", "language": "en", "context": {"profile_id": pid}},
+    ).json()
+    assert "[Numeric traceability check:" not in chat["text"]
+    doc_id = f"profile-run:{run['run_id']}"
+    assert client.get(f"/v1/documents/{doc_id}/source").status_code == 404
+    src_ok = client.get(f"/v1/documents/{doc_id}/source", headers=h_cap)
+    assert src_ok.status_code == 200
+    assert src_ok.json()["document_id"] == doc_id
+
+    # 4. Extended numeric traceability catches NBSP thousands, млрд, 12k, тисячі, року, €, $, and півтора мільйона.
+    for sample in [
+        "Кошторис 1\u00a0200\u00a0000 грн.",
+        "Бюджет 2 млрд грн.",
+        "Економія 12k kWh.",
+        "Сума 5 тисячі грн за 4 року.",
+        "Grant cap is €500 or $1000.",
+        "Вартість півтора мільйона грн.",
+    ]:
+        ok, unv = validate_numeric_traceability(sample, {})
+        assert ok is False and len(unv) >= 1, f"Missed fabricated quantity in: {sample}"
+
+
+

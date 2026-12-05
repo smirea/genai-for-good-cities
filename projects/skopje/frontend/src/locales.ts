@@ -62,6 +62,8 @@ export interface SkopjeLocaleCopy {
     obligationActionsTitle: string;
     obligationExclusionNote: string;
     editKoLabel: string;
+    editRedactedTextLabel: string;
+    verifyPiiLabel: string;
     verifyOcrLabel: string;
     reviewerNoteLabel: string;
     saveEditBtn: string;
@@ -166,6 +168,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       bandHigh: "висока",
       bandModerate: "умерена",
       bandLow: "ниска",
+      bandNone: "нема",
     },
     audit: {
       drawerTitle: "Додавачки општински ревизиски дневник",
@@ -215,6 +218,8 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       obligationActionsTitle: "Предложени обврски за заменско садење (НЕ влегуваат во катастар)",
       obligationExclusionNote: "Планираните садници се запишуваат само во Регистарот на обврски до теренска верификација.",
       editKoLabel: "Катастарска општина (КО)",
+      editRedactedTextLabel: "Анонимизиран текст (отстранете лични податоци пред потврда)",
+      verifyPiiLabel: "Потврдувам дека сите лични податоци се целосно анонимизирани",
       verifyOcrLabel: "Потврдувам рачна верификација на OCR полињата",
       reviewerNoteLabel: "Белешка на рецензент",
       saveEditBtn: "Зачувај измена и пресметај повторно",
@@ -328,6 +333,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       bandHigh: "lartë",
       bandModerate: "mesatare",
       bandLow: "ulët",
+      bandNone: "asnjë",
     },
     audit: {
       drawerTitle: "Regjistri shtesë komunal i auditimit",
@@ -377,6 +383,8 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       obligationActionsTitle: "Detyrimet për mbjellje kompensuese (NUK hyjnë në kadastër)",
       obligationExclusionNote: "Pemët e planifikuara regjistrohen vetëm në Regjistrin e Detyrimeve deri në verifikim në terren.",
       editKoLabel: "Komuna Kadastrale (KK / КО)",
+      editRedactedTextLabel: "Teksti i redaktuar (hiqni të dhënat personale para konfirmimit)",
+      verifyPiiLabel: "Konfirmoj që të gjitha të dhënat personale janë redaktuar plotësisht",
       verifyOcrLabel: "Konfirmoj verifikimin manual të fushave OCR",
       reviewerNoteLabel: "Shënimi i rishikuesit",
       saveEditBtn: "Ruaj ndryshimin dhe ripërputh",
@@ -490,6 +498,7 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       bandHigh: "high",
       bandModerate: "moderate",
       bandLow: "low",
+      bandNone: "none",
     },
     audit: {
       drawerTitle: "Append-Only Municipal Audit Log",
@@ -539,6 +548,8 @@ export const SKOPJE_LOCALES: Record<SkopjeLang, SkopjeLocaleCopy> = {
       obligationActionsTitle: "Proposed Compensatory Planting Obligations (Excluded from Cadastre)",
       obligationExclusionNote: "Planned replacement trees are written to the Obligations Register only until field-verified.",
       editKoLabel: "Cadastral Municipality (KO / КО)",
+      editRedactedTextLabel: "Redacted Text (replace remaining personal data before confirming)",
+      verifyPiiLabel: "Confirm all investor personal data is completely redacted",
       verifyOcrLabel: "Confirm manual verification of low-confidence OCR fields",
       reviewerNoteLabel: "Reviewer Note",
       saveEditBtn: "Save Edit & Re-Match",

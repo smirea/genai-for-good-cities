@@ -382,6 +382,13 @@ _KNOWN_LATIN_GENERA = (
 _LATIN_BINOMIAL_RE = re.compile(
     r"\b(" + "|".join(_KNOWN_LATIN_GENERA) + r")\s+([a-z]{3,})\b"
 )
+_LATIN_NON_EPITHET_WORDS = frozenset(
+    {
+        "spp", "tree", "trees", "linden", "plane", "maple", "oak", "pine", "ash", "birch", "poplar",
+        "and", "or", "the", "for", "with", "near", "from", "at", "on", "in", "by", "of", "to",
+        "not", "was", "are", "due", "removal", "removals", "planting", "sapling", "saplings", "parcel",
+    }
+)
 _AMBIGUOUS_CHESTNUT_RE = re.compile(r"(?<!\w)(?:kosten|kostenj|geshtenje|chestnut)(?!\w)", re.IGNORECASE)
 
 
@@ -391,7 +398,7 @@ def resolve_botanical_species(raw: str | None) -> tuple[str, Literal["genus", "s
         return "Unclassified spp.", "unknown", True
     # Preserve explicit Latin species binomials (e.g. 'Tilia cordata') instead of demoting to genus 'Tilia spp.'.
     m_bin = _LATIN_BINOMIAL_RE.search(raw)
-    if m_bin and m_bin.group(2).lower() not in {"spp", "tree", "trees", "linden", "plane", "maple"}:
+    if m_bin and m_bin.group(2).lower() not in _LATIN_NON_EPITHET_WORDS:
         return f"{m_bin.group(1)} {m_bin.group(2).lower()}", "species", False
     folded = fold_for_matching(raw)
     for alias, taxon in _SORTED_BOTANICAL_ALIASES:
@@ -431,6 +438,7 @@ def normalize_ko(raw: str | None) -> str:
     }
     for src, dst in replacements.items():
         folded = re.sub(rf"(?<!\w){re.escape(src)}(?!\w)", dst, folded)
+    folded = re.sub(r"([a-z])(\d+)$", r"\1 \2", folded)
     # Normalize trailing Roman numeral cadastral suffixes (e.g. 'Карпош I' -> 'karpos 1').
     roman_map = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
     folded = re.sub(
@@ -582,9 +590,12 @@ _PUBLIC_INSTITUTION_HINTS = (
     "град скопје",
     "grad skopje",
     "city of skopje",
+    "qyteti i shkupit",
     "јп паркови",
     "jp parkovi",
     "pe parks",
+    "np parqe",
+    "ndermarrja publike",
     "општина",
     "opstina",
     "komuna",
@@ -593,22 +604,50 @@ _PUBLIC_INSTITUTION_HINTS = (
     "ministry",
     "јавно претпријатие",
     "public enterprise",
+    "сектор за",
+    "sektor za",
+    "одделение за",
+    "oddelenie za",
+    "инспекторат",
+    "inspektorat",
+    "дирекција",
+    "управа за",
+)
+_FOLDED_PUBLIC_INSTITUTION_HINTS = tuple(fold_for_matching(h) for h in _PUBLIC_INSTITUTION_HINTS)
+
+
+def _is_public_institution(text: str) -> bool:
+    folded = fold_for_matching(text)
+    return any(re.search(rf"(?<!\w){re.escape(hint)}(?!\w)", folded) for hint in _FOLDED_PUBLIC_INSTITUTION_HINTS)
+
+
+_INVESTOR_LABEL_PATTERN = (
+    r"(?:Инвеститор(?:от)?|Подносител(?:от)?(?:\s+на\s+барање)?|Барател(?:от)?|Странка(?:та)?|Сопственик(?:от)?|Корисник(?:от)?|"
+    r"Семејство(?:то)?|Граѓанин(?:от)?|"
+    r"Потпишал|Потписано\s+од|Поднел|Поднесено\s+од|Управител(?:от)?|Полномошник(?:от)?|"
+    r"Investitor(?:i)?|Aplikant(?:i)?|Kërkues(?:i)?|Kerkues(?:i)?|Pal(?:a|ë|e)|Pronar(?:i)?|Familja|Qytetar(?:i)?|"
+    r"Nënshkruar\s+nga|Nenshkruar\s+nga|Përfaqësues(?:i)?|Perfaqesues(?:i)?|"
+    r"Investor|Applicant|Owner|Family|Submitted\s+by|Signed\s+by|Prepared\s+by|Issued\s+to|Representative)"
 )
 
 _INVESTOR_LINE_RE = re.compile(
-    r"(?P<label>(?:Инвеститор(?:от)?|Подносител(?:от)?(?:\s+на\s+барање)?|Барател(?:от)?|Странка(?:та)?|Сопственик(?:от)?|Корисник(?:от)?|"
-    r"Потпишал|Потписано\s+од|Поднел|Поднесено\s+од|Управител(?:от)?|Полномошник(?:от)?|"
-    r"Investitor(?:i)?|Aplikant(?:i)?|Kërkues(?:i)?|Kerkues(?:i)?|Pal(?:a|ë|e)|Pronar(?:i)?|"
-    r"Nënshkruar\s+nga|Nenshkruar\s+nga|Përfaqësues(?:i)?|Perfaqesues(?:i)?|"
-    r"Investor|Applicant|Owner|Submitted\s+by|Signed\s+by|Prepared\s+by|Issued\s+to|Representative)\s*(?:[:\-]\s*|\s+))"
+    rf"(?P<label>{_INVESTOR_LABEL_PATTERN}\s*(?:[:\-]\s*|\s+))"
     r"(?P<value>[^\n;]+?)(?=(?:\s*(?:,|;|\n|$|"
     r"(?<!\bд-р)(?<!\bм-р)(?<!\bинж)(?<!\bул)(?<!\bбул)(?<!\bбр)(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\btel)(?<!\bтел)(?<!\b[A-ZА-ЯЃЌЅЉЊЏ])\.|"
-    r"\b(?:ЕМБГ|EMBG|JMBG|КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|phone|адреса|adresa|ул\.|бул\.|rr\.|"
+    r"\b(?:ЕМБГ|EMBG|JMBG|лична\s+карта|л\.?\s*к\.?|КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|phone|со\s+адреса|адреса|adresa|ул\.|бул\.|rr\.|rruga|"
     r"Заменско|Компензаторно|Одобрение|Сеча|Mbjellje|Leje|Prerje|Permit|Parcel)\b)))",
     re.IGNORECASE,
 )
-_EMBG_RE = re.compile(r"(?P<label>(?:ЕМБГ|EMBG|JMBG|ID\s*No\.?)\s*[:\-]?\s*)(?P<value>\d{9,15})", re.IGNORECASE)
-_BARE_EMBG_RE = re.compile(r"(?<!\d)\d{13}(?!\d)")
+_EMBG_RE = re.compile(
+    r"(?P<label>(?:ЕМБГ|EMBG|JMBG|ID\s*No\.?)\s*[:\-]?\s*)(?P<value>\d(?:[\s\-]?\d){8,14})",
+    re.IGNORECASE,
+)
+_BARE_EMBG_RE = re.compile(r"(?<!\d)(?:\d{13}|\d{4}[\s\-]\d{3}[\s\-]\d{3}[\s\-]\d{3})(?!\d)")
+_ID_CARD_RE = re.compile(
+    r"(?P<label>(?:лична\s+карта|л\.?\s*к\.?|letërnjoftim(?:i)?|leternjoftim(?:i)?|ID\s*card|пасош|passport)\s*(?:бр\.?|nr\.?|no\.?)?\s*[:\-]?\s*)"
+    r"(?P<value>[A-ZА-Я0-9][A-ZА-Я0-9\-/]{4,17})",
+    re.IGNORECASE,
+)
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(
     r"(?:(?:\+389|00389|07\d)[\s\-/]?\d{2,3}[\s\-/]?\d{3}(?:[\s\-/]?\d{2,3})?|"
@@ -616,20 +655,28 @@ _PHONE_RE = re.compile(
     re.IGNORECASE,
 )
 _ADDRESS_PERSONAL_RE = re.compile(
-    r"(?P<label>(?:Адреса\s+на\s+инвеститор|Adresa\s+e\s+investitorit|Investor\s+address|"
-    r"(?:ул\.|бул\.|rr\.)\s*))(?P<value>[^\n;]+?)(?=(?:\s*(?:,|;|\n|$|\b(?:КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|ЕМБГ|EMBG)\b)))",
+    r"(?P<label>(?:Адреса\s+на\s+инвеститор|со\s+адреса(?:\s+на\s+живеење)?|Adresa\s+e\s+investitorit|me\s+adres[ëe]|"
+    r"Investor\s+address|Адреса\s*[:\-]\s*|Adresa\s*[:\-]\s*|"
+    r"(?:ул\.|бул\.|rr\.)\s*))(?P<value>[^\n;]+?)(?=(?:\s*(?:,|;|\n|$|\b(?:КП|KP|PK|КО|KO|KK|тел\.?|tel\.?|ЕМБГ|EMBG|лична\s+карта)\b)))"
+    r"|(?P<rruga_label>\b(?:rruga|улица)\s+)(?P<rruga_value>[^\n,;]+?\s+(?:nr\.?\s*|бр\.?\s*)?\d+[\w/\-]*)",
     re.IGNORECASE,
 )
+_UPPER_LATIN = r"A-ZÀ-ÖØ-ÞĆČĐŠŽÇËĞİÖŞÜ"
+_LOWER_LATIN = r"a-zà-öø-ÿćčđšžçëğıöşü"
+_UPPER_CYRL = r"А-ЯЃЌЅЉЊЏЈЂЋ"
+_LOWER_CYRL = r"а-яѓќѕљњџјђћ"
 _RESIDUAL_PII_CUE_RE = re.compile(
-    r"(?:\b(?:д-р|м-р|г-дин|Dr|Mr|Ms)\.\s+[А-ЯЃЌЅЉЊЏA-ZÇË][а-яѓќѕљњџa-zçë]+|"
-    r"\b(?:Инвеститор(?:от)?|Подносител(?:от)?|Барател(?:от)?|Странка(?:та)?|Сопственик(?:от)?|Потпишал|Поднел|Управител(?:от)?|Полномошник(?:от)?|"
-    r"Investitor(?:i)?|Aplikant(?:i)?|Kërkues(?:i)?|Kerkues(?:i)?|Pronar(?:i)?|Nënshkruar\s+nga|Nenshkruar\s+nga|"
-    r"Investor|Applicant|Owner|Signed\s+by|Submitted\s+by|Prepared\s+by|Issued\s+to)\b"
-    r"(?!\s*[:\-]?\s*\[REDACTED_INVESTOR\])|"
-    r"\b(?:by|од|nga)\s+[A-ZА-ЯЃЌЅЉЊЏÇË][a-zа-яѓќѕљњџçë]{2,}\s+[A-ZА-ЯЃЌЅЉЊЏÇË][a-zа-яѓќѕљњџçë]{2,}\b|"
-    r"\b[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}\s+[А-ЯЃЌЅЉЊЏ][а-яѓќѕљњџ]{2,}\b|"
-    r"\b[A-ZÇË][a-zçë]{2,}\s+(?:[A-Z]\.\s+)?[A-ZÇË][a-zçë]{2,}\b)",
+    rf"(?:"
+    rf"\b(?:д-р|м-р|г-дин|Dr|Mr|Ms)\.\s+[{_UPPER_CYRL}{_UPPER_LATIN}][{_LOWER_CYRL}{_LOWER_LATIN}{_UPPER_CYRL}{_UPPER_LATIN}\-]+|"
+    rf"\b(?:[{_UPPER_CYRL}]\.\s*[{_UPPER_CYRL}][{_LOWER_CYRL}\-]{{2,}}|[{_UPPER_LATIN}]\.\s*[{_UPPER_LATIN}][{_LOWER_LATIN}\-]{{2,}})|"
+    rf"\b(?:by|од|nga)\s+[{_UPPER_CYRL}{_UPPER_LATIN}][{_LOWER_CYRL}{_LOWER_LATIN}\-]{{2,}}\s+[{_UPPER_CYRL}{_UPPER_LATIN}][{_LOWER_CYRL}{_LOWER_LATIN}\-]{{2,}}\b|"
+    rf"\b[{_UPPER_CYRL}][{_LOWER_CYRL}\-]{{2,}}\s+[{_UPPER_CYRL}][{_LOWER_CYRL}\-]{{2,}}\b|"
+    rf"\b[{_UPPER_CYRL}]{{3,}}\s+[{_UPPER_CYRL}]{{3,}}\b|"
+    rf"\b[{_UPPER_LATIN}][{_LOWER_LATIN}\-]{{2,}}\s+(?:[{_UPPER_LATIN}]\.\s+)?[{_UPPER_LATIN}][{_LOWER_LATIN}\-]{{2,}}\b|"
+    rf"\b[{_UPPER_LATIN}]{{3,}}\s+[{_UPPER_LATIN}]{{3,}}\b"
+    rf")"
 )
+_RESIDUAL_INVESTOR_LABEL_RE = re.compile(rf"\b{_INVESTOR_LABEL_PATTERN}\b\s*[:\-]?\s*([^\n,;]+)?", re.IGNORECASE)
 
 _SAFE_CAPITALIZED_TERMS = frozenset(
     {
@@ -896,21 +943,35 @@ _SAFE_FIRST_WORD_HINTS = frozenset(
 
 
 def _has_residual_pii_risk(text: str) -> bool:
-    for m in _RESIDUAL_PII_CUE_RE.finditer(text):
-        snippet = fold_for_matching(m.group(0))
-        if any(hint in snippet for hint in _PUBLIC_INSTITUTION_HINTS):
+    for m_lbl in _RESIDUAL_INVESTOR_LABEL_RE.finditer(text):
+        tail = (m_lbl.group(1) or "").strip()
+        if not tail or tail.startswith("[REDACTED_"):
             continue
-        if snippet in _SAFE_CAPITALIZED_TERMS or any(safe in snippet for safe in _SAFE_CAPITALIZED_TERMS):
+        if _is_public_institution(tail):
+            continue
+        return True
+    if _EMAIL_RE.search(text) or _BARE_EMBG_RE.search(text):
+        return True
+    for m in _RESIDUAL_PII_CUE_RE.finditer(text):
+        raw_match = m.group(0)
+        if "[REDACTED_" in raw_match:
+            continue
+        snippet = fold_for_matching(raw_match)
+        if _is_public_institution(snippet):
+            continue
+        if snippet in _SAFE_CAPITALIZED_TERMS:
             continue
         tokens = snippet.split()
-        if len(tokens) == 2 and (tokens[0] in _SAFE_FIRST_WORD_HINTS or tokens[1] in _SAFE_FIRST_WORD_HINTS):
+        if len(tokens) == 2 and not re.search(r"\.", raw_match) and (
+            tokens[0] in _SAFE_FIRST_WORD_HINTS or tokens[1] in _SAFE_FIRST_WORD_HINTS
+        ):
             continue
         return True
     return False
 
 
 def redact_investor_pii(text: str) -> tuple[str, list[dict[str, str]]]:
-    """Strip private investor/owner names (with titles/initials), EMBG IDs, emails, phones, and street addresses."""
+    """Strip private investor/owner names (with titles/initials), EMBG/ID cards, emails, phones, and street addresses."""
     redactions: list[dict[str, str]] = []
     out = text
 
@@ -918,8 +979,7 @@ def redact_investor_pii(text: str) -> tuple[str, list[dict[str, str]]]:
         val = match.group("value").strip()
         if not val or val.startswith("[REDACTED_"):
             return match.group(0)
-        folded = fold_for_matching(val)
-        if any(hint in folded for hint in _PUBLIC_INSTITUTION_HINTS):
+        if _is_public_institution(val):
             return match.group(0)
         redactions.append({"field": "investor_name", "replacement": "[REDACTED_INVESTOR]"})
         return f"{match.group('label')}[REDACTED_INVESTOR]"
@@ -927,13 +987,23 @@ def redact_investor_pii(text: str) -> tuple[str, list[dict[str, str]]]:
     out = _INVESTOR_LINE_RE.sub(_sub_investor, out)
 
     def _sub_addr(match: re.Match[str]) -> str:
-        val = match.group("value").strip()
+        lbl = match.group("label") or match.group("rruga_label") or ""
+        val = (match.group("value") or match.group("rruga_value") or "").strip()
         if not val or val.startswith("[REDACTED_"):
             return match.group(0)
         redactions.append({"field": "investor_address", "replacement": "[REDACTED_ADDRESS]"})
-        return f"{match.group('label')}[REDACTED_ADDRESS]"
+        return f"{lbl}[REDACTED_ADDRESS]"
 
     out = _ADDRESS_PERSONAL_RE.sub(_sub_addr, out)
+
+    def _sub_id_card(match: re.Match[str]) -> str:
+        val = match.group("value").strip()
+        if not val or val.startswith("[REDACTED_"):
+            return match.group(0)
+        redactions.append({"field": "id_card", "replacement": "[REDACTED_ID]"})
+        return f"{match.group('label')}[REDACTED_ID]"
+
+    out = _ID_CARD_RE.sub(_sub_id_card, out)
 
     def _sub_embg(match: re.Match[str]) -> str:
         redactions.append({"field": "embg_national_id", "replacement": "[REDACTED_EMBG]"})
@@ -1322,6 +1392,7 @@ class ProposalEditsModel(BaseModel):
     coordinates: tuple[float, float] | None = None
     verify_low_confidence_ocr: bool | None = None
     verify_pii_redacted: bool | None = None
+    redacted_text: str | None = Field(default=None, max_length=20_000)
     verify_empty_extraction: bool | None = None
     compensatory_trees: int | None = Field(default=None, ge=0, le=10_000)
     due_date: date | None = None
@@ -1373,7 +1444,7 @@ class ObligationStatusUpdateRequest(BaseModel):
 
 
 _KO_RE = re.compile(
-    r"(?<!\w)(?:КО|KO|KK)\.?\s+([А-Яа-яЃѓЌќЅѕЉљЊњЏџA-Za-zÀ-ž]+(?:\s+[А-Яа-яЃѓЌќЅѕЉљЊњЏџA-Za-zÀ-ž]+)?(?:\s+\d+)?)",
+    r"(?<!\w)(?:КО|KO|KK)\.?\s+([А-Яа-яЃѓЌќЅѕЉљЊњЏџЈјA-Za-zÀ-ž]+(?:\s+[А-Яа-яЃѓЌќЅѕЉљЊњЏџЈјA-Za-zÀ-ž]+)?(?:\s+\d+)?)",
     re.IGNORECASE,
 )
 _KP_RE = re.compile(r"(?<!\w)(?:КП|KP|PK)\.?\s*(?:бр\.?\s*)?(\d+(?:/\d+)?)", re.IGNORECASE)
@@ -1382,13 +1453,22 @@ _PERMIT_NO_RE = re.compile(
     re.IGNORECASE,
 )
 _REMOVAL_RE = re.compile(
-    r"(?:сеча\s+на|отстранување\s+на|prerje(?:n)?\s+(?:të|te|e)|heqje(?:n)?\s+(?:të|te|e)|removal\s+(?:of|approval\s+for)|remove)\s+"
-    r"(?P<count>\d+)\s*(?:дрвја|дрво|стебла|drurëve|drureve|drurë|drure|pemëve|pemeve|pemë|peme|trees?|stems?)?\s*"
-    r"(?P<species>[А-Яа-яЃѓЌќЅѕЉљЊњЏџA-Za-zÀ-ž]+(?:\s+[А-Яа-яЃѓЌќЅѕЉљЊњЏџA-Za-zÀ-ž]+)?)?",
+    r"(?:сеча\s+на|сечење\s+на|да\s+се\s+исечат|отстранување\s+на|"
+    r"prerje(?:n)?\s+(?:të|te|e)|prerja\s+e|heqje(?:n)?\s+(?:të|te|e)|heqja\s+e|të\s+priten|te\s+priten|"
+    r"removal\s+(?:of|approval\s+for)|felling\s+of|remove|fell)\s+"
+    r"(?P<count>\d+)\s*(?P<unit>дрвја|дрво|стебла|drurëve|drureve|drurë|drure|pemëve|pemeve|pemë|peme|trees?|stems?|m2|m²|m3|m³|м2|м²|sq\.?\s*m)?\s*"
+    r"(?P<species>[А-Яа-яЃѓЌќЅѕЉљЊњЏџЈјA-Za-zÀ-ž]+(?:\s+[А-Яа-яЃѓЌќЅѕЉљЊњЏџЈјA-Za-zÀ-ž]+)?)?",
+    re.IGNORECASE,
+)
+_NON_TREE_AREA_UNIT_RE = re.compile(r"^(?:m2|m²|m3|m³|м2|м²|sq\.?\s*m)$", re.IGNORECASE)
+_NON_TREE_MATERIAL_RE = re.compile(r"\b(?:asphalt|concrete|pavement|curb|kerb|fence|wall|асфалт|бетон|ограда|asfalt|beton)\b", re.IGNORECASE)
+_REFUSED_PERMIT_RE = re.compile(
+    r"(?:не\s+се\s+одобрува|се\s+одбива|одбиено\s+барање|refuzohet|nuk\s+lejohet|nuk\s+miratohet|"
+    r"request\s+(?:is\s+)?(?:denied|refused|rejected)|permit\s+(?:is\s+)?(?:denied|refused|rejected))",
     re.IGNORECASE,
 )
 _REMOVAL_INTENT_CUE_RE = re.compile(
-    r"\b(?:сеча|отстранување|prerje(?:n)?|heqje(?:n)?|removal|felling)\b",
+    r"\b(?:сеча|сечење|отстранување|prerje(?:n)?|prerja|heqje(?:n)?|heqja|removal|felling)\b",
     re.IGNORECASE,
 )
 _EXISTING_RE = re.compile(
@@ -1396,11 +1476,11 @@ _EXISTING_RE = re.compile(
     re.IGNORECASE,
 )
 _CIRCUMFERENCE_RE = re.compile(
-    r"(?:обем(?:\s+на\s+стебло)?|perimetri|circumference(?:_cm)?)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(?:cm|см)?",
+    r"(?:обем(?:\s+на\s+стебло)?|perimetri|circumference(?:_cm)?)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(cm|см|m|м)?\b",
     re.IGNORECASE,
 )
 _DBH_RE = re.compile(
-    r"(?:DBH|дијаметар(?:\s+на\s+градна\s+висина)?|diametri)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(?:cm|см)?",
+    r"(?:DBH|дијаметар(?:\s+на\s+градна\s+висина)?|diametri)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(cm|см|m|м)?\b",
     re.IGNORECASE,
 )
 _COMPENSATORY_RE = re.compile(
@@ -1471,6 +1551,30 @@ def _clean_ko_capture(raw_ko: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip(" ,.;:")
 
 
+def _extract_circumference_and_dbh(text: str, flags: list[str]) -> tuple[float | None, float | None]:
+    circ_m = _CIRCUMFERENCE_RE.search(text)
+    if circ_m:
+        raw_val = float(circ_m.group(1).replace(",", "."))
+        unit = (circ_m.group(2) or "cm").lower()
+        circ_cm = round(raw_val * 100.0, 2) if unit in {"m", "м"} else raw_val
+        if circ_cm <= 0.0 or (circ_cm / math.pi) > 350.0:
+            if "implausible_dbh_requires_review" not in flags:
+                flags.append("implausible_dbh_requires_review")
+            return circ_cm, None
+        return circ_cm, circumference_to_dbh_cm(circ_cm)
+    dbh_m = _DBH_RE.search(text)
+    if dbh_m:
+        raw_val = float(dbh_m.group(1).replace(",", "."))
+        unit = (dbh_m.group(2) or "cm").lower()
+        dbh_val = round(raw_val * 100.0, 2) if unit in {"m", "м"} else round(raw_val, 2)
+        if dbh_val <= 0.0 or dbh_val > 350.0:
+            if "implausible_dbh_requires_review" not in flags:
+                flags.append("implausible_dbh_requires_review")
+            return None, None
+        return None, dbh_val
+    return None, None
+
+
 def parse_permit_units(
     *,
     units: list[ExtractedUnit],
@@ -1520,6 +1624,9 @@ def parse_permit_units(
     approved_removals: list[TreeItemModel] = []
     obligations: list[ObligationExtractModel] = []
     executed_plantings: list[TreeItemModel] = []
+    is_refused_permit = bool(_REFUSED_PERMIT_RE.search(full_text))
+    if is_refused_permit and "refused_permit_no_cadastre_removal" not in flags:
+        flags.append("refused_permit_no_cadastre_removal")
 
     for u in redacted_units:
         txt = u.text
@@ -1578,53 +1685,52 @@ def parse_permit_units(
             if mun:
                 municipality_id = mun.municipality_id
 
-        circ_cm: float | None = None
-        dbh_cm: float | None = None
-        circ_m = _CIRCUMFERENCE_RE.search(txt)
-        if circ_m:
-            circ_cm = float(circ_m.group(1).replace(",", "."))
-            dbh_cm = circumference_to_dbh_cm(circ_cm)
-        else:
-            dbh_m = _DBH_RE.search(txt)
-            if dbh_m:
-                dbh_val = round(float(dbh_m.group(1).replace(",", ".")), 2)
-                if dbh_val <= 0.0 or dbh_val > 350.0:
-                    if "implausible_dbh_requires_review" not in flags:
-                        flags.append("implausible_dbh_requires_review")
-                else:
-                    dbh_cm = dbh_val
+        circ_cm, dbh_cm = _extract_circumference_and_dbh(txt, flags)
 
-        for rem in _REMOVAL_RE.finditer(txt):
-            count = int(rem.group("count"))
-            raw_sp = (rem.group("species") or "").strip()
-            canonical_sp, rank, _ = resolve_botanical_species(raw_sp or txt)
-            if not raw_sp or rank == "unknown":
-                # Look anywhere in this unit for a known tree species/genus token.
-                canonical_sp, rank, _ = resolve_botanical_species(txt)
-                if not raw_sp:
-                    raw_sp = canonical_sp
-            item = TreeItemModel(
-                count=count,
-                species_raw=raw_sp,
-                species_canonical=canonical_sp,
-                taxonomic_rank=rank,
-                circumference_cm=circ_cm,
-                dbh_cm=dbh_cm,
-                source_locator=u.locator,
-                source_snippet=txt[:220],
-            )
-            approved_removals.append(item)
-            provenance.append(
-                FieldProvenance(
-                    field="approved_removals",
-                    value=item.model_dump(),
+        if not is_refused_permit:
+            rem_matches = list(_REMOVAL_RE.finditer(txt))
+            for idx_r, rem in enumerate(rem_matches):
+                unit_str = (rem.group("unit") or "").strip()
+                raw_sp = (rem.group("species") or "").strip()
+                local_end = rem_matches[idx_r + 1].start() if idx_r + 1 < len(rem_matches) else min(len(txt), rem.end() + 120)
+                local_slice = txt[rem.start() : local_end]
+                if unit_str and _NON_TREE_AREA_UNIT_RE.match(unit_str):
+                    continue
+                if _NON_TREE_MATERIAL_RE.search(raw_sp or local_slice[:50]):
+                    continue
+                count = int(rem.group("count"))
+                local_circ, local_dbh = _extract_circumference_and_dbh(local_slice, flags)
+                use_circ = local_circ if local_circ is not None else circ_cm
+                use_dbh = local_dbh if local_dbh is not None else dbh_cm
+                canonical_sp, rank, _ = resolve_botanical_species(raw_sp or local_slice)
+                if not raw_sp or rank == "unknown":
+                    canonical_sp, rank, _ = resolve_botanical_species(local_slice)
+                    if rank == "unknown":
+                        canonical_sp, rank, _ = resolve_botanical_species(txt)
+                    if not raw_sp:
+                        raw_sp = canonical_sp
+                item = TreeItemModel(
+                    count=count,
+                    species_raw=raw_sp,
+                    species_canonical=canonical_sp,
+                    taxonomic_rank=rank,
+                    circumference_cm=use_circ,
+                    dbh_cm=use_dbh,
                     source_locator=u.locator,
-                    source_snippet=txt[:220],
-                    extraction_method=extraction_method,
-                    confidence=base_confidence,
-                    needs_manual_verification=needs_manual,
+                    source_snippet=local_slice[:220],
                 )
-            )
+                approved_removals.append(item)
+                provenance.append(
+                    FieldProvenance(
+                        field="approved_removals",
+                        value=item.model_dump(),
+                        source_locator=u.locator,
+                        source_snippet=local_slice[:220],
+                        extraction_method=extraction_method,
+                        confidence=base_confidence,
+                        needs_manual_verification=needs_manual,
+                    )
+                )
 
         for ex_m in _EXISTING_RE.finditer(txt):
             count = int(ex_m.group("count"))
@@ -1642,7 +1748,7 @@ def parse_permit_units(
                 )
             )
 
-        comp_matches = list(_COMPENSATORY_RE.finditer(txt))
+        comp_matches = [] if is_refused_permit else list(_COMPENSATORY_RE.finditer(txt))
         for idx_c, comp in enumerate(comp_matches):
             clause_start = comp.start()
             clause_end = comp_matches[idx_c + 1].start() if idx_c + 1 < len(comp_matches) else len(txt)
@@ -1719,14 +1825,15 @@ def parse_permit_units(
         flags.append("ambiguous_botanical_taxon_requires_review")
 
     if (
-        _REMOVAL_INTENT_CUE_RE.search(full_text)
+        not is_refused_permit
+        and _REMOVAL_INTENT_CUE_RE.search(full_text)
         and not approved_removals
         and "removal_permit_zero_removals_extracted" not in flags
     ):
         flags.append("removal_permit_zero_removals_extracted")
 
     effective_confidence = base_confidence
-    if not existing_trees and not approved_removals and not obligations and not executed_plantings:
+    if not is_refused_permit and not existing_trees and not approved_removals and not obligations and not executed_plantings:
         effective_confidence = min(effective_confidence, 0.55)
         if "no_structured_items_extracted_manual_review_required" not in flags:
             flags.append("no_structured_items_extracted_manual_review_required")
@@ -1764,6 +1871,7 @@ class SkopjeDomainStore:
         self.reviewer_roles: set[str] = {"cadastre_reviewer", *self.approver_roles}
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False, timeout=15.0)
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA busy_timeout = 5000")
         self._init_schema()
 
     def close(self) -> None:
@@ -1931,6 +2039,11 @@ class SkopjeDomainStore:
         payload: dict[str, Any],
         now: str,
     ) -> None:
+        # Supersede any older pending ops for the same document_id so stale retries never overwrite newer state.
+        self._conn.execute(
+            "UPDATE skopje_index_outbox SET status = 'superseded', updated_at = ? WHERE document_id = ? AND status IN ('pending', 'pending_retry')",
+            (now, document_id),
+        )
         # Write durable outbox entry inside the caller's active SQLite transaction (never commits separately).
         self._conn.execute(
             """
@@ -1946,23 +2059,40 @@ class SkopjeDomainStore:
             self._conn.execute("UPDATE obligations SET chat_index_status = 'pending_retry' WHERE obligation_id = ?", (target_id,))
 
     def get_masked_retract_document_ids(self) -> set[str]:
-        """Return document_ids with an unreconciled retract outbox op so stale records NEVER appear in chat."""
-        rows = self._conn.execute(
-            "SELECT DISTINCT document_id FROM skopje_index_outbox WHERE action = 'retract' AND status != 'done'"
+        """Return document_ids that must be hidden from chat (pending retractions OR non-approved/non-verified state)."""
+        masked: set[str] = set()
+        outbox_rows = self._conn.execute(
+            "SELECT DISTINCT document_id FROM skopje_index_outbox WHERE action = 'retract' AND status IN ('pending', 'pending_retry')"
         ).fetchall()
-        return {str(r["document_id"]) for r in rows}
+        masked.update(str(r["document_id"]) for r in outbox_rows)
+        non_verified_obls = self._conn.execute(
+            "SELECT obligation_id FROM obligations WHERE status != 'verified'"
+        ).fetchall()
+        for r in non_verified_obls:
+            masked.add(f"SKP-VERIFIED-{r['obligation_id']}")
+        non_approved_props = self._conn.execute(
+            "SELECT payload_json FROM proposals WHERE status != 'approved'"
+        ).fetchall()
+        for r in non_approved_props:
+            try:
+                p = json.loads(r["payload_json"])
+                if p.get("approved_document_id"):
+                    masked.add(str(p["approved_document_id"]))
+            except Exception:
+                continue
+        return masked
 
     def list_pending_outbox(self) -> list[dict[str, Any]]:
         rows = self._conn.execute(
             "SELECT op_id, target_type, target_id, document_id, action, status, attempts, last_error, created_at, updated_at "
-            "FROM skopje_index_outbox WHERE status != 'done' ORDER BY op_id ASC"
+            "FROM skopje_index_outbox WHERE status IN ('pending', 'pending_retry') ORDER BY op_id ASC"
         ).fetchall()
         return [dict(r) for r in rows]
 
     def reconcile_index_outbox(self, genie_store: Any) -> dict[str, Any]:
         """Idempotently replay pending durable outbox operations against the GENIE.AI knowledge store."""
         rows = self._conn.execute(
-            "SELECT * FROM skopje_index_outbox WHERE status != 'done' ORDER BY op_id ASC"
+            "SELECT * FROM skopje_index_outbox WHERE status IN ('pending', 'pending_retry') ORDER BY op_id ASC"
         ).fetchall()
         processed = 0
         failed = 0
@@ -2007,6 +2137,7 @@ class SkopjeDomainStore:
                         "UPDATE obligations SET chat_index_status = ? WHERE obligation_id = ?",
                         (final_target_status, target_id),
                     )
+                self._conn.commit()
                 last_status_by_target[(target_type, target_id)] = final_target_status
                 processed += 1
             except Exception as exc:
@@ -2025,8 +2156,8 @@ class SkopjeDomainStore:
                         "UPDATE obligations SET chat_index_status = 'pending_retry' WHERE obligation_id = ?",
                         (target_id,),
                     )
+                self._conn.commit()
                 last_status_by_target[(target_type, target_id)] = "pending_retry"
-        self._conn.commit()
         return {
             "processed": processed,
             "failed": failed,
@@ -2242,6 +2373,14 @@ class SkopjeDomainStore:
         if "low_confidence_ocr" in flags:
             reasons.append(
                 "OCR confidence fell below 0.75; reviewer must manually verify extracted counts, species, and parcel identifiers before approval."
+            )
+        if "refused_permit_no_cadastre_removal" in flags:
+            reasons.append(
+                "Permit text indicates a refused/denied request; no tree removals or obligations were extracted and Cadastre approval is blocked."
+            )
+        if "pii_manual_review_required" in flags:
+            reasons.append(
+                "Residual personal-data cues detected; redact private names, IDs, or residential addresses in redacted_text before approval."
             )
 
         matched_lon: float | None = None
@@ -2620,7 +2759,32 @@ class SkopjeDomainStore:
                     if f not in {"low_confidence_ocr", "ocr_unavailable_manual_entry_required", "ocr_failed_manual_entry_required", "ocr_empty_manual_entry_required"}
                 ]
                 extraction["base_confidence"] = max(float(extraction.get("base_confidence", 0.0)), 0.95)
+            if "redacted_text" in edits and edits["redacted_text"] is not None:
+                cleaned_text, extra_redactions = redact_investor_pii(str(edits["redacted_text"]))
+                extraction["redacted_text"] = cleaned_text
+                extraction["source_units"] = [
+                    {"locator": "manual_redaction", "text": cleaned_text, "metadata": {"edited_by": actor_name}}
+                ]
+                extraction["redaction_log"] = [*list(extraction.get("redaction_log", [])), *extra_redactions]
+                if _has_residual_pii_risk(cleaned_text):
+                    if "pii_manual_review_required" not in extraction.get("extraction_flags", []):
+                        extraction.setdefault("extraction_flags", []).append("pii_manual_review_required")
+                else:
+                    extraction["extraction_flags"] = [
+                        f for f in extraction.get("extraction_flags", []) if f != "pii_manual_review_required"
+                    ]
             if edits.get("verify_pii_redacted") is True:
+                current_redacted = str(extraction.get("redacted_text") or "")
+                re_redacted, extra_redactions = redact_investor_pii(current_redacted)
+                if extra_redactions:
+                    extraction["redacted_text"] = re_redacted
+                    extraction["redaction_log"] = [*list(extraction.get("redaction_log", [])), *extra_redactions]
+                if _has_residual_pii_risk(str(extraction.get("redacted_text") or "")):
+                    raise DomainValidationError(
+                        "RESIDUAL_PII_STILL_PRESENT",
+                        "Cannot clear pii_manual_review_required while unredacted personal-data cues remain in redacted_text. "
+                        "Edit redacted_text to replace private names, IDs, or addresses with [REDACTED_INVESTOR] first.",
+                    )
                 extraction["extraction_flags"] = [
                     f for f in extraction.get("extraction_flags", []) if f != "pii_manual_review_required"
                 ]
@@ -2703,6 +2867,7 @@ class SkopjeDomainStore:
                 "removal_permit_zero_removals_extracted",
                 "ambiguous_botanical_taxon_requires_review",
                 "implausible_dbh_requires_review",
+                "refused_permit_no_cadastre_removal",
             }
         ]
         if blocking:
@@ -2710,6 +2875,18 @@ class SkopjeDomainStore:
                 "UNRESOLVED_PROPOSAL_BLOCKERS",
                 f"Cannot approve proposal with unresolved flags: {', '.join(blocking)}. Edit and verify first.",
                 {"blocking_flags": blocking, "uncertainty_reasons": payload.get("uncertainty_reasons", [])},
+            )
+
+        # Fail-closed PII check immediately before any commit or OKF_skopje_v1 chat indexing.
+        final_redacted_text, extra_approve_red = redact_investor_pii(str(payload.get("redacted_text") or ""))
+        if extra_approve_red:
+            payload["redacted_text"] = final_redacted_text
+            payload["redaction_log"] = [*list(payload.get("redaction_log", [])), *extra_approve_red]
+        if _has_residual_pii_risk(final_redacted_text):
+            raise DomainValidationError(
+                "RESIDUAL_PII_STILL_PRESENT",
+                "Cannot approve or index permit text while unredacted personal-data cues remain in redacted_text.",
+                {"blocking_flags": ["pii_manual_review_required"]},
             )
 
         current_ver, _ = self.get_cadastre_meta()
@@ -3057,6 +3234,13 @@ class SkopjeDomainStore:
                 )
             target_verified = 0
 
+        clean_note, _ = redact_investor_pii(req.note or "")
+        if req.status == "verified" and target_verified > 0 and clean_note and _has_residual_pii_risk(clean_note):
+            raise DomainValidationError(
+                "PII_IN_FIELD_NOTE",
+                "Field verification note appears to contain personal data; remove private names, IDs, or addresses before verifying.",
+            )
+
         now = datetime.now(UTC).isoformat()
         cadastre_mutated = False
         current_ver, _ = self.get_cadastre_meta()
@@ -3138,7 +3322,7 @@ class SkopjeDomainStore:
                 "status": req.status,
                 "previous_verified_trees": already_verified,
                 "verified_trees": target_verified,
-                "note": req.note,
+                "note": clean_note or None,
             },
         )
         updated = self._conn.execute("SELECT * FROM obligations WHERE obligation_id = ?", (obligation_id,)).fetchone()
@@ -3152,7 +3336,7 @@ class SkopjeDomainStore:
                 f"at {updated['ko_display']} / KP {updated['kp']} in {mun.name_mk_latn} ({mun.name_mk} / {mun.name_sq}). "
                 f"{target_verified} of {required_trees} required {updated['species_canonical']} tree(s) verified on site by {actor_name} "
                 f"and promoted to official Green Cadastre (version {new_ver}). "
-                f"Remaining unfulfilled balance: {rem_unfulfilled} tree(s). Field note: {req.note or 'none'}."
+                f"Remaining unfulfilled balance: {rem_unfulfilled} tree(s). Field note: {clean_note or 'none'}."
             )
             genie_instruction = {
                 "action": "ingest",

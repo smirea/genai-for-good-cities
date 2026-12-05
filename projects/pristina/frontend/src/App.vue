@@ -711,13 +711,14 @@ onMounted(() => {
                 <span class="genie-badge" :class="flagBadgeClass(flag.flag_type)">
                   {{ t.flags.flagTypes[flag.flag_type] ?? flag.flag_type }}
                 </span>
+                <span class="genie-badge genie-badge-abstained">{{ t.flags.preparatoryFlagBadge }}</span>
                 <span class="meta-code">{{ flag.flag_id }}</span>
                 <span v-if="flag.revision_id" class="meta-code">{{ flag.revision_id }}</span>
                 <h3>{{ flag.location_label }}</h3>
               </div>
               <div class="brief-actions">
                 <select
-                  v-if="flagRevisions[flag.flag_id] && flagRevisions[flag.flag_id]!.length > 0"
+                  v-if="!flagsPreviewOnly && flagRevisions[flag.flag_id] && flagRevisions[flag.flag_id]!.length > 0"
                   v-model="selectedFlagRevision[flag.flag_id]"
                   class="rev-select"
                   :aria-label="t.flags.revisionLabel"
@@ -733,14 +734,28 @@ onMounted(() => {
                 <button
                   type="button"
                   class="genie-chip"
+                  :disabled="flagsPreviewOnly"
+                  :title="flagsPreviewOnly ? t.flags.previewActionDisabledHint : undefined"
                   @click="loadFlagRevisions(flag.flag_id)"
                 >
                   {{ t.flags.loadRevisions }}
                 </button>
-                <button type="button" class="genie-btn-secondary" @click="downloadBrief(flag.flag_id, 'md')">
+                <button
+                  type="button"
+                  class="genie-btn-secondary"
+                  :disabled="flagsPreviewOnly"
+                  :title="flagsPreviewOnly ? t.flags.previewActionDisabledHint : undefined"
+                  @click="downloadBrief(flag.flag_id, 'md')"
+                >
                   {{ t.flags.downloadMd }} ({{ locale }})
                 </button>
-                <button type="button" class="genie-btn" @click="downloadBrief(flag.flag_id, 'pdf')">
+                <button
+                  type="button"
+                  class="genie-btn"
+                  :disabled="flagsPreviewOnly"
+                  :title="flagsPreviewOnly ? t.flags.previewActionDisabledHint : undefined"
+                  @click="downloadBrief(flag.flag_id, 'pdf')"
+                >
                   {{ t.flags.downloadPdf }} ({{ locale }})
                 </button>
               </div>
@@ -795,7 +810,11 @@ onMounted(() => {
                 class="disp-form"
                 @submit.prevent="submitDisposition(flag.flag_id)"
               >
-                <select v-model="dispositionDrafts[flag.flag_id]!.status" :aria-label="t.flags.statusLabel">
+                <select
+                  v-model="dispositionDrafts[flag.flag_id]!.status"
+                  :disabled="flagsPreviewOnly"
+                  :aria-label="t.flags.statusLabel"
+                >
                   <option value="acknowledged">{{ t.flags.statuses.acknowledged }}</option>
                   <option value="scheduled_for_review">{{ t.flags.statuses.scheduled_for_review }}</option>
                   <option value="needs_field_check">{{ t.flags.statuses.needs_field_check }}</option>
@@ -804,10 +823,18 @@ onMounted(() => {
                 <input
                   v-model="dispositionDrafts[flag.flag_id]!.note"
                   type="text"
+                  :disabled="flagsPreviewOnly"
                   :placeholder="t.flags.notePlaceholder"
                   aria-label="Planner disposition rationale"
                 />
-                <button type="submit" class="genie-btn-secondary">{{ t.flags.saveDisposition }}</button>
+                <button
+                  type="submit"
+                  class="genie-btn-secondary"
+                  :disabled="flagsPreviewOnly"
+                  :title="flagsPreviewOnly ? t.flags.previewActionDisabledHint : undefined"
+                >
+                  {{ t.flags.saveDisposition }}
+                </button>
               </form>
               <p v-if="dispositionFeedback[flag.flag_id]" class="disp-feedback" role="status">
                 {{ dispositionFeedback[flag.flag_id] }}

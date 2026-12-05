@@ -989,4 +989,164 @@ def test_skopje_non_slavic_pii_albanian_removals_botany_partial_overdue_and_outb
     assert park_in["distance_method"] == "inside_polygon"
 
 
+def test_skopje_pii_fail_closed_refused_permits_meter_dbh_and_outbox_permissions() -> None:
+    from projects.skopje.backend.domain import normalize_ko, redact_investor_pii, resolve_botanical_species
+
+    app = build_app(auth_mode="dev")
+    client = TestClient(app)
+    h_reviewer = _headers("cadastre_reviewer")
+    h_approver = _headers("cadastre_approver")
+    h_gis = _headers("gis_planner")
+
+    # 1. ALL-CAPS, extended Slavic/Turkish Latin, initials, family, spaced EMBG, ID card, and substring-trap surnames fail closed.
+    for idx, sample in enumerate(
+        [
+            "Одобрение за сеча на 1 дрво липа на КО Центар 1, КП 1234/1. МАРКО ПЕТРОВСКИ.",
+            "Removal of 1 tree linden at KO Centar 1, KP 1234/1. Saša Đorđević.",
+            "Removal of 1 tree linden at KO Centar 1, KP 1234/1. Gülşen Yılmaz.",
+            "Сеча на 1 дрво липа на КО Центар 1, КП 1234/1. Г. Петровски.",
+            "Сеча на 1 дрво липа на КО Центар 1, КП 1234/1. Марко Сарајлиев.",
+            "Сеча на 1 дрво липа на КО Центар 1, КП 1234/1. Ранко Карпошев.",
+        ]
+    ):
+        ext = client.post(
+            "/api/domain/skopje/documents/extract",
+            headers=h_reviewer,
+            json={"permit_no": f"SKP-PII-FC-{idx}", "issuing_authority": "City of Skopje", "text": sample},
+        ).json()
+        assert "pii_manual_review_required" in ext["extraction_flags"], f"Missed residual PII in: {sample}"
+
+    # Spaced EMBG, ID card, family name, and residential street address are actively redacted.
+    red_doc, _ = redact_investor_pii(
+        "Семејство Петровски, ЕМБГ 0101 990 450 001, лична карта A1234567, со адреса Партизански Одреди бр. 15/3-4, Rruga Xhon Kenedi 25."
+    )
+    for secret in ("Петровски", "0101 990 450 001", "A1234567", "15/3-4", "Xhon Kenedi 25"):
+        assert secret not in red_doc, f"Leaked '{secret}' in: {red_doc}"
+
+    # Public institution names are NOT falsely flagged as investor PII.
+    pub_ext = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-PUB-INST-1",
+            "issuing_authority": "City of Skopje",
+            "text": "Инвеститор: Град Скопје, Сектор за заштита на животната средина. Сеча на 1 дрво липа на КО Аеродром, КП 882/3.",
+        },
+    ).json()
+    assert "pii_manual_review_required" not in pub_ext["extraction_flags"]
+
+    # 2. verify_pii_redacted=True FAILS CLOSED (422) until private names are actually removed from redacted_text!
+    ext_trap = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-PII-VERIFY-GATE",
+            "issuing_authority": "City of Skopje",
+            "text": "Сеча на 1 дрво липа на КО Аеродром, КП 882/3. Поднесено од МАРКО ПЕТРОВСКИ.",
+        },
+    ).json()
+    # Explicitly test unlabelled residual name path:
+    ext_unlab = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-PII-VERIFY-GATE-2",
+            "issuing_authority": "City of Skopje",
+            "text": "Сеча на 1 дрво липа на КО Аеродром, КП 882/3. МАРКО ПЕТРОВСКИ.",
+        },
+    ).json()
+    assert "pii_manual_review_required" in ext_unlab["extraction_flags"]
+    prop_unlab = client.post(f"/api/domain/skopje/extractions/{ext_unlab['extraction_id']}/match", headers=h_reviewer).json()
+    r_bypass = client.post(
+        f"/api/domain/skopje/proposals/{prop_unlab['proposal_id']}/decision",
+        headers=h_reviewer,
+        json={
+            "action": "edit",
+            "expected_cadastre_version": prop_unlab["cadastre_version"],
+            "edits": {"verify_pii_redacted": True},
+        },
+    )
+    assert r_bypass.status_code == 422
+
+    # Replacing private name in redacted_text clears pii_manual_review_required cleanly.
+    r_clean = client.post(
+        f"/api/domain/skopje/proposals/{prop_unlab['proposal_id']}/decision",
+        headers=h_reviewer,
+        json={
+            "action": "edit",
+            "expected_cadastre_version": prop_unlab["cadastre_version"],
+            "edits": {
+                "redacted_text": "Сеча на 1 дрво липа на КО Аеродром, КП 882/3. [REDACTED_INVESTOR].",
+                "verify_pii_redacted": True,
+            },
+        },
+    )
+    assert r_clean.status_code == 200
+    assert "pii_manual_review_required" not in r_clean.json()["uncertainty_flags"]
+    _ = ext_trap
+
+    # 3. Field note containing personal data fails closed with 422 before mutating Cadastre or indexing into chat.
+    r_note_pii = client.post(
+        "/api/domain/skopje/obligations/OBL-SEED-CENT-003/status",
+        headers=h_approver,
+        json={"status": "verified", "verified_trees": 2, "note": "Verified with МАРКО ПЕТРОВСКИ on site"},
+    )
+    assert r_note_pii.status_code == 422
+
+    # 4. Refused permit extracts ZERO removals, flags refused_permit_no_cadastre_removal, and blocks approval (422).
+    ref_ext = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-REFUSED-2026-1",
+            "issuing_authority": "City of Skopje",
+            "text": "Не се одобрува сеча на 2 дрвја липа на КО Центар 1, КП 1234/1.",
+        },
+    ).json()
+    assert ref_ext["approved_removals"] == []
+    assert "refused_permit_no_cadastre_removal" in ref_ext["extraction_flags"]
+    ref_prop = client.post(f"/api/domain/skopje/extractions/{ref_ext['extraction_id']}/match", headers=h_reviewer).json()
+    assert (
+        client.post(
+            f"/api/domain/skopje/proposals/{ref_prop['proposal_id']}/decision",
+            headers=h_approver,
+            json={"action": "approve", "expected_cadastre_version": ref_prop["cadastre_version"]},
+        ).status_code
+        == 422
+    )
+
+    # 5. Non-tree area removal skipped, meter circumference converts to cm, >1099 cm flags review, Latin 'Tilia and' stays genus, KO 'центар1' normalizes.
+    asph_ext = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-UNITS-2026-1",
+            "issuing_authority": "City of Skopje",
+            "text": "Remove 12 m2 of asphalt. Fell 1 tree Tilia and other shrubs (circumference 3.2 m) at KO Centar 1, KP 1234/1.",
+        },
+    ).json()
+    assert len(asph_ext["approved_removals"]) == 1
+    assert asph_ext["approved_removals"][0]["species_canonical"] == "Tilia spp."
+    assert asph_ext["approved_removals"][0]["circumference_cm"] == 320.0
+    assert abs(asph_ext["approved_removals"][0]["dbh_cm"] - 101.86) < 0.1
+
+    huge_circ = client.post(
+        "/api/domain/skopje/documents/extract",
+        headers=h_reviewer,
+        json={
+            "permit_no": "SKP-HUGE-CIRC-1",
+            "issuing_authority": "City of Skopje",
+            "text": "Сеча на 1 дрво липа (обем 1500 cm) на КО Центар 1, КП 1234/1.",
+        },
+    )
+    assert huge_circ.status_code == 200
+    assert "implausible_dbh_requires_review" in huge_circ.json()["extraction_flags"]
+    assert resolve_botanical_species("Tilia and")[0] == "Tilia spp."
+    assert normalize_ko("ко центар1") == "centar 1"
+
+    # 6. gis_planner cannot invoke admin outbox reconciliation (403).
+    assert client.post("/api/domain/skopje/admin/reconcile-outbox", headers=h_gis).status_code == 403
+
+
+
 

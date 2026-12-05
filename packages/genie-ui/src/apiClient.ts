@@ -47,6 +47,7 @@ export interface ChatLabels {
   bandHigh: string;
   bandModerate: string;
   bandLow: string;
+  bandNone?: string;
 }
 
 export class GenieBffClient {

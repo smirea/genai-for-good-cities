@@ -418,7 +418,7 @@ def parse_guided_intake_text(text: str) -> dict[str, Any]:
         raw_extracted["floors"] = int(m_fl.group(1))
     if m_area := re.search(rf"{num_pat}\s*(?:м2|м²|m2|m²|кв\.?\s*м)", low):
         raw_extracted["floor_area_m2"] = _parse_locale_number(m_area.group(1))
-    if m_apt := re.search(r"(\d{1,4})\s*(?:квартир|кв\.|apartments?|flats?)", low):
+    if m_apt := re.search(r"(\d{1,4})\s*(?:квартир\w*|кв\.(?!\s*м)|apartments?|flats?)", low):
         raw_extracted["apartments_count"] = int(m_apt.group(1))
     if m_gcal := re.search(rf"{num_pat}\s*(?:гкал|gcal)", low):
         raw_extracted["annual_heating_gcal"] = _parse_locale_number(m_gcal.group(1))
@@ -431,8 +431,14 @@ def parse_guided_intake_text(text: str) -> dict[str, Any]:
     if m_dsl := re.search(rf"{num_pat}\s*(?:л(?:ітр\w*)?|l|litres?|liters?)\s*(?:дизел|diesel|пальн)", low):
         raw_extracted["diesel_generator_litres_per_month"] = _parse_locale_number(m_dsl.group(1))
 
-    # Heating system & ITP status
-    if any(k in low for k in ("централіз", "центральн", "district heat", "тепломереж", "цтп", "ctp")):
+    # Heating system & ITP/CTP status (handle explicit negation before positive match)
+    ctp_negated = any(
+        k in low
+        for k in ("без цтп", "немає цтп", "не має цтп", "не підключено до цтп", "without ctp", "no ctp", "not connected to ctp")
+    )
+    if any(k in low for k in ("централіз", "центральн", "district heat", "тепломереж")) or (
+        not ctp_negated and any(k in low for k in ("цтп", "ctp"))
+    ):
         raw_extracted["heating_system"] = "district_heating"
     elif re.search(r"індивідуальн\w*\s+газ|газов\w*\s+котел|individual\s+gas|gas\s+boiler", low):
         raw_extracted["heating_system"] = "individual_gas"
@@ -444,7 +450,9 @@ def parse_guided_intake_text(text: str) -> dict[str, Any]:
     elif any(k in low for k in ("є ітп", "встановлено ітп", "має ітп", "has itp", "already has itp", "with itp")):
         raw_extracted["has_building_itp"] = True
 
-    if any(k in low for k in ("цтп", "ctp")):
+    if ctp_negated:
+        raw_extracted["connected_to_municipal_ctp"] = False
+    elif any(k in low for k in ("цтп", "ctp")):
         raw_extracted["connected_to_municipal_ctp"] = True
         notes.append(CTP_SCOPE_NOTICE)
     if raw_extracted.get("legal_form") == "ZhBK":
@@ -1186,7 +1194,7 @@ def run_deterministic_scenarios(
         low_v = max(0.0, capped_mid * (1.0 - spread))
         high_v = capped_mid * (1.0 + spread)
         if max_cap is not None:
-            high_v = min(high_v, max_cap * 1.08)
+            high_v = min(high_v, max_cap)
         return _triple(low_v, capped_mid, high_v)
 
     def _resolve_grant(default_share: float) -> float:
@@ -1659,7 +1667,7 @@ def run_deterministic_scenarios(
             else (
                 f"{ZHBK_SCOPE_NOTICE} {itp_status_note_en}"
                 if is_zhbk
-                else f"Municipal building budget / co-financing route; full DBN V.2.6-31:2021 envelope compliance. {itp_status_note_en}"
+                else f"Municipal building budget / co-financing route; preliminary DBN V.2.6-31:2021 Zone I envelope R-value screening (full compliance requires certified energy audit and detailed design). {itp_status_note_en}"
             )
         )
         b_elig_note_uk = (
@@ -1669,7 +1677,7 @@ def run_deterministic_scenarios(
             else (
                 f"ЖБК потребує підтвердження муніципального співфінансування або перетворення на ОСББ. {itp_status_note_uk}"
                 if is_zhbk
-                else f"Фінансування з муніципального бюджету та співфінансування; повна відповідність ДБН В.2.6-31:2021. {itp_status_note_uk}"
+                else f"Фінансування з муніципального бюджету та співфінансування; попередня оцінка за цільовими значеннями R ДБН В.2.6-31:2021 (повна відповідність підтверджується сертифікованим енергоаудитом і проєктом). {itp_status_note_uk}"
             )
         )
         scenarios.append(
@@ -1678,7 +1686,7 @@ def run_deterministic_scenarios(
                 "title_en": (
                     "Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Envelope + Building-Owned ITP)"
                     if needs_itp
-                    else "Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Full Envelope; ITP Not Needed)"
+                    else "Package B Deep Thermal Retrofit (DBN V.2.6-31:2021 Envelope Targets; ITP Not Needed)"
                 ),
                 "title_uk": (
                     "Пакет Б: Комплексна термомодернізація (ДБН В.2.6-31:2021 + будинковий ІТП)"
@@ -1695,7 +1703,7 @@ def run_deterministic_scenarios(
                 "legal_form_eligibility_note": b_elig_note,
                 "legal_form_eligibility_note_uk": b_elig_note_uk,
                 "heat_balance_breakdown": {
-                    "method": "DBN V.2.6-31:2021 Zone I full envelope heat balance (HDD=3650 K*days)",
+                    "method": "DBN V.2.6-31:2021 Zone I simplified degree-day envelope transmission delta (HDD=3650 K*days)",
                     "hdd_k_days": RIVNE_ZONE1_HDD_K_DAYS,
                     "r_before": r_before,
                     "r_target": DBN_ZONE1_R_TARGETS,
@@ -1863,6 +1871,11 @@ def run_deterministic_scenarios(
             f"Implausibly low baseline heating intensity ({specific_heat_before_kwh_m2} kWh/m2*yr < 25 kWh/m2*yr "
             "for Rivne Climate Zone I). Verify reported meter units or floor area with an Energy Efficiency Office advisor."
         )
+    elif specific_heat_before_kwh_m2 > 600.0:
+        data_quality_warnings.append(
+            f"Implausibly high baseline heating intensity ({specific_heat_before_kwh_m2} kWh/m2*yr > 600 kWh/m2*yr "
+            "for Rivne Climate Zone I). Verify reported Gcal/gas units or floor area before relying on estimates."
+        )
 
     return {
         "profile_id": profile["profile_id"],
@@ -1913,7 +1926,7 @@ def run_deterministic_scenarios(
             "completeness_score": profile["completeness_score"],
             "missing_fields": list(profile["missing_fields"]),
             "comfort_concerns": list(profile.get("comfort_concerns", [])),
-            "fields": {k: dict(v) for k, v in fields.items()},
+            "fields": {k: dict(v) for k, v in fields.items() if k != "optional_address"},
             "advisor_notes": list(profile.get("advisor_notes", [])),
         },
     }
@@ -1932,32 +1945,46 @@ _STANDARD_OR_DATE_RE = re.compile(
     re.IGNORECASE,
 )
 
-_NUM_TOKEN = r"(?:(?<!\d)[-−])?(?:\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)"
+_NUM_TOKEN = r"(?:(?<!\d)[-−])?(?:\d{1,3}(?:[ ,\u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
 
 _PREFIX_CURRENCY_RE = re.compile(
-    rf"(?<![\w])(?P<sign>[-−])?(?:UAH|грн)\s*({_NUM_TOKEN})(?:\s*/\s*(m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л))?",
+    rf"(?<![\w])(?P<sign>[-−])?(?P<curr>UAH|грн|EUR|USD|€|\$)\s*({_NUM_TOKEN})(?:\s*/\s*(m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л))?",
     re.IGNORECASE,
 )
 
 _SCALE_MULTIPLIERS: dict[str, float] = {
+    "billion": 1_000_000_000.0,
+    "bln": 1_000_000_000.0,
+    "млрд": 1_000_000_000.0,
+    "мільярд": 1_000_000_000.0,
+    "мільярди": 1_000_000_000.0,
+    "мільярдів": 1_000_000_000.0,
     "million": 1_000_000.0,
     "mln": 1_000_000.0,
     "m": 1_000_000.0,
     "млн": 1_000_000.0,
     "мільйон": 1_000_000.0,
     "мільйони": 1_000_000.0,
+    "мільйона": 1_000_000.0,
     "мільйонів": 1_000_000.0,
     "thousand": 1_000.0,
     "k": 1_000.0,
     "тис": 1_000.0,
     "тис.": 1_000.0,
     "тисяч": 1_000.0,
+    "тисячі": 1_000.0,
+    "тисяча": 1_000.0,
 }
 
 _SCALED_QUANT_RE = re.compile(
-    rf"(?<![\w.,])({_NUM_TOKEN})\s*"
-    r"(million|mln|млн\.?|мільйон\w*|thousand|тис\.?|тисяч)\s*"
-    r"(UAH|hryvnias?|hryvnia|грн|гривень|гривні|kWh|кВт·год|MWh|МВт·год|Gcal|Гкал)\b",
+    rf"(?<![\w.,])({_NUM_TOKEN})(?:\s*(billion|bln|млрд\.?|мільярд\w*|million|mln|млн\.?|мільйон\w*|thousand|тис\.?|тисяч[іа]?)|(k))\s*"
+    r"(UAH|hryvnias?|hryvnia|грн|гривень|гривні|EUR|USD|€|\$|євро|долар\w*|kWh|кВт·год|MWh|МВт·год|Gcal|Гкал)\b",
+    re.IGNORECASE,
+)
+
+_FRACTION_SCALED_RE = re.compile(
+    r"\b(півтора\s+мільйон\w*|пів\s*мільйон\w*|half\s+a\s+million)\s*"
+    r"(UAH|hryvnias?|hryvnia|грн|гривень|гривні|EUR|USD|€|\$|євро|kWh|кВт·год)?",
     re.IGNORECASE,
 )
 
@@ -1969,10 +1996,10 @@ _FRACTION_DURATION_RE = re.compile(
 _SUFFIX_QUANT_RE = re.compile(
     rf"(?<![\w.,])({_NUM_TOKEN})\s*"
     r"((?:UAH|грн)\s*/\s*(?:m2|m²|м²|Gcal|Гкал|kWh|кВт·год|kW|кВт|m3|м³|L|л)|"
-    r"%|percent|pct|відсотк\w*|UAH|hryvnias?|hryvnia|грн|гривень|гривні|"
+    r"%|percent|pct|відсотк\w*|UAH|hryvnias?|hryvnia|грн|гривень|гривні|EUR|€|євро|USD|\$|долар\w*|"
     r"MWh|МВт·год|kWh|кВт·год|кВт\.год|кВт\s+год|Gcal|Гкал|kW|кВт|"
     r"m2|m²|м2|м²|m3|m³|м3|м³|куб\.м|"
-    r"years|year|yrs|yr|років|роки|рік|"
+    r"years|year|yrs|yr|років|роки|року|рік|"
     r"hours|hour|hrs|hr|год\b|годин\w*|h\b|"
     r"litres|liters|літр\w*|L\b|"
     r"tonnes|tons|тонн\w*|t\b)",
@@ -1999,7 +2026,7 @@ _WORD_QUANT_RE = re.compile(
 
 
 def _parse_locale_number(raw: str) -> float:
-    s = raw.strip().replace("−", "-").replace(" ", "")
+    s = raw.strip().replace("−", "-").replace("\u00a0", "").replace("\u202f", "").replace(" ", "")
     if "," in s and "." in s:
         s = s.replace(",", "")
     elif "," in s:
@@ -2033,6 +2060,10 @@ def _normalize_unit_family(raw_unit: str) -> str:
         return _normalize_rate_denom(denom)
     if u in {"uah", "грн", "hryvnia", "hryvnias", "гривень", "гривні"}:
         return "uah"
+    if u in {"eur", "€", "євро"}:
+        return "eur"
+    if u in {"usd", "$"} or u.startswith("долар"):
+        return "usd"
     if u in {"%", "percent", "pct"} or u.startswith("відсотк"):
         return "percent"
     if u in {"mwh", "мвт·год"}:
@@ -2047,7 +2078,7 @@ def _normalize_unit_family(raw_unit: str) -> str:
         return "m2"
     if u in {"m3", "m³", "м3", "м³", "куб.м"}:
         return "m3"
-    if u in {"years", "year", "yrs", "yr", "років", "роки", "рік"}:
+    if u in {"years", "year", "yrs", "yr", "років", "роки", "року", "рік"}:
         return "years"
     if u in {"hours", "hour", "hrs", "hr", "h", "год"} or u.startswith("годин"):
         return "hours"
@@ -2069,31 +2100,51 @@ def extract_quantitative_numbers(text: str) -> list[tuple[str, float, str]]:
 
     for m in _PREFIX_CURRENCY_RE.finditer(cleaned):
         prefix_sign = m.group("sign")
-        raw_num = m.group(2)
-        denom = m.group(3)
+        curr = m.group("curr")
+        raw_num = m.group(3)
+        denom = m.group(4)
         try:
             val = _parse_locale_number(raw_num)
             if prefix_sign and val > 0:
                 val = -val
         except ValueError:
             continue
-        unit_family = _normalize_rate_denom(denom) if denom else "uah"
+        base_fam = _normalize_unit_family(curr)
+        unit_family = _normalize_rate_denom(denom) if (denom and base_fam == "uah") else base_fam
         sign_lbl = "-" if (prefix_sign and not raw_num.lstrip().startswith(("-", "−"))) else ""
-        label = f"{sign_lbl}UAH/{denom} {raw_num}" if denom else f"{sign_lbl}UAH {raw_num}"
+        curr_disp = curr.upper() if curr not in {"€", "$"} else curr
+        label = f"{sign_lbl}{curr_disp}/{denom} {raw_num}" if denom else f"{sign_lbl}{curr_disp} {raw_num}"
         found.append((label, val, unit_family))
         used_spans.append(m.span())
 
     for m in _SCALED_QUANT_RE.finditer(cleaned):
         if _overlaps(*m.span()):
             continue
-        raw_num, raw_scale, raw_unit = m.group(1), m.group(2).lower().rstrip("."), m.group(3)
-        mult = _SCALE_MULTIPLIERS.get(raw_scale) or (1_000_000.0 if raw_scale.startswith("мільйон") else 1_000.0)
+        raw_num = m.group(1)
+        scale_tok = m.group(2) or m.group(3) or ""
+        raw_scale = scale_tok.lower().rstrip(".")
+        raw_unit = m.group(4)
+        mult = _SCALE_MULTIPLIERS.get(raw_scale) or (
+            1_000_000_000.0
+            if raw_scale.startswith("мільярд")
+            else (1_000_000.0 if raw_scale.startswith("мільйон") else 1_000.0)
+        )
         try:
             val = _parse_locale_number(raw_num) * mult
         except ValueError:
             continue
         unit_family = _normalize_unit_family(raw_unit)
-        found.append((f"{raw_num} {m.group(2)} {raw_unit}".strip(), val, unit_family))
+        found.append((f"{raw_num} {scale_tok} {raw_unit}".strip(), val, unit_family))
+        used_spans.append(m.span())
+
+    for m in _FRACTION_SCALED_RE.finditer(cleaned):
+        if _overlaps(*m.span()):
+            continue
+        phrase = m.group(1).lower()
+        raw_unit = m.group(2) or "UAH"
+        val = 1_500_000.0 if "півтора" in phrase else 500_000.0
+        unit_family = _normalize_unit_family(raw_unit)
+        found.append((m.group(0).strip(), val, unit_family))
         used_spans.append(m.span())
 
     for m in _FRACTION_DURATION_RE.finditer(cleaned):
@@ -2179,11 +2230,20 @@ def _collect_allowed_quantities(
         _add("m2", base.get("estimated_roof_m2"))
         _add("m2", base.get("estimated_common_windows_m2"))
         _add("kwh", base.get("annual_heating_kwh"))
+        _add("kwh", base.get("specific_heat_intensity_kwh_m2_yr"))
         _add("gcal", base.get("annual_heating_gcal"))
         _add("mwh", base.get("annual_heating_mwh"))
         _add("litres", base.get("diesel_generator_litres_per_year"))
         _add("kwh", base.get("diesel_generator_kwh_per_year"))
         for sc in run.get("scenarios") or []:
+            hb = sc.get("heat_balance_breakdown") or {}
+            _add("kwh", hb.get("specific_heat_before_kwh_m2"))
+            _add("kwh", hb.get("specific_heat_after_kwh_m2"))
+            _add("kwh", hb.get("wall_delta_kwh"))
+            _add("kwh", hb.get("roof_delta_kwh"))
+            _add("kwh", hb.get("windows_delta_kwh"))
+            _add("kwh", hb.get("itp_delta_kwh"))
+            _add("kwh", hb.get("capped_savings_kwh"))
             _add_triple("uah", sc.get("capex_uah"))
             _add_triple("uah", sc.get("net_capex_after_grant_uah"))
             _add_triple("kwh", sc.get("annual_energy_savings_kwh"))
@@ -2290,13 +2350,13 @@ def build_report_payload(
         "consultation_next_steps": [
             "Bring this preliminary report and 12 months of heating/gas/electricity bills to the Rivne Energy Efficiency Office.",
             "Confirm current active Energy Efficiency Fund (Energodim) reimbursement caps and municipal co-financing calls as of application date.",
-            "Commission a certified energy auditor under DSTU 9190:2022 before signing design or construction contracts.",
+            "Commission a certified energy auditor using DSTU 9190:2022 methodology before signing design or construction contracts.",
             "For multi-apartment blocks, verify registered ОСББ (OSBB) legal status and restrict heating work to building-owned ІТП (never municipal ЦТП).",
         ],
         "consultation_next_steps_uk": [
             "Принесіть цей попередній звіт та рахунки за тепло, газ і електроенергію за 12 місяців до Офісу з енергоефективності Рівного.",
             "Підтвердьте чинні ліміти відшкодування Фонду енергоефективності (Енергодім) та муніципального співфінансування на дату подачі заявки.",
-            "Замовте сертифікований енергоаудит відповідно до ДСТУ 9190:2022 до підписання договорів проєктування чи будівництва.",
+            "Замовте сертифікований енергоаудит за методикою ДСТУ 9190:2022 до підписання договорів проєктування чи будівництва.",
             "Для багатоквартирних будинків перевірте реєстрацію ОСББ та плануйте модернізацію виключно будинкового ІТП (не муніципального ЦТП).",
         ],
     }

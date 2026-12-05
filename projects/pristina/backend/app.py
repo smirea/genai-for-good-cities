@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -78,120 +79,128 @@ class PristinaDomainStore:
     def __init__(self, db_path: str | Path = ":memory:") -> None:
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False, timeout=10.0)
         self._conn.row_factory = sqlite3.Row
+        self._lock = threading.RLock()
         self._init_schema()
 
     def _init_schema(self) -> None:
-        cur = self._conn.cursor()
-        cur.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS pristina_flags (
-                flag_id TEXT PRIMARY KEY,
-                revision_id TEXT NOT NULL DEFAULT '',
-                snapshot_id TEXT NOT NULL,
-                flag_type TEXT NOT NULL,
-                location_type TEXT NOT NULL,
-                location_id TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
-                is_active INTEGER NOT NULL DEFAULT 1,
-                evaluated_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS pristina_flag_revisions (
-                revision_id TEXT PRIMARY KEY,
-                flag_id TEXT NOT NULL,
-                snapshot_id TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
-                evidence_snapshot_json TEXT NOT NULL DEFAULT '[]',
-                evaluated_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_pristina_revs_flag ON pristina_flag_revisions(flag_id, evaluated_at);
-            CREATE TABLE IF NOT EXISTS pristina_eval_runs (
-                snapshot_id TEXT PRIMARY KEY,
-                evaluated_at TEXT NOT NULL,
-                flag_count INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS pristina_disposition_audit (
-                audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                flag_id TEXT NOT NULL,
-                revision_id TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL,
-                note TEXT NOT NULL,
-                actor_sub TEXT NOT NULL,
-                actor_name TEXT NOT NULL,
-                actor_roles_json TEXT NOT NULL,
-                recorded_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_pristina_audit_flag ON pristina_disposition_audit(flag_id, audit_id);
-            """
-        )
-        # Lightweight migration for existing SQLite files created before revision_id / evidence_snapshot_json.
-        for tbl, col, default_expr in (
-            ("pristina_flags", "revision_id", "''"),
-            ("pristina_disposition_audit", "revision_id", "''"),
-            ("pristina_flag_revisions", "evidence_snapshot_json", "'[]'"),
-        ):
-            existing_cols = {r["name"] for r in cur.execute(f"PRAGMA table_info({tbl})").fetchall()}
-            if col not in existing_cols:
-                cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} TEXT NOT NULL DEFAULT {default_expr}")
-        self._conn.commit()
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS pristina_flags (
+                    flag_id TEXT PRIMARY KEY,
+                    revision_id TEXT NOT NULL DEFAULT '',
+                    snapshot_id TEXT NOT NULL,
+                    flag_type TEXT NOT NULL,
+                    location_type TEXT NOT NULL,
+                    location_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    evaluated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS pristina_flag_revisions (
+                    revision_id TEXT PRIMARY KEY,
+                    flag_id TEXT NOT NULL,
+                    snapshot_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    evidence_snapshot_json TEXT,
+                    evaluated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_pristina_revs_flag ON pristina_flag_revisions(flag_id, evaluated_at);
+                CREATE TABLE IF NOT EXISTS pristina_eval_runs (
+                    snapshot_id TEXT PRIMARY KEY,
+                    evaluated_at TEXT NOT NULL,
+                    flag_count INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS pristina_disposition_audit (
+                    audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    flag_id TEXT NOT NULL,
+                    revision_id TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    actor_sub TEXT NOT NULL,
+                    actor_name TEXT NOT NULL,
+                    actor_roles_json TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_pristina_audit_flag ON pristina_disposition_audit(flag_id, audit_id);
+                """
+            )
+            # Lightweight migration for existing SQLite files created before revision_id / evidence_snapshot_json.
+            for tbl, col, ddl in (
+                ("pristina_flags", "revision_id", "TEXT NOT NULL DEFAULT ''"),
+                ("pristina_disposition_audit", "revision_id", "TEXT NOT NULL DEFAULT ''"),
+                ("pristina_flag_revisions", "evidence_snapshot_json", "TEXT"),
+            ):
+                existing_cols = {r["name"] for r in cur.execute(f"PRAGMA table_info({tbl})").fetchall()}
+                if col not in existing_cols:
+                    cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}")
+            self._conn.commit()
 
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            self._conn.close()
 
     def has_snapshot_flags(self, snapshot_id: str) -> bool:
-        eval_row = self._conn.execute(
-            "SELECT 1 FROM pristina_eval_runs WHERE snapshot_id = ? LIMIT 1",
-            (snapshot_id,),
-        ).fetchone()
-        if eval_row is not None:
-            return True
-        row = self._conn.execute(
-            "SELECT 1 FROM pristina_flags WHERE snapshot_id = ? LIMIT 1",
-            (snapshot_id,),
-        ).fetchone()
-        return row is not None
+        with self._lock:
+            eval_row = self._conn.execute(
+                "SELECT 1 FROM pristina_eval_runs WHERE snapshot_id = ? LIMIT 1",
+                (snapshot_id,),
+            ).fetchone()
+            if eval_row is not None:
+                return True
+            row = self._conn.execute(
+                "SELECT 1 FROM pristina_flags WHERE snapshot_id = ? LIMIT 1",
+                (snapshot_id,),
+            ).fetchone()
+            return row is not None
 
     def latest_dispositions_map(self) -> dict[str, FlagDispositionRecord]:
-        cur = self._conn.cursor()
-        rows = cur.execute(
-            """
-            SELECT a.*
-            FROM pristina_disposition_audit a
-            INNER JOIN (
-                SELECT flag_id, MAX(audit_id) AS max_id
-                FROM pristina_disposition_audit
-                GROUP BY flag_id
-            ) latest ON a.flag_id = latest.flag_id AND a.audit_id = latest.max_id
-            """
-        ).fetchall()
-        return {r["flag_id"]: self._row_to_disposition(r) for r in rows}
+        with self._lock:
+            cur = self._conn.cursor()
+            rows = cur.execute(
+                """
+                SELECT a.*
+                FROM pristina_disposition_audit a
+                INNER JOIN (
+                    SELECT flag_id, MAX(audit_id) AS max_id
+                    FROM pristina_disposition_audit
+                    GROUP BY flag_id
+                ) latest ON a.flag_id = latest.flag_id AND a.audit_id = latest.max_id
+                """
+            ).fetchall()
+            return {r["flag_id"]: self._row_to_disposition(r) for r in rows}
 
     def all_dispositions_by_flag(self) -> dict[str, list[FlagDispositionRecord]]:
-        rows = self._conn.execute(
-            "SELECT * FROM pristina_disposition_audit ORDER BY audit_id ASC"
-        ).fetchall()
-        out: dict[str, list[FlagDispositionRecord]] = {}
-        for r in rows:
-            rec = self._row_to_disposition(r)
-            out.setdefault(rec.flag_id, []).append(rec)
-        return out
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM pristina_disposition_audit ORDER BY audit_id ASC"
+            ).fetchall()
+            out: dict[str, list[FlagDispositionRecord]] = {}
+            for r in rows:
+                rec = self._row_to_disposition(r)
+                out.setdefault(rec.flag_id, []).append(rec)
+            return out
 
     def get_audit_history(self, flag_id: str, *, revision_id: str | None = None) -> list[FlagDispositionRecord]:
-        cur = self._conn.cursor()
-        if revision_id:
-            rows = cur.execute(
-                "SELECT * FROM pristina_disposition_audit WHERE flag_id = ? AND revision_id = ? ORDER BY audit_id ASC",
-                (flag_id, revision_id),
-            ).fetchall()
-        else:
-            rows = cur.execute(
-                "SELECT * FROM pristina_disposition_audit WHERE flag_id = ? ORDER BY audit_id ASC",
-                (flag_id,),
-            ).fetchall()
-        return [self._row_to_disposition(r) for r in rows]
+        with self._lock:
+            cur = self._conn.cursor()
+            if revision_id:
+                rows = cur.execute(
+                    "SELECT * FROM pristina_disposition_audit WHERE flag_id = ? AND revision_id = ? ORDER BY audit_id ASC",
+                    (flag_id, revision_id),
+                ).fetchall()
+            else:
+                rows = cur.execute(
+                    "SELECT * FROM pristina_disposition_audit WHERE flag_id = ? ORDER BY audit_id ASC",
+                    (flag_id,),
+                ).fetchall()
+            return [self._row_to_disposition(r) for r in rows]
 
     def total_audit_entries(self) -> int:
-        row = self._conn.execute("SELECT COUNT(*) AS cnt FROM pristina_disposition_audit").fetchone()
-        return int(row["cnt"]) if row else 0
+        with self._lock:
+            row = self._conn.execute("SELECT COUNT(*) AS cnt FROM pristina_disposition_audit").fetchone()
+            return int(row["cnt"]) if row else 0
 
     def save_evaluation(
         self,
@@ -200,68 +209,79 @@ class PristinaDomainStore:
         evaluated_at: str,
         evidence_by_flag: dict[str, list[dict[str, Any]]] | None = None,
     ) -> None:
-        cur = self._conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO pristina_eval_runs (snapshot_id, evaluated_at, flag_count)
-            VALUES (?, ?, ?)
-            ON CONFLICT(snapshot_id) DO UPDATE SET
-                evaluated_at = excluded.evaluated_at,
-                flag_count = excluded.flag_count
-            """,
-            (snapshot_id, evaluated_at, len(flags)),
-        )
-        cur.execute("UPDATE pristina_flags SET is_active = 0 WHERE snapshot_id = ?", (snapshot_id,))
-        ev_map = evidence_by_flag or {}
-        for flag in flags:
-            payload = flag.model_copy(update={"disposition": None, "disposition_history": []}).model_dump_json()
-            ev_json = json.dumps(ev_map.get(flag.flag_id, []), ensure_ascii=False)
-            # Append-only immutable revision store: historical signed revisions & pinned evidence are NEVER overwritten.
+        with self._lock:
+            cur = self._conn.cursor()
             cur.execute(
                 """
-                INSERT OR IGNORE INTO pristina_flag_revisions (
-                    revision_id, flag_id, snapshot_id, payload_json, evidence_snapshot_json, evaluated_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO pristina_eval_runs (snapshot_id, evaluated_at, flag_count)
+                VALUES (?, ?, ?)
+                ON CONFLICT(snapshot_id) DO UPDATE SET
+                    evaluated_at = excluded.evaluated_at,
+                    flag_count = excluded.flag_count
                 """,
-                (flag.revision_id, flag.flag_id, flag.snapshot_id, payload, ev_json, evaluated_at),
+                (snapshot_id, evaluated_at, len(flags)),
             )
-            cur.execute(
-                """
-                INSERT INTO pristina_flags (
-                    flag_id, revision_id, snapshot_id, flag_type, location_type, location_id,
-                    payload_json, is_active, evaluated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-                ON CONFLICT(flag_id) DO UPDATE SET
-                    revision_id = excluded.revision_id,
-                    payload_json = excluded.payload_json,
-                    is_active = 1,
-                    evaluated_at = excluded.evaluated_at
-                """,
-                (
-                    flag.flag_id,
-                    flag.revision_id,
-                    flag.snapshot_id,
-                    flag.flag_type,
-                    flag.location_type,
-                    flag.location_id,
-                    payload,
-                    evaluated_at,
-                ),
-            )
-        self._conn.commit()
+            cur.execute("UPDATE pristina_flags SET is_active = 0 WHERE snapshot_id = ?", (snapshot_id,))
+            ev_map = evidence_by_flag or {}
+            for flag in flags:
+                payload = flag.model_copy(update={"disposition": None, "disposition_history": []}).model_dump_json()
+                ev_json = json.dumps(ev_map.get(flag.flag_id, []), ensure_ascii=False)
+                # Append-only immutable revision store: historical signed revisions & pinned evidence are NEVER overwritten.
+                cur.execute(
+                    """
+                    INSERT OR IGNORE INTO pristina_flag_revisions (
+                        revision_id, flag_id, snapshot_id, payload_json, evidence_snapshot_json, evaluated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (flag.revision_id, flag.flag_id, flag.snapshot_id, payload, ev_json, evaluated_at),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO pristina_flags (
+                        flag_id, revision_id, snapshot_id, flag_type, location_type, location_id,
+                        payload_json, is_active, evaluated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                    ON CONFLICT(flag_id) DO UPDATE SET
+                        revision_id = excluded.revision_id,
+                        payload_json = excluded.payload_json,
+                        is_active = 1,
+                        evaluated_at = excluded.evaluated_at
+                    """,
+                    (
+                        flag.flag_id,
+                        flag.revision_id,
+                        flag.snapshot_id,
+                        flag.flag_type,
+                        flag.location_type,
+                        flag.location_id,
+                        payload,
+                        evaluated_at,
+                    ),
+                )
+            self._conn.commit()
 
-    def get_pinned_evidence(self, flag_id: str, revision_id: str) -> list[dict[str, Any]]:
-        row = self._conn.execute(
-            "SELECT evidence_snapshot_json FROM pristina_flag_revisions WHERE flag_id = ? AND revision_id = ?",
-            (flag_id, revision_id),
-        ).fetchone()
-        if not row:
-            return []
-        try:
-            data = json.loads(row["evidence_snapshot_json"] or "[]")
-            return list(data) if isinstance(data, list) else []
-        except Exception:
-            return []
+    def get_pinned_evidence(self, flag_id: str, revision_id: str) -> list[dict[str, Any]] | None:
+        """Return captured evidence list (including [] when explicitly captured empty), or None for legacy NULL rows."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT evidence_snapshot_json FROM pristina_flag_revisions WHERE flag_id = ? AND revision_id = ?",
+                (flag_id, revision_id),
+            ).fetchone()
+            if not row or row["evidence_snapshot_json"] is None:
+                return None
+            try:
+                data = json.loads(row["evidence_snapshot_json"])
+                return list(data) if isinstance(data, list) else None
+            except Exception:
+                return None
+
+    @staticmethod
+    def _latest_for_revision(
+        history: list[FlagDispositionRecord],
+        revision_id: str,
+    ) -> FlagDispositionRecord | None:
+        matching = [rec for rec in history if rec.revision_id == revision_id]
+        return matching[-1] if matching else None
 
     def list_active_flags(
         self,
@@ -269,81 +289,104 @@ class PristinaDomainStore:
         snapshot_id: str | None = None,
         flag_type: str | None = None,
     ) -> list[RouteReviewFlag]:
-        clauses = ["is_active = 1"]
-        params: list[Any] = []
-        if snapshot_id:
-            clauses.append("snapshot_id = ?")
-            params.append(snapshot_id)
-        if flag_type:
-            clauses.append("flag_type = ?")
-            params.append(flag_type)
-        sql = f"SELECT payload_json FROM pristina_flags WHERE {' AND '.join(clauses)} ORDER BY location_type, location_id, flag_type"
-        rows = self._conn.execute(sql, params).fetchall()
-        all_hist = self.all_dispositions_by_flag()
-        out: list[RouteReviewFlag] = []
-        for row in rows:
-            parsed = RouteReviewFlag.model_validate_json(row["payload_json"])
-            hist = all_hist.get(parsed.flag_id, [])
-            out.append(
-                parsed.model_copy(
-                    update={"disposition": hist[-1] if hist else None, "disposition_history": hist}
+        with self._lock:
+            clauses = ["is_active = 1"]
+            params: list[Any] = []
+            if snapshot_id:
+                clauses.append("snapshot_id = ?")
+                params.append(snapshot_id)
+            if flag_type:
+                clauses.append("flag_type = ?")
+                params.append(flag_type)
+            sql = f"SELECT payload_json FROM pristina_flags WHERE {' AND '.join(clauses)} ORDER BY location_type, location_id, flag_type"
+            rows = self._conn.execute(sql, params).fetchall()
+            all_hist = self.all_dispositions_by_flag()
+            out: list[RouteReviewFlag] = []
+            for row in rows:
+                parsed = RouteReviewFlag.model_validate_json(row["payload_json"])
+                hist = all_hist.get(parsed.flag_id, [])
+                out.append(
+                    parsed.model_copy(
+                        update={
+                            "disposition": self._latest_for_revision(hist, parsed.revision_id),
+                            "disposition_history": hist,
+                        }
+                    )
                 )
-            )
-        return out
+            return out
 
     def get_flag(self, flag_id: str, *, revision_id: str | None = None) -> RouteReviewFlag | None:
-        if revision_id:
-            row = self._conn.execute(
-                "SELECT payload_json FROM pristina_flag_revisions WHERE flag_id = ? AND revision_id = ?",
-                (flag_id, revision_id),
-            ).fetchone()
-        else:
-            row = self._conn.execute("SELECT payload_json FROM pristina_flags WHERE flag_id = ?", (flag_id,)).fetchone()
-        if not row:
-            return None
-        parsed = RouteReviewFlag.model_validate_json(row["payload_json"])
-        history = self.get_audit_history(flag_id)
-        latest = history[-1] if history else None
-        return parsed.model_copy(update={"disposition": latest, "disposition_history": history})
+        with self._lock:
+            if revision_id:
+                row = self._conn.execute(
+                    "SELECT payload_json FROM pristina_flag_revisions WHERE flag_id = ? AND revision_id = ?",
+                    (flag_id, revision_id),
+                ).fetchone()
+            else:
+                row = self._conn.execute("SELECT payload_json FROM pristina_flags WHERE flag_id = ?", (flag_id,)).fetchone()
+            if not row:
+                return None
+            parsed = RouteReviewFlag.model_validate_json(row["payload_json"])
+            history = self.get_audit_history(flag_id)
+            latest = self._latest_for_revision(history, parsed.revision_id)
+            return parsed.model_copy(update={"disposition": latest, "disposition_history": history})
 
     def list_flag_revisions(self, flag_id: str) -> list[dict[str, Any]]:
-        rows = self._conn.execute(
-            "SELECT revision_id, snapshot_id, evaluated_at FROM pristina_flag_revisions WHERE flag_id = ? ORDER BY evaluated_at ASC",
-            (flag_id,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT revision_id, snapshot_id, evaluated_at FROM pristina_flag_revisions WHERE flag_id = ? ORDER BY evaluated_at ASC",
+                (flag_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def append_disposition(
         self,
         *,
         flag_id: str,
-        revision_id: str,
         req: DispositionRequest,
         actor: AuthenticatedActor,
-    ) -> tuple[FlagDispositionRecord, list[FlagDispositionRecord]]:
-        now = datetime.now(UTC).isoformat()
-        roles = sorted(actor.roles)
-        cur = self._conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO pristina_disposition_audit
-                (flag_id, revision_id, status, note, actor_sub, actor_name, actor_roles_json, recorded_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                flag_id,
-                revision_id,
-                req.status,
-                req.note or "",
-                actor.sub,
-                actor.name,
-                json.dumps(roles),
-                now,
-            ),
-        )
-        self._conn.commit()
-        history = self.get_audit_history(flag_id)
-        return history[-1], history
+    ) -> tuple[str, FlagDispositionRecord, list[FlagDispositionRecord]]:
+        """Atomically verify flag is active and matches expected_revision_id before appending disposition."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT revision_id, is_active FROM pristina_flags WHERE flag_id = ?",
+                (flag_id,),
+            ).fetchone()
+            if not row:
+                raise LookupError(f"FLAG_NOT_FOUND: {flag_id}")
+            if int(row["is_active"]) != 1:
+                raise RuntimeError(
+                    f"FLAG_SUPERSEDED: Flag '{flag_id}' is no longer active under the latest snapshot evaluation."
+                )
+            live_revision = str(row["revision_id"])
+            if req.expected_revision_id and req.expected_revision_id != live_revision:
+                raise ValueError(
+                    f"REVISION_CONFLICT: expected_revision_id='{req.expected_revision_id}' "
+                    f"does not match active revision '{live_revision}'. Reload flags before signing."
+                )
+            now = datetime.now(UTC).isoformat()
+            roles = sorted(actor.roles)
+            cur = self._conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO pristina_disposition_audit
+                    (flag_id, revision_id, status, note, actor_sub, actor_name, actor_roles_json, recorded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    flag_id,
+                    live_revision,
+                    req.status,
+                    req.note or "",
+                    actor.sub,
+                    actor.name,
+                    json.dumps(roles),
+                    now,
+                ),
+            )
+            self._conn.commit()
+            history = self.get_audit_history(flag_id)
+            return live_revision, history[-1], history
 
     @staticmethod
     def _row_to_disposition(row: sqlite3.Row) -> FlagDispositionRecord:
@@ -413,20 +456,25 @@ def build_app(
     def _run_evaluation(snapshot_id: str, thresholds: FlagThresholdProfile) -> tuple[list[RouteReviewFlag], str]:
         if snapshot_id not in snapshots:
             raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {snapshot_id}")
-        existing = domain_store.latest_dispositions_map()
         flags = evaluate_route_review_flags(
             snapshot_id=snapshot_id,
             routes=snapshots[snapshot_id],
             neighborhoods=neighborhoods,
             thresholds=thresholds,
-            existing_dispositions=existing,
+            existing_dispositions=None,
         )
         now = datetime.now(UTC).isoformat()
         evidence_by_flag = {f.flag_id: _collect_all_evidence_chunks(f.evidence_doc_ids) for f in flags}
         domain_store.save_evaluation(snapshot_id, flags, now, evidence_by_flag=evidence_by_flag)
         all_hist = domain_store.all_dispositions_by_flag()
         hydrated = [
-            f.model_copy(update={"disposition_history": all_hist.get(f.flag_id, [])}) for f in flags
+            f.model_copy(
+                update={
+                    "disposition": domain_store._latest_for_revision(all_hist.get(f.flag_id, []), f.revision_id),
+                    "disposition_history": all_hist.get(f.flag_id, []),
+                }
+            )
+            for f in flags
         ]
         return hydrated, now
 
@@ -688,16 +736,20 @@ def build_app(
         if snapshot_id not in snapshots:
             raise HTTPException(status_code=404, detail=f"UNKNOWN_SNAPSHOT: {snapshot_id}")
         thresholds = req.thresholds or FlagThresholdProfile()
-        existing = domain_store.latest_dispositions_map()
         all_hist = domain_store.all_dispositions_by_flag()
         flags = [
-            f.model_copy(update={"disposition_history": all_hist.get(f.flag_id, [])})
+            f.model_copy(
+                update={
+                    "disposition": domain_store._latest_for_revision(all_hist.get(f.flag_id, []), f.revision_id),
+                    "disposition_history": all_hist.get(f.flag_id, []),
+                }
+            )
             for f in evaluate_route_review_flags(
                 snapshot_id=snapshot_id,
                 routes=snapshots[snapshot_id],
                 neighborhoods=neighborhoods,
                 thresholds=thresholds,
-                existing_dispositions=existing,
+                existing_dispositions=None,
             )
         ]
         return {
@@ -762,27 +814,20 @@ def build_app(
     @router.post("/flags/{flag_id}/disposition")
     def record_flag_disposition(flag_id: str, req: DispositionRequest, request: Request) -> dict[str, Any]:
         actor = _authenticate_staff(request, required_roles=PLANNER_ROLES)
-        flag = domain_store.get_flag(flag_id)
-        if not flag:
-            raise HTTPException(status_code=404, detail=f"FLAG_NOT_FOUND: {flag_id}")
-        if req.expected_revision_id and req.expected_revision_id != flag.revision_id:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"REVISION_CONFLICT: expected_revision_id='{req.expected_revision_id}' "
-                    f"does not match active revision '{flag.revision_id}'. Reload flags before signing."
-                ),
+        try:
+            live_revision, current, history = domain_store.append_disposition(
+                flag_id=flag_id,
+                req=req,
+                actor=actor,
             )
-        current, history = domain_store.append_disposition(
-            flag_id=flag_id,
-            revision_id=flag.revision_id,
-            req=req,
-            actor=actor,
-        )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {
             "city_id": "pristina",
             "flag_id": flag_id,
-            "revision_id": flag.revision_id,
+            "revision_id": live_revision,
             "current_disposition": current.model_dump(),
             "audit_history": [h.model_dump() for h in history],
             "audit_entries_total": len(history),
@@ -804,7 +849,7 @@ def build_app(
             raise HTTPException(status_code=404, detail=f"FLAG_NOT_FOUND: {flag_id}")
 
         pinned = domain_store.get_pinned_evidence(flag_id, flag.revision_id)
-        evidence_docs = pinned if pinned else _collect_all_evidence_chunks(flag.evidence_doc_ids)
+        evidence_docs = pinned if pinned is not None else _collect_all_evidence_chunks(flag.evidence_doc_ids)
         history = domain_store.get_audit_history(flag_id, revision_id=revision_id)
 
         if format == "pdf":

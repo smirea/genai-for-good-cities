@@ -274,8 +274,13 @@ async function applyFreeTextIntake() {
 }
 
 function onIncludeGrantsToggle() {
-  if (includeGrants.value && grantShareOverride.value === 0) {
+  if (!includeGrants.value) {
+    grantShareOverride.value = 0;
+  } else if (grantShareOverride.value === 0) {
     grantShareOverride.value = null;
+  }
+  if (currentProfile.value) {
+    void runScenarios();
   }
 }
 

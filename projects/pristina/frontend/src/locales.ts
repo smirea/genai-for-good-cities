@@ -39,6 +39,8 @@ export interface LocaleStrings {
     snapshotLabel: string;
     placeholderWarning: string;
     previewBanner: string;
+    preparatoryFlagBadge: string;
+    previewActionDisabledHint: string;
     evaluateBtn: string;
     evaluating: string;
     maxHeadwayVar: string;
@@ -152,6 +154,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       bandHigh: "lartë",
       bandModerate: "mesatare",
       bandLow: "ulët",
+      bandNone: "asnjë",
     },
     tabs: {
       chat: "Biseda me Prova",
@@ -180,6 +183,8 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
         "Kufijtë e mëposhtëm janë vlera vendmbajtëse të redaktueshme (placeholder_not_municipal_policy), jo politikë zyrtare komunale.",
       previewBanner:
         "Parapamje vetëm për lexim (/flags/preview): rezultatet nuk ruhen në tabelën e përbashkët të sinjalizimeve.",
+      preparatoryFlagBadge: "Vetëm sinjalizim përgatitor (pa veprim të propozuar për linjën)",
+      previewActionDisabledHint: "I çaktivizuar në modalitetin e parapamjes (/flags/preview)",
       evaluateBtn: "Ekzekuto vlerësimin deterministik",
       evaluating: "Duke vlerësuar...",
       maxHeadwayVar: "Varianca maks. e intervalit (%)",
@@ -306,6 +311,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       bandHigh: "висока",
       bandModerate: "умерена",
       bandLow: "ниска",
+      bandNone: "нема",
     },
     tabs: {
       chat: "Разговор са доказима",
@@ -334,6 +340,8 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
         "Приказани прагови су привремене вредности које планер може мењати (placeholder_not_municipal_policy), не званична политика.",
       previewBanner:
         "Преглед само за читање (/flags/preview): резултати се не уписују у заједничку табелу ознака.",
+      preparatoryFlagBadge: "Само припремна ознака (без предложене акције за линију)",
+      previewActionDisabledHint: "Онемогућено у режиму прегледа (/flags/preview)",
       evaluateBtn: "Покрени детерминистичку процену",
       evaluating: "Процена у току...",
       maxHeadwayVar: "Макс. одступање интервала (%)",
@@ -460,6 +468,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       bandHigh: "high",
       bandModerate: "moderate",
       bandLow: "low",
+      bandNone: "none",
     },
     tabs: {
       chat: "Evidence Chat",
@@ -488,6 +497,8 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
         "Thresholds below are editable demonstration placeholders (placeholder_not_municipal_policy), not official municipal policy.",
       previewBanner:
         "Read-only analyst preview (/flags/preview): results are not persisted to the shared flag table.",
+      preparatoryFlagBadge: "Preparatory flag only (no proposed route action)",
+      previewActionDisabledHint: "Disabled in read-only preview mode (/flags/preview)",
       evaluateBtn: "Run Deterministic Evaluation",
       evaluating: "Evaluating...",
       maxHeadwayVar: "Max Headway Variance (%)",

@@ -152,7 +152,7 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
     title: "Рівне — Енергетичний радник ШІ",
     subtitle: "Офіс з енергоефективності та декарбонізації Рівного · Попередня оцінка енергомодернізації та стійкості",
     disclaimerBanner:
-      "Попередня орієнтовна оцінка — не замінює сертифікований енергоаудит (ДСТУ 9190:2022). Усі вартості та тарифи є датованими проєктними припущеннями, що підлягають валідації Офісом з енергоефективності.",
+      "Попередня орієнтовна оцінка — не замінює сертифікований енергоаудит за методикою ДСТУ 9190:2022. Усі вартості та тарифи є датованими проєктними припущеннями, що підлягають валідації Офісом з енергоефективності.",
     privacyNote:
       "Мінімізація даних (OPSEC): точну вулицю та номер будинку вказувати не потрібно. Дані про відключення чи генератори ніколи не публікуються на загальноміській карті.",
     opsecCtpNotice:
@@ -183,6 +183,7 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
       bandHigh: "висока",
       bandModerate: "середня",
       bandLow: "низька",
+      bandNone: "відсутня",
     },
     tabs: {
       profile: "1. Профіль будівлі",
@@ -337,7 +338,7 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
     title: "Rivne — Energy Advisory AI Assistant",
     subtitle: "Rivne Energy Efficiency Office & Office for Decarbonisation · Preliminary Building Modernization & Resilience",
     disclaimerBanner:
-      "Preliminary indicative estimate only. Not a substitute for a certified energy audit under DSTU 9190:2022. All unit costs and tariffs are dated draft assumptions pending Rivne Energy Efficiency Office validation.",
+      "Preliminary indicative estimate only. Not a substitute for a certified energy audit using DSTU 9190:2022 methodology. All unit costs and tariffs are dated draft assumptions pending Rivne Energy Efficiency Office validation.",
     privacyNote:
       "Data minimization (OPSEC): exact street address is optional and omitted from reports. Outage or generator data is never aggregated into public citywide maps.",
     opsecCtpNotice:
@@ -368,6 +369,7 @@ export const LOCALES: Record<RivneLocale, RivneCopy> = {
       bandHigh: "high",
       bandModerate: "moderate",
       bandLow: "low",
+      bandNone: "none",
     },
     tabs: {
       profile: "1. Guided Building Profile",

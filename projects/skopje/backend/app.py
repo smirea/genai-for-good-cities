@@ -387,7 +387,8 @@ def build_app(
 
     @router.post("/admin/reconcile-outbox")
     def reconcile_outbox(request: Request) -> dict[str, Any]:
-        _staff_actor(request)
+        actor = _staff_actor(request)
+        validator.require_roles(actor, domain_store.reviewer_roles | {"dataprep_admin"})
         with lock:
             return domain_store.reconcile_index_outbox(genie_store)
 

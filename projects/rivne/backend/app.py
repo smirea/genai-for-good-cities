@@ -8,6 +8,7 @@ import json
 import os
 import secrets
 import sqlite3
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -48,7 +49,7 @@ RIVNE_SYSTEM_PROMPT = (
     "You are the Rivne Energy Advisory AI Assistant (Rivne Energy Efficiency Office & Office for Decarbonisation), "
     "built on the GENIE.AI framework. Answer ONLY from the retrieved municipal and Ukrainian regulatory evidence. "
     "Never invent costs, savings, payback years, or reimbursement caps. Always label estimates as preliminary and "
-    "not a substitute for a certified energy audit under DSTU 9190:2022. Never propose modifying municipal ЦТП (CTP); "
+    "not a substitute for a certified energy audit using DSTU 9190:2022 methodology. Never propose modifying municipal ЦТП (CTP); "
     "only discuss building-owned ІТП (ITP). Never recommend or rank commercial banks, suppliers, or contractors."
 )
 
@@ -68,38 +69,40 @@ class RivneDomainStore:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
+        self._lock = threading.RLock()
         self._init_schema()
 
     def _init_schema(self) -> None:
-        cur = self._conn.cursor()
-        cur.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS rivne_profiles (
-                profile_id TEXT PRIMARY KEY,
-                capability_token_hash TEXT NOT NULL,
-                version INTEGER NOT NULL,
-                track TEXT NOT NULL,
-                label TEXT,
-                is_synthetic_demo INTEGER NOT NULL DEFAULT 0,
-                fields_json TEXT NOT NULL,
-                comfort_concerns_json TEXT NOT NULL,
-                advisor_notes_json TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS rivne_scenario_runs (
-                run_id TEXT PRIMARY KEY,
-                profile_id TEXT NOT NULL,
-                profile_version INTEGER NOT NULL,
-                inputs_hash TEXT NOT NULL,
-                catalogue_version TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_rivne_runs_profile ON rivne_scenario_runs(profile_id);
-            """
-        )
-        self._conn.commit()
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS rivne_profiles (
+                    profile_id TEXT PRIMARY KEY,
+                    capability_token_hash TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    track TEXT NOT NULL,
+                    label TEXT,
+                    is_synthetic_demo INTEGER NOT NULL DEFAULT 0,
+                    fields_json TEXT NOT NULL,
+                    comfort_concerns_json TEXT NOT NULL,
+                    advisor_notes_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS rivne_scenario_runs (
+                    run_id TEXT PRIMARY KEY,
+                    profile_id TEXT NOT NULL,
+                    profile_version INTEGER NOT NULL,
+                    inputs_hash TEXT NOT NULL,
+                    catalogue_version TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rivne_runs_profile ON rivne_scenario_runs(profile_id);
+                """
+            )
+            self._conn.commit()
 
     def _row_to_profile(self, row: sqlite3.Row) -> dict[str, Any]:
         fields = json.loads(row["fields_json"])
@@ -149,40 +152,43 @@ class RivneDomainStore:
         is_synthetic_demo: bool = False,
         now_iso: str,
     ) -> dict[str, Any]:
-        cur = self._conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO rivne_profiles (
-                profile_id, capability_token_hash, version, track, label, is_synthetic_demo,
-                fields_json, comfort_concerns_json, advisor_notes_json, created_at, updated_at
-            ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, '[]', ?, ?)
-            """,
-            (
-                profile_id,
-                _hash_token(raw_token),
-                track,
-                label,
-                1 if is_synthetic_demo else 0,
-                json.dumps(fields, ensure_ascii=False),
-                json.dumps(comfort_concerns, ensure_ascii=False),
-                now_iso,
-                now_iso,
-            ),
-        )
-        self._conn.commit()
-        return self.get_profile(profile_id)  # type: ignore[return-value]
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO rivne_profiles (
+                    profile_id, capability_token_hash, version, track, label, is_synthetic_demo,
+                    fields_json, comfort_concerns_json, advisor_notes_json, created_at, updated_at
+                ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, '[]', ?, ?)
+                """,
+                (
+                    profile_id,
+                    _hash_token(raw_token),
+                    track,
+                    label,
+                    1 if is_synthetic_demo else 0,
+                    json.dumps(fields, ensure_ascii=False),
+                    json.dumps(comfort_concerns, ensure_ascii=False),
+                    now_iso,
+                    now_iso,
+                ),
+            )
+            self._conn.commit()
+            return self.get_profile(profile_id)  # type: ignore[return-value]
 
     def get_profile_row(self, profile_id: str) -> sqlite3.Row | None:
-        return self._conn.execute(
-            "SELECT * FROM rivne_profiles WHERE profile_id = ?",
-            (profile_id,),
-        ).fetchone()
+        with self._lock:
+            return self._conn.execute(
+                "SELECT * FROM rivne_profiles WHERE profile_id = ?",
+                (profile_id,),
+            ).fetchone()
 
     def get_profile(self, profile_id: str) -> dict[str, Any] | None:
-        row = self.get_profile_row(profile_id)
-        if not row:
-            return None
-        return self._row_to_profile(row)
+        with self._lock:
+            row = self.get_profile_row(profile_id)
+            if not row:
+                return None
+            return self._row_to_profile(row)
 
     def verify_capability_token(self, profile_id: str, raw_token: str | None) -> bool:
         if not raw_token:
@@ -202,123 +208,138 @@ class RivneDomainStore:
         now_iso: str,
         expected_version: int | None = None,
     ) -> dict[str, Any]:
-        cur = self._conn.cursor()
-        if expected_version is not None:
-            cur.execute(
-                """
-                UPDATE rivne_profiles
-                SET version = version + 1,
-                    fields_json = ?,
-                    comfort_concerns_json = ?,
-                    advisor_notes_json = ?,
-                    updated_at = ?
-                WHERE profile_id = ? AND version = ?
-                """,
-                (
-                    json.dumps(fields, ensure_ascii=False),
-                    json.dumps(comfort_concerns, ensure_ascii=False),
-                    json.dumps(advisor_notes, ensure_ascii=False),
-                    now_iso,
-                    profile_id,
-                    expected_version,
-                ),
-            )
-            if cur.rowcount == 0:
-                self._conn.rollback()
-                raise RuntimeError("VERSION_CONFLICT")
-        else:
-            cur.execute(
-                """
-                UPDATE rivne_profiles
-                SET version = version + 1,
-                    fields_json = ?,
-                    comfort_concerns_json = ?,
-                    advisor_notes_json = ?,
-                    updated_at = ?
-                WHERE profile_id = ?
-                """,
-                (
-                    json.dumps(fields, ensure_ascii=False),
-                    json.dumps(comfort_concerns, ensure_ascii=False),
-                    json.dumps(advisor_notes, ensure_ascii=False),
-                    now_iso,
-                    profile_id,
-                ),
-            )
-        self._conn.commit()
-        return self.get_profile(profile_id)  # type: ignore[return-value]
+        with self._lock:
+            cur = self._conn.cursor()
+            if expected_version is not None:
+                cur.execute(
+                    """
+                    UPDATE rivne_profiles
+                    SET version = version + 1,
+                        fields_json = ?,
+                        comfort_concerns_json = ?,
+                        advisor_notes_json = ?,
+                        updated_at = ?
+                    WHERE profile_id = ? AND version = ?
+                    """,
+                    (
+                        json.dumps(fields, ensure_ascii=False),
+                        json.dumps(comfort_concerns, ensure_ascii=False),
+                        json.dumps(advisor_notes, ensure_ascii=False),
+                        now_iso,
+                        profile_id,
+                        expected_version,
+                    ),
+                )
+                if cur.rowcount == 0:
+                    self._conn.rollback()
+                    raise RuntimeError("VERSION_CONFLICT")
+            else:
+                cur.execute(
+                    """
+                    UPDATE rivne_profiles
+                    SET version = version + 1,
+                        fields_json = ?,
+                        comfort_concerns_json = ?,
+                        advisor_notes_json = ?,
+                        updated_at = ?
+                    WHERE profile_id = ?
+                    """,
+                    (
+                        json.dumps(fields, ensure_ascii=False),
+                        json.dumps(comfort_concerns, ensure_ascii=False),
+                        json.dumps(advisor_notes, ensure_ascii=False),
+                        now_iso,
+                        profile_id,
+                    ),
+                )
+            self._conn.commit()
+            return self.get_profile(profile_id)  # type: ignore[return-value]
 
     def list_advisor_profiles(self) -> list[dict[str, Any]]:
         """Advisor-only directory; strips optional_address and capability tokens."""
-        rows = self._conn.execute(
-            "SELECT * FROM rivne_profiles ORDER BY updated_at DESC LIMIT 50"
-        ).fetchall()
-        out: list[dict[str, Any]] = []
-        for row in rows:
-            prof = self._row_to_profile(row)
-            sanitized_fields = {k: v for k, v in prof["fields"].items() if k != "optional_address"}
-            out.append(
-                {
-                    "profile_id": prof["profile_id"],
-                    "label": prof["label"],
-                    "is_synthetic_demo": prof["is_synthetic_demo"],
-                    "track": prof["track"],
-                    "version": prof["version"],
-                    "completeness_score": prof["completeness_score"],
-                    "missing_fields": prof["missing_fields"],
-                    "legal_form": (sanitized_fields.get("legal_form") or {}).get("value"),
-                    "building_type": (sanitized_fields.get("building_type") or {}).get("value"),
-                    "district": (sanitized_fields.get("district") or {}).get("value"),
-                    "updated_at": prof["updated_at"],
-                }
-            )
-        return out
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM rivne_profiles ORDER BY updated_at DESC LIMIT 50"
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for row in rows:
+                prof = self._row_to_profile(row)
+                sanitized_fields = {k: v for k, v in prof["fields"].items() if k != "optional_address"}
+                out.append(
+                    {
+                        "profile_id": prof["profile_id"],
+                        "label": prof["label"],
+                        "is_synthetic_demo": prof["is_synthetic_demo"],
+                        "track": prof["track"],
+                        "version": prof["version"],
+                        "completeness_score": prof["completeness_score"],
+                        "missing_fields": prof["missing_fields"],
+                        "legal_form": (sanitized_fields.get("legal_form") or {}).get("value"),
+                        "building_type": (sanitized_fields.get("building_type") or {}).get("value"),
+                        "district": (sanitized_fields.get("district") or {}).get("value"),
+                        "updated_at": prof["updated_at"],
+                    }
+                )
+            return out
+
+    @staticmethod
+    def _sanitize_run_snapshot(run_payload: dict[str, Any]) -> dict[str, Any]:
+        snap = run_payload.get("profile_snapshot")
+        if isinstance(snap, dict) and isinstance(snap.get("fields"), dict) and "optional_address" in snap["fields"]:
+            clean_fields = {k: v for k, v in snap["fields"].items() if k != "optional_address"}
+            return {**run_payload, "profile_snapshot": {**snap, "fields": clean_fields}}
+        return run_payload
 
     def save_scenario_run(self, run_payload: dict[str, Any], *, now_iso: str) -> dict[str, Any]:
-        run_id = f"run-{secrets.token_hex(6)}"
-        stored = {"run_id": run_id, **run_payload, "created_at": now_iso}
-        cur = self._conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO rivne_scenario_runs (
-                run_id, profile_id, profile_version, inputs_hash, catalogue_version, payload_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                run_id,
-                stored["profile_id"],
-                int(stored["profile_version"]),
-                stored["inputs_hash"],
-                stored["catalogue_version"],
-                json.dumps(stored, ensure_ascii=False),
-                now_iso,
-            ),
-        )
-        self._conn.commit()
-        return stored
+        with self._lock:
+            run_id = f"run-{secrets.token_hex(6)}"
+            sanitized = self._sanitize_run_snapshot(run_payload)
+            stored = {"run_id": run_id, **sanitized, "created_at": now_iso}
+            cur = self._conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO rivne_scenario_runs (
+                    run_id, profile_id, profile_version, inputs_hash, catalogue_version, payload_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    stored["profile_id"],
+                    int(stored["profile_version"]),
+                    stored["inputs_hash"],
+                    stored["catalogue_version"],
+                    json.dumps(stored, ensure_ascii=False),
+                    now_iso,
+                ),
+            )
+            self._conn.commit()
+            return stored
 
     def get_scenario_run(self, run_id: str) -> dict[str, Any] | None:
-        row = self._conn.execute(
-            "SELECT payload_json FROM rivne_scenario_runs WHERE run_id = ?",
-            (run_id,),
-        ).fetchone()
-        if not row:
-            return None
-        return json.loads(row["payload_json"])
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT payload_json FROM rivne_scenario_runs WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()
+            if not row:
+                return None
+            return self._sanitize_run_snapshot(json.loads(row["payload_json"]))
 
     def list_runs_for_profile(self, profile_id: str) -> list[dict[str, Any]]:
-        rows = self._conn.execute(
-            "SELECT payload_json FROM rivne_scenario_runs WHERE profile_id = ? ORDER BY created_at DESC",
-            (profile_id,),
-        ).fetchall()
-        return [json.loads(r["payload_json"]) for r in rows]
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT payload_json FROM rivne_scenario_runs WHERE profile_id = ? ORDER BY created_at DESC",
+                (profile_id,),
+            ).fetchall()
+            return [self._sanitize_run_snapshot(json.loads(r["payload_json"])) for r in rows]
 
     def list_recent_runs(self, limit: int = 20) -> list[dict[str, Any]]:
-        rows = self._conn.execute(
-            "SELECT payload_json FROM rivne_scenario_runs ORDER BY created_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-        return [json.loads(r["payload_json"]) for r in rows]
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT payload_json FROM rivne_scenario_runs ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [self._sanitize_run_snapshot(json.loads(r["payload_json"])) for r in rows]
 
     def seed_demo_profiles(self) -> None:
         now_iso = datetime.now(UTC).isoformat()
@@ -487,7 +508,7 @@ def build_app(
                 }
             )
         try:
-            return domain_store.update_profile(
+            updated_profile = domain_store.update_profile(
                 profile_id,
                 fields=updated_fields,
                 comfort_concerns=comfort,
@@ -495,6 +516,10 @@ def build_app(
                 now_iso=now_iso,
                 expected_version=req.expected_version,
             )
+            if is_advisor and "optional_address" in (updated_profile.get("fields") or {}):
+                redacted_fields = {k: v for k, v in updated_profile["fields"].items() if k != "optional_address"}
+                return {**updated_profile, "fields": redacted_fields}
+            return updated_profile
         except RuntimeError as exc:
             fresh = domain_store.get_profile(profile_id)
             live_ver = fresh["version"] if fresh else profile["version"]
@@ -604,16 +629,7 @@ def build_app(
             return []
         return domain_store.list_runs_for_profile(target_pid)[:5]
 
-    def profile_scenario_chunks_provider(
-        _query: str,
-        ctx: RequestContext | None,
-        request_headers: dict[str, str],
-    ) -> list[RetrievedChunk]:
-        """Supply authorized, redacted, version-bound scenario facts as cited evidence for profile-scoped chat."""
-        scoped_runs = _authorized_scoped_runs(ctx, request_headers)
-        if not scoped_runs:
-            return []
-        latest = scoped_runs[0]
+    def _render_scenario_run_summary(latest: dict[str, Any]) -> str:
         base = latest.get("baseline_summary") or {}
         lines = [
             f"Authorized building profile {latest['profile_id']} (v{latest['profile_version']}, run {latest['run_id']}, "
@@ -628,7 +644,19 @@ def build_app(
                 f"owner payback {sc['owner_payback_after_grant_years']['display_mid']}, "
                 f"municipal fiscal payback {sc['municipal_fiscal_payback_years']['display_mid']}."
             )
-        summary_text = " ".join(lines)
+        return " ".join(lines)
+
+    def profile_scenario_chunks_provider(
+        _query: str,
+        ctx: RequestContext | None,
+        request_headers: dict[str, str],
+    ) -> list[RetrievedChunk]:
+        """Supply authorized, redacted, version-bound scenario facts as cited evidence for profile-scoped chat."""
+        scoped_runs = _authorized_scoped_runs(ctx, request_headers)
+        if not scoped_runs:
+            return []
+        latest = scoped_runs[0]
+        summary_text = _render_scenario_run_summary(latest)
         return [
             RetrievedChunk(
                 chunk_id=f"profile-run-{latest['run_id']}",
@@ -648,6 +676,53 @@ def build_app(
                 metadata={"profile_id": latest["profile_id"], "profile_version": latest["profile_version"]},
             )
         ]
+
+    def resolve_profile_run_source(
+        document_id: str,
+        locator: str | None,
+        request_headers: dict[str, str],
+    ) -> dict[str, Any] | None:
+        if not document_id.startswith("profile-run:"):
+            return None
+        run_id = document_id.split(":", 1)[1]
+        run = domain_store.get_scenario_run(run_id)
+        if not run:
+            return None
+        target_pid = str(run["profile_id"])
+        cap_tok = request_headers.get("x-capability-token")
+        auth_hdr = request_headers.get("authorization")
+        authorized = domain_store.verify_capability_token(target_pid, cap_tok)
+        if not authorized and auth_hdr:
+            try:
+                actor = validator.validate_bearer(auth_hdr)
+                authorized = bool(actor.roles & ADVISOR_ROLES) and actor.city_scope == "rivne"
+            except HTTPException:
+                authorized = False
+        if not authorized:
+            return None
+        summary_text = _render_scenario_run_summary(run)
+        chunk_locator = locator or f"profile:{target_pid}:v{run['profile_version']}"
+        return {
+            "document_id": document_id,
+            "document_name": f"Authorized Scenario Run {run['run_id']} (Profile {target_pid} v{run['profile_version']})",
+            "graph_name": "OKF_rivne_v1",
+            "original_language": "en",
+            "chunks": [
+                {
+                    "chunk_id": f"profile-run-{run['run_id']}",
+                    "document_id": document_id,
+                    "document_name": f"Authorized Scenario Run {run['run_id']} (Profile {target_pid} v{run['profile_version']})",
+                    "locator": chunk_locator,
+                    "text": summary_text,
+                    "original_text": summary_text,
+                    "original_language": "en",
+                    "graph_name": "OKF_rivne_v1",
+                    "categoryLabels": ["authorized_profile_scenario"],
+                    "serviceLabels": [],
+                    "metadata": {"profile_id": target_pid, "profile_version": run["profile_version"]},
+                }
+            ],
+        }
 
     def numeric_traceability_context_processor(
         answer_text: str,
@@ -691,6 +766,7 @@ def build_app(
         context_post_processor=numeric_traceability_context_processor,
         post_translate_context_processor=post_translate_numeric_processor,
         extra_chunks_provider=profile_scenario_chunks_provider,
+        source_resolver=resolve_profile_run_source,
         allow_anonymous_chat=True,
         allowed_languages={"uk", "en"},
         auth_mode=auth_mode,
