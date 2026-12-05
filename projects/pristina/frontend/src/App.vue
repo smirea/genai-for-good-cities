@@ -165,7 +165,7 @@ interface FeedbackDashboardData {
 
 const client = new GenieBffClient("");
 
-const locale = ref<PristinaLocale>("sq");
+const locale = ref<PristinaLocale>("en");
 const t = computed(() => LOCALES[locale.value]);
 const activeTab = ref<"chat" | "flags" | "profiles" | "feedback">("chat");
 
@@ -213,14 +213,21 @@ const snapshotDiff = ref<SnapshotDiffData | null>(null);
 const mapCatchmentM = ref(500);
 const inspectingEvidence = ref<{ document_id: string; chunks: EvidenceChunkItem[] } | null>(null);
 const mapRouteColors: Record<string, string> = {
-  "1": "#0b4f8c",
-  "1A": "#2563eb",
-  "3": "#dc2626",
-  "3B": "#ea580c",
-  "3C": "#7c3aed",
-  "4": "#6b7280",
-  "7C": "#0d9488",
+  "1": "#38bdf8",
+  "1A": "#60a5fa",
+  "3": "#f43f5e",
+  "3B": "#fb923c",
+  "3C": "#a78bfa",
+  "4": "#94a3b8",
+  "7C": "#2dd4bf",
 };
+
+const kpiStats = computed(() => ({
+  routes: routes.value.length,
+  flags: flags.value.length,
+  staleGps: routes.value.filter((r) => r.data_status === "insufficient_evidence").length,
+  edgeGaps: spatialData.value?.neighborhoods.filter((n) => n.outside_catchment).length ?? 0,
+}));
 
 function projectPristinaSvg(lon: number, lat: number): { x: number; y: number } {
   const minLon = 21.125;
@@ -513,17 +520,21 @@ watch(mapCatchmentM, () => {
   }
 });
 
+watch(locale, (val) => {
+  document.documentElement.lang = val;
+}, { immediate: true });
+
 onMounted(() => {
   void signInAs("mobility_planner");
 });
 </script>
 
 <template>
-  <div class="genie-shell">
+  <div class="genie-shell theme-pristina">
     <header class="genie-header">
       <div>
         <div class="top-badges">
-          <span class="genie-badge genie-badge-grounded">{{ t.staffBadge }}</span>
+          <span class="genie-badge genie-badge-grounded"><span class="live-dot" aria-hidden="true" /> {{ t.staffBadge }}</span>
           <span class="genie-badge genie-badge-abstained">BUILT_SYNTHETIC</span>
         </div>
         <h1>{{ t.title }}</h1>
@@ -531,14 +542,14 @@ onMounted(() => {
       </div>
 
       <div class="header-controls">
-        <label class="ctrl-group">
+        <div class="ctrl-group">
           <span>{{ t.languageLabel }}</span>
-          <select v-model="locale" aria-label="Language selector">
-            <option value="sq">Shqip (sq)</option>
-            <option value="sr">Српски / Srpski (sr)</option>
-            <option value="en">English (en)</option>
-          </select>
-        </label>
+          <div class="lang-pills" role="group" aria-label="Language selector">
+            <button type="button" class="lang-pill-btn" :class="{ active: locale === 'en' }" :aria-pressed="locale === 'en'" @click="locale = 'en'">EN</button>
+            <button type="button" class="lang-pill-btn" :class="{ active: locale === 'sq' }" :aria-pressed="locale === 'sq'" @click="locale = 'sq'">SQ</button>
+            <button type="button" class="lang-pill-btn" :class="{ active: locale === 'sr' }" :aria-pressed="locale === 'sr'" @click="locale = 'sr'">SR</button>
+          </div>
+        </div>
 
         <label class="ctrl-group">
           <span>{{ t.roleLabel }}</span>
@@ -555,8 +566,35 @@ onMounted(() => {
     </header>
 
     <div class="genie-banner" role="status">
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" style="flex: 0 0 auto; margin-top: 2px" aria-hidden="true">
+        <path d="M10 2L3 5v5c0 4.2 3 7.8 7 9 4-1.2 7-4.8 7-9V5l-7-3z" stroke="#d97706" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M10 7v4m0 2.5h.01" stroke="#b45309" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
       <strong>{{ t.preparatoryBanner }}</strong>
     </div>
+
+    <section v-if="signedInActor" class="kpi-strip" aria-label="Transit network summary">
+      <div class="kpi-tile" style="--kpi-accent: #0284c7">
+        <span class="kpi-tile-label">Monitored Corridors</span>
+        <span class="kpi-tile-val">{{ kpiStats.routes }}</span>
+        <span class="kpi-tile-sub">Snapshot {{ selectedSnapshot }}</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #6d28d9">
+        <span class="kpi-tile-label">Active Review Flags</span>
+        <span class="kpi-tile-val">{{ kpiStats.flags }}</span>
+        <span class="kpi-tile-sub">Deterministic rule engine</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #dc2626">
+        <span class="kpi-tile-label">Stale GPS Abstentions</span>
+        <span class="kpi-tile-val">{{ kpiStats.staleGps }}</span>
+        <span class="kpi-tile-sub">Insufficient evidence guardrail</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #d97706">
+        <span class="kpi-tile-label">Edge Gaps &gt; {{ mapCatchmentM }}m</span>
+        <span class="kpi-tile-val">{{ kpiStats.edgeGaps }}</span>
+        <span class="kpi-tile-sub">Outside walk catchment</span>
+      </div>
+    </section>
 
     <p v-if="authError" class="genie-badge genie-badge-danger" role="alert">{{ authError }}</p>
 
@@ -867,20 +905,39 @@ onMounted(() => {
             </label>
           </div>
           <svg
-            viewBox="0 0 720 330"
-            style="width: 100%; max-width: 720px; height: auto; background: #f8fafc; border: 1px solid var(--genie-border); border-radius: 8px; display: block"
+            viewBox="0 0 720 340"
+            class="corridor-svg"
             role="img"
             :aria-label="t.profiles.mapHeading"
           >
+            <defs>
+              <pattern id="pristinaGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+                <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="0.8" />
+              </pattern>
+            </defs>
+            <rect width="720" height="340" rx="12" fill="#0f172a" />
+            <rect width="720" height="340" rx="12" fill="url(#pristinaGrid)" />
             <g v-for="r in spatialData.routes" :key="r.route_id">
+              <polyline
+                v-if="selectedRouteId === r.route_id"
+                :points="polylinePoints(r.stops)"
+                fill="none"
+                :stroke="mapRouteColors[r.route_id] ?? '#38bdf8'"
+                stroke-width="11"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                opacity="0.22"
+              />
               <polyline
                 :points="polylinePoints(r.stops)"
                 fill="none"
-                :stroke="mapRouteColors[r.route_id] ?? '#0b4f8c'"
-                :stroke-width="selectedRouteId === r.route_id ? 4.5 : 2.2"
-                :stroke-dasharray="r.data_status === 'insufficient_evidence' ? '6 4' : undefined"
-                :opacity="selectedRouteId === r.route_id ? 1 : 0.6"
-                style="cursor: pointer"
+                :stroke="mapRouteColors[r.route_id] ?? '#38bdf8'"
+                :stroke-width="selectedRouteId === r.route_id ? 4.4 : 2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                :stroke-dasharray="r.data_status === 'insufficient_evidence' ? '6 5' : undefined"
+                :opacity="selectedRouteId === r.route_id ? 1 : 0.65"
+                style="cursor: pointer; transition: opacity 0.2s ease, stroke-width 0.2s ease"
                 @click="loadRouteProfile(r.route_id)"
               />
               <g v-for="st in r.stops" :key="`${r.route_id}-${st.stop_id}`">
@@ -889,17 +946,17 @@ onMounted(() => {
                   :cx="projectPristinaSvg(st.lon, st.lat).x"
                   :cy="projectPristinaSvg(st.lon, st.lat).y"
                   :r="catchmentRadiusPx()"
-                  fill="rgba(11, 79, 140, 0.06)"
-                  stroke="rgba(11, 79, 140, 0.2)"
+                  fill="rgba(56, 189, 248, 0.06)"
+                  stroke="rgba(56, 189, 248, 0.22)"
                   stroke-dasharray="3 3"
                 />
                 <circle
                   :cx="projectPristinaSvg(st.lon, st.lat).x"
                   :cy="projectPristinaSvg(st.lon, st.lat).y"
-                  :r="selectedRouteId === r.route_id ? 5 : 3.5"
-                  :fill="st.inside_pristina_jurisdiction ? (mapRouteColors[r.route_id] ?? '#0b4f8c') : '#9ca3af'"
-                  stroke="#ffffff"
-                  stroke-width="1.2"
+                  :r="selectedRouteId === r.route_id ? 5.2 : 3.6"
+                  :fill="st.inside_pristina_jurisdiction ? (mapRouteColors[r.route_id] ?? '#38bdf8') : '#64748b'"
+                  stroke="#0f172a"
+                  stroke-width="1.5"
                   style="cursor: pointer"
                   @click="loadRouteProfile(r.route_id)"
                 >
@@ -913,19 +970,19 @@ onMounted(() => {
                 :y="projectPristinaSvg(nbh.lon, nbh.lat).y - 6"
                 width="12"
                 height="12"
-                rx="2"
-                :fill="nbh.outside_catchment ? '#d97706' : '#15803d'"
-                stroke="#ffffff"
-                stroke-width="1.4"
+                rx="3"
+                :fill="nbh.outside_catchment ? '#f59e0b' : '#10b981'"
+                stroke="#0f172a"
+                stroke-width="1.6"
               >
                 <title>{{ localizedNeighborhoodMapName(nbh) }}: {{ nbh.nearest_stop_distance_m }} m</title>
               </rect>
               <text
-                :x="projectPristinaSvg(nbh.lon, nbh.lat).x > 520 ? projectPristinaSvg(nbh.lon, nbh.lat).x - 9 : projectPristinaSvg(nbh.lon, nbh.lat).x + 9"
+                :x="projectPristinaSvg(nbh.lon, nbh.lat).x > 520 ? projectPristinaSvg(nbh.lon, nbh.lat).x - 10 : projectPristinaSvg(nbh.lon, nbh.lat).x + 10"
                 :y="projectPristinaSvg(nbh.lon, nbh.lat).y + 4"
                 :text-anchor="projectPristinaSvg(nbh.lon, nbh.lat).x > 520 ? 'end' : 'start'"
-                font-size="10"
-                :fill="nbh.outside_catchment ? '#9a3412' : '#1f2937'"
+                font-size="10.5"
+                :fill="nbh.outside_catchment ? '#fde68a' : '#e2e8f0'"
                 font-weight="600"
               >
                 {{ localizedNeighborhoodMapName(nbh) }} ({{ Math.round(nbh.nearest_stop_distance_m) }}m)
@@ -1179,38 +1236,25 @@ onMounted(() => {
   font-size: 0.86rem;
   font-weight: 600;
 }
-.ctrl-group select,
 .inline-select select,
 .disp-form select,
 .disp-form input,
 .threshold-grid input {
-  padding: 7px 10px;
-  border-radius: 8px;
+  padding: 8px 11px;
+  border-radius: 9px;
   border: 1px solid var(--genie-border);
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   background: var(--genie-surface);
   color: var(--genie-text);
 }
-.tab-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.tab-btn {
-  border: 1px solid var(--genie-border);
-  background: var(--genie-surface);
-  color: var(--genie-text);
-  border-radius: 8px;
-  padding: 9px 14px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.tab-btn.active {
-  background: var(--genie-primary);
-  color: var(--genie-primary-text);
-  border-color: var(--genie-primary);
+.corridor-svg {
+  width: 100%;
+  max-width: 780px;
+  height: auto;
+  border: 1px solid rgba(15, 23, 42, 0.25);
+  border-radius: 12px;
+  display: block;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
 }
 .tab-panel {
   display: flex;
@@ -1425,24 +1469,6 @@ onMounted(() => {
 }
 .text-ok {
   color: var(--genie-success-text);
-}
-.table-wrap {
-  overflow-x: auto;
-  margin-top: 8px;
-}
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.92rem;
-}
-.data-table th,
-.data-table td {
-  text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--genie-border);
-}
-.data-table th {
-  background: var(--genie-surface-alt);
 }
 .social-box {
   margin-top: 16px;

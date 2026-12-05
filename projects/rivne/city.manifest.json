@@ -3,8 +3,8 @@
   "display_name": "Rivne Energy Advisory AI Assistant",
   "subtitle": "Rivne Energy Efficiency Office & Office for Decarbonisation — Preliminary Building Modernization & Outage Resilience Advisory",
   "access_mode": "public_with_staff_mode",
-  "supported_languages": ["uk", "en"],
-  "default_language": "uk",
+  "supported_languages": ["en", "uk"],
+  "default_language": "en",
   "ports": {
     "opea": 8102,
     "bff": 3102,

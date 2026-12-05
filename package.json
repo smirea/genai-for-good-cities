@@ -10,15 +10,19 @@
     "projects/*/frontend"
   ],
   "scripts": {
+    "pristina": "bun scripts/start-city.ts pristina",
+    "rivne": "bun scripts/start-city.ts rivne",
+    "skopje": "bun scripts/start-city.ts skopje",
     "typecheck": "bun check",
     "lint": "bunx oxlint .",
-    "lint:py": "uv run ruff check packages projects infra",
+    "lint:py": "uv run ruff check packages projects infra scripts",
     "test": "bun test packages scripts",
     "test:py": "uv run pytest -q",
     "audit:licenses": "bun scripts/audit-licenses.ts",
     "audit:submissions": "bun scripts/audit-submissions.ts",
     "export:city": "bun scripts/export-city.ts",
     "start:city": "bun scripts/start-city.ts",
+    "visuals:generate": "GENIE_AUTH_MODE=dev uv run python scripts/generate-visuals.py",
     "verify:all": "bun scripts/verify-all.ts"
   },
   "devDependencies": {

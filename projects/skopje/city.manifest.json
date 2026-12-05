@@ -3,8 +3,8 @@
   "display_name": "Skopje — Green Infrastructure AI Assistant",
   "subtitle": "Internal Green Cadastre, Permit Extraction & Urban Forestry Workspace (PE Parks and Greenery / City of Skopje)",
   "access_mode": "staff_only",
-  "supported_languages": ["mk", "sq", "en"],
-  "default_language": "mk",
+  "supported_languages": ["en", "mk", "sq"],
+  "default_language": "en",
   "ports": {
     "opea": 8103,
     "bff": 3103,

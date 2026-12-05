@@ -4,8 +4,8 @@
   "subtitle": "Transit Route Planning AI Assistant (Preparatory Municipal Evidence)",
   "footnote": "¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).",
   "access_mode": "staff_only",
-  "supported_languages": ["sq", "sr", "en"],
-  "default_language": "sq",
+  "supported_languages": ["en", "sq", "sr"],
+  "default_language": "en",
   "ports": {
     "opea": 8101,
     "bff": 3101,

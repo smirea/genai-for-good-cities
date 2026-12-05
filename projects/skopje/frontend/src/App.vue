@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { GenieBffClient, GenieChatPanel } from "@genai-cities/genie-ui";
 import { SKOPJE_LOCALES, type SkopjeLang } from "./locales.ts";
 
@@ -175,7 +175,7 @@ interface ImpactResponse {
 }
 
 const client = new GenieBffClient("");
-const lang = ref<SkopjeLang>("mk");
+const lang = ref<SkopjeLang>("en");
 const activeRole = ref<"cadastre_approver" | "cadastre_reviewer" | "gis_planner">("cadastre_approver");
 const activeTab = ref<"review" | "query" | "obligations" | "impact">("review");
 const cadastreVersion = ref<number>(1);
@@ -622,6 +622,10 @@ async function advanceObligation(obligationId: string, status: "executed" | "ver
   }
 }
 
+watch(lang, (val) => {
+  document.documentElement.lang = val;
+}, { immediate: true });
+
 onMounted(async () => {
   await authenticateAs("cadastre_approver");
   await runSpatialLookup();
@@ -629,23 +633,26 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="genie-shell">
+  <div class="genie-shell theme-skopje">
     <header class="genie-header">
       <div class="title-block">
-        <span class="staff-pill">{{ copy.staffOnlyBadge }}</span>
+        <div class="top-badges">
+          <span class="genie-badge genie-badge-grounded"><span class="live-dot" aria-hidden="true" /> {{ copy.staffOnlyBadge }}</span>
+          <span class="genie-badge genie-badge-abstained">Cadastre v{{ cadastreVersion }}</span>
+        </div>
         <h1>{{ copy.appTitle }}</h1>
         <p class="genie-subtitle">{{ copy.appSubtitle }}</p>
       </div>
 
       <div class="controls-bar">
-        <label class="control-field">
+        <div class="control-field">
           <span>{{ copy.langLabel }}</span>
-          <select v-model="lang" class="ctrl-select" aria-label="Interface language">
-            <option value="mk">Македонски (mk)</option>
-            <option value="sq">Shqip (sq)</option>
-            <option value="en">English (en)</option>
-          </select>
-        </label>
+          <div class="lang-pills" role="group" aria-label="Interface language">
+            <button type="button" class="lang-pill-btn" :class="{ active: lang === 'en' }" :aria-pressed="lang === 'en'" @click="lang = 'en'">EN</button>
+            <button type="button" class="lang-pill-btn" :class="{ active: lang === 'mk' }" :aria-pressed="lang === 'mk'" @click="lang = 'mk'">MK</button>
+            <button type="button" class="lang-pill-btn" :class="{ active: lang === 'sq' }" :aria-pressed="lang === 'sq'" @click="lang = 'sq'">SQ</button>
+          </div>
+        </div>
 
         <label class="control-field">
           <span>{{ copy.roleLabel }}</span>
@@ -662,7 +669,6 @@ onMounted(async () => {
         </label>
 
         <div class="version-box">
-          <span class="version-label">{{ copy.cadastreVersionLabel }}: <strong>v{{ cadastreVersion }}</strong></span>
           <div style="display: flex; flex-wrap: wrap; gap: 6px">
             <button type="button" class="genie-btn-secondary small-btn" @click="downloadGeoJson()">
               {{ copy.downloadGeoJson }}
@@ -698,8 +704,35 @@ onMounted(async () => {
     </header>
 
     <div class="genie-banner" role="note">
-      {{ copy.governanceBanner }}
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" style="flex: 0 0 auto; margin-top: 2px" aria-hidden="true">
+        <path d="M10 2L3 5v5c0 4.2 3 7.8 7 9 4-1.2 7-4.8 7-9V5l-7-3z" stroke="#d97706" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M10 7v4m0 2.5h.01" stroke="#b45309" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+      <span>{{ copy.governanceBanner }}</span>
     </div>
+
+    <section v-if="authReady" class="kpi-strip" aria-label="Green Cadastre summary">
+      <div class="kpi-tile" style="--kpi-accent: #059669">
+        <span class="kpi-tile-label">Official Cadastre</span>
+        <span class="kpi-tile-val">v{{ cadastreVersion }}</span>
+        <span class="kpi-tile-sub">{{ mapTreeFeatures.length }} trees · {{ mapZoneFeatures.length }} green zones</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #0284c7">
+        <span class="kpi-tile-label">Review Queue</span>
+        <span class="kpi-tile-val">{{ proposals.filter((p) => p.status === 'pending_review').length }}</span>
+        <span class="kpi-tile-sub">{{ proposals.length }} total proposals</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #d97706">
+        <span class="kpi-tile-label">Excluded Obligation Trees</span>
+        <span class="kpi-tile-val">{{ obligationStats.excludedTrees }}</span>
+        <span class="kpi-tile-sub">Anti-greenwashing gate active</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #dc2626">
+        <span class="kpi-tile-label">Overdue Obligations</span>
+        <span class="kpi-tile-val">{{ obligationStats.overdue }}</span>
+        <span class="kpi-tile-sub">Requires field verification</span>
+      </div>
+    </section>
 
     <p v-if="globalStatus" class="status-ok" role="status">{{ globalStatus }}</p>
     <p v-if="globalError" class="status-err" role="alert">{{ globalError }}</p>
@@ -1036,20 +1069,27 @@ onMounted(async () => {
             </button>
           </div>
 
-          <div v-if="cadastreFeatures.length" style="margin-bottom: 12px">
+          <div v-if="cadastreFeatures.length" style="margin-bottom: 14px">
             <svg
               viewBox="0 0 720 330"
-              style="width: 100%; max-width: 720px; height: auto; background: #f8fafc; border: 1px solid var(--genie-border); border-radius: 8px; display: block"
+              class="spatial-svg"
               role="img"
               aria-label="Skopje Green Cadastre trees, green zones, and excluded compensatory obligations spatial map"
             >
+              <defs>
+                <pattern id="skopjeGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+                  <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(167,243,208,0.10)" stroke-width="0.8" />
+                </pattern>
+              </defs>
+              <rect width="720" height="330" rx="12" fill="#0c1f1a" />
+              <rect width="720" height="330" rx="12" fill="url(#skopjeGrid)" />
               <polygon
                 v-for="z in mapZoneFeatures"
                 :key="z.id"
                 :points="zonePolygonPoints(z.geometry.coordinates)"
-                fill="rgba(22, 163, 74, 0.22)"
-                stroke="#15803d"
-                stroke-width="1.5"
+                fill="rgba(16, 185, 129, 0.24)"
+                stroke="#34d399"
+                stroke-width="1.6"
               >
                 <title>{{ z.properties.name }}</title>
               </polygon>
@@ -1057,9 +1097,9 @@ onMounted(async () => {
                 :cx="projectSkopjeSvg(spatialLon, spatialLat).x"
                 :cy="projectSkopjeSvg(spatialLon, spatialLat).y"
                 :r="skopjeRadiusPx()"
-                fill="rgba(37, 99, 235, 0.08)"
-                stroke="#2563eb"
-                stroke-width="1.5"
+                fill="rgba(56, 189, 248, 0.10)"
+                stroke="#38bdf8"
+                stroke-width="1.7"
                 stroke-dasharray="5 3"
               />
               <circle
@@ -1067,10 +1107,10 @@ onMounted(async () => {
                 :key="tr.id"
                 :cx="projectSkopjeSvg((tr.geometry.coordinates as number[])[0] ?? 21.43, (tr.geometry.coordinates as number[])[1] ?? 42.0).x"
                 :cy="projectSkopjeSvg((tr.geometry.coordinates as number[])[0] ?? 21.43, (tr.geometry.coordinates as number[])[1] ?? 42.0).y"
-                r="4.5"
-                :fill="tr.properties.status === 'active' ? '#16a34a' : '#9ca3af'"
-                stroke="#ffffff"
-                stroke-width="1.2"
+                r="5"
+                :fill="tr.properties.status === 'active' ? '#10b981' : '#64748b'"
+                stroke="#0c1f1a"
+                stroke-width="1.5"
                 style="cursor: pointer"
                 @click="setSpatialPreset((tr.geometry.coordinates as number[])[0] ?? 21.43, (tr.geometry.coordinates as number[])[1] ?? 42.0, spatialRadius)"
               >
@@ -1078,14 +1118,14 @@ onMounted(async () => {
               </circle>
               <g v-for="obl in obligations" :key="obl.obligation_id">
                 <rect
-                  :x="projectSkopjeSvg(obl.lon, obl.lat).x - 5"
-                  :y="projectSkopjeSvg(obl.lon, obl.lat).y - 5"
-                  width="10"
-                  height="10"
+                  :x="projectSkopjeSvg(obl.lon, obl.lat).x - 5.5"
+                  :y="projectSkopjeSvg(obl.lon, obl.lat).y - 5.5"
+                  width="11"
+                  height="11"
                   :transform="`rotate(45 ${projectSkopjeSvg(obl.lon, obl.lat).x} ${projectSkopjeSvg(obl.lon, obl.lat).y})`"
-                  :fill="obl.counted_in_official_cadastre ? '#0d9488' : '#d97706'"
-                  stroke="#ffffff"
-                  stroke-width="1.3"
+                  :fill="obl.counted_in_official_cadastre ? '#2dd4bf' : '#f59e0b'"
+                  stroke="#0c1f1a"
+                  stroke-width="1.5"
                   style="cursor: pointer"
                   @click="setSpatialPreset(obl.lon, obl.lat, spatialRadius)"
                 >
@@ -1095,11 +1135,13 @@ onMounted(async () => {
               <circle
                 :cx="projectSkopjeSvg(spatialLon, spatialLat).x"
                 :cy="projectSkopjeSvg(spatialLon, spatialLat).y"
-                r="4"
-                fill="#2563eb"
+                r="4.5"
+                fill="#38bdf8"
+                stroke="#ffffff"
+                stroke-width="1.5"
               />
             </svg>
-            <p class="muted small-note" style="margin-top: 4px">
+            <p class="muted small-note" style="margin-top: 6px">
               {{ copy.query.mapLegend }}
             </p>
           </div>
@@ -1315,41 +1357,55 @@ onMounted(async () => {
         <h3>{{ copy.impact.chartTitle }}</h3>
         <div class="chart-wrap">
           <svg
-            :viewBox="`0 0 760 ${impactData.municipalities.length * 36 + 34}`"
+            :viewBox="`0 0 800 ${impactData.municipalities.length * 40 + 44}`"
             class="impact-svg"
             role="img"
             aria-label="Urban heat island delta and biotope canopy coverage across 10 Skopje municipalities"
           >
-            <text x="150" y="18" font-size="12" fill="#a50e0e" font-weight="600">UHI Delta (+°C × 50px)</text>
-            <text x="450" y="18" font-size="12" fill="#137333" font-weight="600">Biotope Canopy (% × 6px)</text>
+            <defs>
+              <linearGradient id="uhiGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#f97316" />
+                <stop offset="100%" stop-color="#dc2626" />
+              </linearGradient>
+              <linearGradient id="canopyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#10b981" />
+                <stop offset="100%" stop-color="#047857" />
+              </linearGradient>
+            </defs>
+            <rect width="800" :height="impactData.municipalities.length * 40 + 44" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+            <text x="16" y="24" font-size="11" fill="#64748b" font-weight="700">MUNICIPALITY</text>
+            <text x="170" y="24" font-size="11" fill="#b91c1c" font-weight="700">UHI DELTA (+°C)</text>
+            <text x="468" y="24" font-size="11" fill="#047857" font-weight="700">BIOTOPE CANOPY (%)</text>
+            <line x1="16" y1="32" x2="784" y2="32" stroke="#e2e8f0" stroke-width="1.2" />
             <g
               v-for="(m, idx) in impactData.municipalities"
               :key="m.municipality_id"
-              :transform="`translate(0, ${30 + idx * 36})`"
+              :transform="`translate(0, ${38 + idx * 40})`"
             >
-              <text x="6" y="18" font-size="13" fill="#111827" font-weight="600">
+              <rect v-if="idx % 2 === 0" x="8" y="0" width="784" height="36" rx="6" fill="#ffffff" />
+              <text x="16" y="22" font-size="12.5" fill="#0f172a" font-weight="700">
                 {{ munName(m) }}
               </text>
               <rect
-                x="150"
-                y="4"
+                x="170"
+                y="8"
                 :width="Math.round(m.uhi_delta_c * 52)"
                 height="20"
-                rx="4"
-                fill="#c5221f"
+                rx="5"
+                fill="url(#uhiGrad)"
               />
-              <text :x="156 + Math.round(m.uhi_delta_c * 52)" y="19" font-size="12" fill="#111827">
+              <text :x="178 + Math.round(m.uhi_delta_c * 52)" y="22" font-size="12" font-weight="700" fill="#991b1b">
                 +{{ m.uhi_delta_c.toFixed(1) }}°C
               </text>
               <rect
-                x="450"
-                y="4"
+                x="468"
+                y="8"
                 :width="Math.round(m.biotope_canopy_pct * 6)"
                 height="20"
-                rx="4"
-                fill="#1e8e3e"
+                rx="5"
+                fill="url(#canopyGrad)"
               />
-              <text :x="456 + Math.round(m.biotope_canopy_pct * 6)" y="19" font-size="12" fill="#111827">
+              <text :x="476 + Math.round(m.biotope_canopy_pct * 6)" y="22" font-size="12" font-weight="700" fill="#065f46">
                 {{ m.biotope_canopy_pct.toFixed(1) }}%
               </text>
             </g>
@@ -1399,18 +1455,14 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.staff-pill {
-  display: inline-block;
-  background: #14532d;
-  color: #ffffff;
-  font-size: 0.78rem;
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: 999px;
+.top-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 6px;
 }
 .title-block {
-  max-width: 640px;
+  max-width: 620px;
 }
 .controls-bar {
   display: flex;
@@ -1425,13 +1477,12 @@ onMounted(async () => {
   font-size: 0.85rem;
   font-weight: 600;
 }
-.ctrl-select,
 .txt-input,
 .txt-area {
-  padding: 8px 10px;
+  padding: 8px 11px;
   border: 1px solid var(--genie-border);
-  border-radius: 8px;
-  font-size: 0.96rem;
+  border-radius: 9px;
+  font-size: 0.94rem;
   font-family: inherit;
   background: var(--genie-surface);
   color: var(--genie-text);
@@ -1441,30 +1492,14 @@ onMounted(async () => {
   flex-direction: column;
   gap: 4px;
 }
-.version-label {
-  font-size: 0.85rem;
-  color: var(--genie-text-muted);
-}
-.tab-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.tab-btn {
-  padding: 10px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--genie-border);
-  background: var(--genie-surface);
-  color: var(--genie-text);
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.tab-btn.active {
-  background: var(--genie-primary);
-  color: var(--genie-primary-text);
-  border-color: var(--genie-primary);
+.spatial-svg {
+  width: 100%;
+  max-width: 780px;
+  height: auto;
+  border: 1px solid rgba(6, 78, 59, 0.3);
+  border-radius: 12px;
+  display: block;
+  box-shadow: 0 8px 22px rgba(6, 59, 44, 0.16);
 }
 .tab-grid {
   display: grid;
@@ -1653,21 +1688,6 @@ onMounted(async () => {
 .metric-num {
   font-size: 1.4rem;
   font-weight: 700;
-}
-.table-wrap {
-  overflow-x: auto;
-}
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.92rem;
-}
-.data-table th,
-.data-table td {
-  border-bottom: 1px solid var(--genie-border);
-  padding: 8px 10px;
-  text-align: left;
-  vertical-align: top;
 }
 .action-cell {
   display: flex;

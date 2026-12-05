@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { GenieBffClient, GenieChatPanel } from "@genai-cities/genie-ui";
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { LOCALES, type RivneLocale } from "./locales.ts";
 
 interface FieldRecord {
@@ -182,7 +182,7 @@ interface AdvisorProfileSummary {
 }
 
 const client = new GenieBffClient("");
-const locale = ref<RivneLocale>("uk");
+const locale = ref<RivneLocale>("en");
 const activeTab = ref<"profile" | "scenarios" | "chat" | "advisor">("profile");
 const t = computed(() => LOCALES[locale.value]);
 
@@ -232,9 +232,31 @@ const advisorPatchValue = ref("560");
 const advisorPatchNote = ref("Verified from annual district heating utility bill");
 
 function paybackBarWidth(years: number | null, maxYears = 30): number {
-  if (years === null) return 260;
-  return Math.max(12, Math.min(260, Math.round((years / maxYears) * 260)));
+  if (years === null) return 320;
+  return Math.max(12, Math.min(320, Math.round((years / maxYears) * 320)));
 }
+
+const runKpis = computed(() => {
+  const run = currentRun.value;
+  if (!run || !run.scenarios.length) return null;
+  const area = Math.max(1, run.baseline_summary.floor_area_m2 || 1);
+  const intensity = run.baseline_summary.annual_heating_kwh > 0
+    ? `${(run.baseline_summary.annual_heating_kwh / area).toFixed(1)} kWh/m²·yr`
+    : `${Math.round(run.baseline_summary.diesel_generator_litres_per_year).toLocaleString()} L/yr diesel`;
+  const bestOwner = run.scenarios
+    .map((s) => s.owner_payback_after_grant_years.mid_years)
+    .filter((v): v is number => v !== null);
+  const bestMuni = run.scenarios
+    .map((s) => s.municipal_fiscal_payback_years.mid_years)
+    .filter((v): v is number => v !== null);
+  const maxCo2 = Math.max(...run.scenarios.map((s) => s.annual_co2_reduction_tonnes.mid));
+  return {
+    intensity,
+    bestOwner: bestOwner.length ? `${Math.min(...bestOwner).toFixed(1)} yr` : "Resilience",
+    bestMuni: bestMuni.length ? `${Math.min(...bestMuni).toFixed(1)} yr` : "N/A",
+    maxCo2: `${maxCo2.toFixed(1)} t/yr`,
+  };
+});
 
 async function applyFreeTextIntake() {
   if (!freeTextIntake.value.trim()) return;
@@ -609,69 +631,119 @@ async function submitAdvisorPatch() {
   }
 }
 
+watch(locale, (val) => {
+  document.documentElement.lang = val;
+}, { immediate: true });
+
 onMounted(() => {
   void fetchCatalogue();
 });
 </script>
 
 <template>
-  <div class="genie-shell">
+  <div class="genie-shell theme-rivne">
     <header class="genie-header">
       <div>
+        <div class="top-badges">
+          <span class="genie-badge" :class="advisorSession ? 'genie-badge-grounded' : 'genie-badge-abstained'">
+            <span v-if="advisorSession" class="live-dot" aria-hidden="true" />
+            {{ advisorSession ? `${t.modeAdvisor}: ${advisorSession.name}` : t.modeAnonymous }}
+          </span>
+          <span class="genie-badge genie-badge-grounded">DBN V.2.6-31:2021</span>
+        </div>
         <h1>{{ t.title }}</h1>
         <p class="genie-subtitle">{{ t.subtitle }}</p>
       </div>
       <div class="header-controls">
-        <span class="genie-badge" :class="advisorSession ? 'genie-badge-grounded' : 'genie-badge-abstained'">
-          {{ advisorSession ? `${t.modeAdvisor}: ${advisorSession.name}` : t.modeAnonymous }}
-        </span>
-        <div class="lang-switch" role="group" aria-label="Language switcher (Ukrainian or English)">
+        <div class="lang-pills" role="group" aria-label="Language switcher (English or Ukrainian)">
           <button
             type="button"
-            class="genie-btn-secondary"
-            :class="{ active: locale === 'uk' }"
-            :aria-pressed="locale === 'uk'"
-            @click="locale = 'uk'"
-          >
-            Українська (uk)
-          </button>
-          <button
-            type="button"
-            class="genie-btn-secondary"
+            class="lang-pill-btn"
             :class="{ active: locale === 'en' }"
             :aria-pressed="locale === 'en'"
             @click="locale = 'en'"
           >
-            English (en)
+            EN
+          </button>
+          <button
+            type="button"
+            class="lang-pill-btn"
+            :class="{ active: locale === 'uk' }"
+            :aria-pressed="locale === 'uk'"
+            @click="locale = 'uk'"
+          >
+            UK (Українська)
           </button>
         </div>
       </div>
     </header>
 
     <div class="genie-banner" role="note">
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" style="flex: 0 0 auto; margin-top: 2px" aria-hidden="true">
+        <path d="M10 2L3 5v5c0 4.2 3 7.8 7 9 4-1.2 7-4.8 7-9V5l-7-3z" stroke="#d97706" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M10 7v4m0 2.5h.01" stroke="#b45309" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
       <strong>{{ t.disclaimerBanner }}</strong>
     </div>
 
     <section class="persona-bar genie-card" aria-label="Persona quick loaders">
-      <span class="persona-label">{{ t.personaBarLabel }}</span>
-      <div class="persona-buttons">
-        <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaAndriy">
-          {{ t.personaAndriy }}
+      <div class="persona-head">
+        <span class="persona-label">{{ t.personaBarLabel }}</span>
+        <span class="persona-hint">Click any preset to build &amp; compute live DBN scenarios</span>
+      </div>
+      <div class="persona-grid">
+        <button type="button" class="persona-tile" :disabled="busy" @click="loadPersonaAndriy">
+          <span class="persona-icon" style="background: #e0f2fe; color: #0369a1" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M3 17V5l7-3 7 3v12M7 17v-4h6v4M7 8h1.5M11.5 8H13M7 11h1.5M11.5 11H13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </span>
+          <span class="persona-tile-text">{{ t.personaAndriy }}</span>
         </button>
-        <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaIryna">
-          {{ t.personaIryna }}
+        <button type="button" class="persona-tile" :disabled="busy" @click="loadPersonaIryna">
+          <span class="persona-icon" style="background: #fef3c7; color: #b45309" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M11 2L4 11h5l-1 7 8-10h-5l0-6z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+          </span>
+          <span class="persona-tile-text">{{ t.personaIryna }}</span>
         </button>
-        <button type="button" class="genie-chip" :disabled="busy" @click="loadPersonaKindergarten">
-          {{ t.personaKindergarten }}
+        <button type="button" class="persona-tile" :disabled="busy" @click="loadPersonaKindergarten">
+          <span class="persona-icon" style="background: #dcfce7; color: #15803d" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M2 8l8-4 8 4-8 4-8-4zM5 10v5c0 1.2 2.2 2.2 5 2.2s5-1 5-2.2v-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </span>
+          <span class="persona-tile-text">{{ t.personaKindergarten }}</span>
         </button>
         <button
           type="button"
-          class="genie-chip"
+          class="persona-tile"
           :disabled="busy"
           @click="signInAdvisor('energy_advisor', 'Olena (Energy Efficiency Office)')"
         >
-          {{ t.personaOlena }}
+          <span class="persona-icon" style="background: #ede9fe; color: #6d28d9" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M10 2l7 3v5c0 4.2-3 7.5-7 8.8-4-1.3-7-4.6-7-8.8V5l7-3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M7.5 10.2l1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </span>
+          <span class="persona-tile-text">{{ t.personaOlena }}</span>
         </button>
+      </div>
+    </section>
+
+    <section v-if="runKpis" class="kpi-strip" aria-label="Active scenario metrics">
+      <div class="kpi-tile" style="--kpi-accent: #0284c7">
+        <span class="kpi-tile-label">Baseline Demand</span>
+        <span class="kpi-tile-val">{{ runKpis.intensity }}</span>
+        <span class="kpi-tile-sub">Run {{ currentRun?.run_id }}</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #059669">
+        <span class="kpi-tile-label">Best Owner Payback (w/ Grant)</span>
+        <span class="kpi-tile-val">{{ runKpis.bestOwner }}</span>
+        <span class="kpi-tile-sub">Energodim / co-financing</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #d97706">
+        <span class="kpi-tile-label">Municipal Fiscal Payback</span>
+        <span class="kpi-tile-val">{{ runKpis.bestMuni }}</span>
+        <span class="kpi-tile-sub">At real municipal cost</span>
+      </div>
+      <div class="kpi-tile" style="--kpi-accent: #0d9488">
+        <span class="kpi-tile-label">Max CO₂ Reduction</span>
+        <span class="kpi-tile-val">{{ runKpis.maxCo2 }}</span>
+        <span class="kpi-tile-sub">Mid-band estimate</span>
       </div>
     </section>
 
@@ -1008,41 +1080,63 @@ onMounted(() => {
             }}
           </p>
           <svg
-            :viewBox="`0 0 700 ${currentRun.scenarios.length * 76 + 26}`"
-            style="width: 100%; max-width: 700px; height: auto; display: block"
+            :viewBox="`0 0 760 ${currentRun.scenarios.length * 88 + 38}`"
+            class="payback-svg"
             role="img"
             :aria-label="t.scenarios.chartHeading"
           >
-            <g v-for="(sc, idx) in currentRun.scenarios" :key="sc.scenario_id" :transform="`translate(0, ${10 + idx * 76})`">
-              <text x="6" y="14" font-size="11.5" font-weight="700" fill="#111827">
+            <rect width="760" :height="currentRun.scenarios.length * 88 + 38" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+            <g v-for="yr in [0, 5, 10, 15, 20, 25, 30]" :key="yr">
+              <line
+                :x1="215 + paybackBarWidth(yr)"
+                y1="26"
+                :x2="215 + paybackBarWidth(yr)"
+                :y2="currentRun.scenarios.length * 88 + 22"
+                stroke="#e2e8f0"
+                stroke-width="1"
+              />
+              <text
+                :x="215 + paybackBarWidth(yr)"
+                y="18"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="600"
+                fill="#64748b"
+              >
+                {{ yr }}y
+              </text>
+            </g>
+            <g v-for="(sc, idx) in currentRun.scenarios" :key="sc.scenario_id" :transform="`translate(0, ${28 + idx * 88})`">
+              <rect x="8" y="2" width="744" height="80" rx="8" fill="#ffffff" stroke="#e2e8f0" />
+              <text x="18" y="20" font-size="11.5" font-weight="700" fill="#0f172a">
                 {{ (locale === "uk" ? sc.title_uk : sc.title_en).slice(0, 62) }} ({{ sc.measure_lifetime_years }}y)
               </text>
               <line
-                :x1="210 + paybackBarWidth(sc.measure_lifetime_years)"
-                y1="20"
-                :x2="210 + paybackBarWidth(sc.measure_lifetime_years)"
-                y2="68"
-                stroke="#6b7280"
+                :x1="215 + paybackBarWidth(sc.measure_lifetime_years)"
+                y1="26"
+                :x2="215 + paybackBarWidth(sc.measure_lifetime_years)"
+                y2="76"
+                stroke="#475569"
                 stroke-width="1.5"
                 stroke-dasharray="4 3"
               />
-              <text x="6" y="33" font-size="10" fill="#991b1b">{{ t.scenarios.barOwnerGross }}</text>
-              <rect x="210" y="23" :width="paybackBarWidth(sc.owner_payback_years.mid_years)" height="12" rx="3" :fill="sc.owner_payback_years.mid_years === null ? '#dc2626' : '#f87171'">
+              <text x="18" y="39" font-size="10" font-weight="600" fill="#991b1b">{{ t.scenarios.barOwnerGross }}</text>
+              <rect x="215" y="28" :width="paybackBarWidth(sc.owner_payback_years.mid_years)" height="13" rx="4" class="anim-bar" :fill="sc.owner_payback_years.mid_years === null ? '#dc2626' : '#f43f5e'">
                 <title>{{ sc.owner_payback_years.basis }}</title>
               </rect>
-              <text :x="216 + paybackBarWidth(sc.owner_payback_years.mid_years)" y="33" font-size="10" fill="#111827">{{ sc.owner_payback_years.display_mid }}</text>
+              <text :x="222 + paybackBarWidth(sc.owner_payback_years.mid_years)" y="39" font-size="10.5" font-weight="700" fill="#0f172a">{{ sc.owner_payback_years.display_mid }}</text>
 
-              <text x="6" y="49" font-size="10" fill="#1d4ed8">{{ t.scenarios.barOwnerGrant }}</text>
-              <rect x="210" y="39" :width="paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" height="12" rx="3" fill="#2563eb">
+              <text x="18" y="56" font-size="10" font-weight="600" fill="#0369a1">{{ t.scenarios.barOwnerGrant }}</text>
+              <rect x="215" y="45" :width="paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" height="13" rx="4" class="anim-bar" fill="#0284c7">
                 <title>{{ sc.owner_payback_after_grant_years.basis }}</title>
               </rect>
-              <text :x="216 + paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" y="49" font-size="10" fill="#111827">{{ sc.owner_payback_after_grant_years.display_mid }}</text>
+              <text :x="222 + paybackBarWidth(sc.owner_payback_after_grant_years.mid_years)" y="56" font-size="10.5" font-weight="700" fill="#0f172a">{{ sc.owner_payback_after_grant_years.display_mid }}</text>
 
-              <text x="6" y="65" font-size="10" fill="#15803d">{{ t.scenarios.barMunicipalFiscal }}</text>
-              <rect x="210" y="55" :width="paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" height="12" rx="3" fill="#16a34a">
+              <text x="18" y="73" font-size="10" font-weight="600" fill="#047857">{{ t.scenarios.barMunicipalFiscal }}</text>
+              <rect x="215" y="62" :width="paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" height="13" rx="4" class="anim-bar" fill="#059669">
                 <title>{{ sc.municipal_fiscal_payback_years.basis }}</title>
               </rect>
-              <text :x="216 + paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" y="65" font-size="10" fill="#111827">{{ sc.municipal_fiscal_payback_years.display_mid }}</text>
+              <text :x="222 + paybackBarWidth(sc.municipal_fiscal_payback_years.mid_years)" y="73" font-size="10.5" font-weight="700" fill="#0f172a">{{ sc.municipal_fiscal_payback_years.display_mid }}</text>
             </g>
           </svg>
         </section>
@@ -1111,6 +1205,14 @@ onMounted(() => {
                   {{ sc.heat_balance_breakdown.specific_heat_before_kwh_m2 }} ->
                   {{ sc.heat_balance_breakdown.specific_heat_after_kwh_m2 }} kWh/m²·yr
                 </strong>
+              </div>
+              <div class="hb-meter" aria-hidden="true">
+                <div
+                  class="hb-meter-after"
+                  :style="{
+                    width: `${Math.max(10, Math.min(100, Math.round((sc.heat_balance_breakdown.specific_heat_after_kwh_m2 / Math.max(1, sc.heat_balance_breakdown.specific_heat_before_kwh_m2)) * 100)))}%`,
+                  }"
+                />
               </div>
               <div class="hb-deltas">
                 <span v-if="sc.heat_balance_breakdown.wall_delta_kwh">
@@ -1368,57 +1470,103 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.top-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
 .header-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
-.lang-switch {
-  display: flex;
-  gap: 6px;
-}
-.lang-switch .active {
-  background: var(--genie-primary);
-  color: var(--genie-primary-text);
-  border-color: var(--genie-primary);
-}
 .persona-bar {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.persona-head {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
 }
 .persona-label {
-  font-weight: 700;
+  font-weight: 750;
   font-size: 0.92rem;
-}
-.persona-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.tab-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.tab-btn {
-  background: var(--genie-surface);
   color: var(--genie-text);
-  border: 1px solid var(--genie-border);
-  border-radius: 8px;
-  padding: 10px 14px;
-  font-size: 0.95rem;
+}
+.persona-hint {
+  font-size: 0.82rem;
+  color: var(--genie-text-muted);
+}
+.persona-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 10px;
+}
+.persona-tile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  background: var(--genie-surface-alt);
+  border: 1px solid var(--genie-border-soft);
+  border-radius: 12px;
+  padding: 11px 13px;
+  color: var(--genie-text);
+  font-size: 0.87rem;
   font-weight: 600;
   cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
-.tab-btn.active {
-  background: var(--genie-primary);
-  color: var(--genie-primary-text);
+.persona-tile:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: #ffffff;
   border-color: var(--genie-primary);
+  box-shadow: var(--genie-shadow-md);
+}
+.persona-tile:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.persona-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.persona-tile-text {
+  line-height: 1.32;
+}
+.payback-svg {
+  width: 100%;
+  max-width: 780px;
+  height: auto;
+  display: block;
+}
+.anim-bar {
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hb-meter {
+  height: 8px;
+  background: #fee2e2;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 6px 0 8px;
+}
+.hb-meter-after {
+  height: 100%;
+  background: linear-gradient(90deg, #059669 0%, #0d9488 100%);
+  border-radius: 999px;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .status-msg {
   display: block;
@@ -1530,24 +1678,6 @@ onMounted(() => {
   margin: 8px 0;
   padding-left: 20px;
   color: var(--genie-warn-text);
-}
-.table-wrap {
-  overflow-x: auto;
-}
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-.data-table th,
-.data-table td {
-  border: 1px solid var(--genie-border);
-  padding: 8px 10px;
-  text-align: left;
-  vertical-align: top;
-}
-.data-table th {
-  background: var(--genie-surface-alt);
 }
 .scenario-controls {
   display: flex;
