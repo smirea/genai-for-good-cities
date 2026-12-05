@@ -9,7 +9,7 @@ const steps: Array<[string, string[]]> = [
   ["bun test", ["bun", "test", "packages"]],
   ["ruff", ["uv", "run", "ruff", "check", "packages", "projects", "infra"]],
   ["pytest", ["uv", "run", "pytest", "-q"]],
-  ["license audit", ["bun", "scripts/audit-licenses.ts"]],
+  ["license audit", ["bun", "scripts/audit-licenses.ts", "--check"]],
   ["submission audit", ["bun", "scripts/audit-submissions.ts"]],
 ];
 

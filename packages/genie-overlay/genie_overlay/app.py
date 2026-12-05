@@ -52,6 +52,7 @@ def create_genie_app(
     | None = None,
     extra_chunks_provider: Callable[[str, RequestContext | None, dict[str, str]], list[RetrievedChunk]] | None = None,
     masked_document_ids_provider: Callable[[], set[str]] | None = None,
+    source_resolver: Callable[[str, str | None, dict[str, str]], dict[str, Any] | None] | None = None,
     allow_anonymous_chat: bool = False,
     allowed_chat_roles: set[str] | None = None,
     dataprep_write_roles: set[str] | None = None,
@@ -133,13 +134,23 @@ def create_genie_app(
             else:
                 graphs = list(enforced_graphs)
         no_legacy = exclude_legacy or decoded.no_legacy
+        sticky = list(decoded.sticky)
+        if graphs:
+            sticky = [g for g in sticky if g in graphs]
+        if no_legacy:
+            sticky = [g for g in sticky if g != "GRAPH"]
         return encode_search_start(
             base_mode=decoded.base_mode,
             labels=labels or None,
             graphs=graphs or None,
             no_legacy=no_legacy,
-            sticky=decoded.sticky or None,
+            sticky=sticky or None,
         )
+
+    def _masked_ids() -> set[str]:
+        if masked_document_ids_provider is None:
+            return set()
+        return set(masked_document_ids_provider())
 
     def _check_reserved_labels(category_labels: list[str], service_labels: list[str]) -> None:
         if not blocked_labels:
@@ -250,15 +261,19 @@ def create_genie_app(
         _auth(request, allow_anon=allow_anonymous_chat, roles=allowed_chat_roles)
         trace_id, parent_span_id = trace_collector.parse_traceparent(request.headers.get("traceparent"))
         enforced_ss = _enforce_search_start(req.search_start)
+        masked = _masked_ids()
         with trace_collector.span("genieai-retriever", "retriever.hybrid_search", trace_id, parent_span_id):
             chunks = store.hybrid_search(
                 req.text,
                 search_start=enforced_ss,
-                k=req.k,
+                k=req.k + min(len(masked), 200),
                 score_threshold=req.score_threshold,
                 enable_traversal=req.enable_traversal,
                 traversal_max_returned=req.traversal_max_returned,
             )
+            if masked:
+                chunks = [c for c in chunks if c.document_id not in masked]
+            chunks = chunks[: req.k]
         return {"trace_id": trace_id, "chunks": [c.model_dump() for c in chunks]}
 
     @app.post("/v1/reranking")
@@ -269,7 +284,12 @@ def create_genie_app(
         strategy = str(payload.get("reranking_strategy", "slice"))
         raw_ss = str(payload.get("search_start", "chunk"))
         enforced_ss = _enforce_search_start(raw_ss)
-        chunks = store.hybrid_search(query, search_start=enforced_ss, k=max(10, top_n * 3))
+        masked = _masked_ids()
+        k_base = max(10, top_n * 3)
+        chunks = store.hybrid_search(query, search_start=enforced_ss, k=k_base + min(len(masked), 200))
+        if masked:
+            chunks = [c for c in chunks if c.document_id not in masked]
+        chunks = chunks[:k_base]
         res = rerank_chunks(query, chunks, strategy=strategy, top_n=top_n, tei_reranker=orchestrator.tei_reranker)
         return {
             "strategy_used": res.strategy_used,
@@ -396,18 +416,26 @@ def create_genie_app(
     @app.get("/v1/dataprep/documents")
     def list_documents(request: Request) -> dict[str, Any]:
         _auth(request, allow_anon=allow_anonymous_chat, roles=allowed_chat_roles)
+        masked = _masked_ids()
         docs = [
             d
             for d in store.list_documents()
-            if _doc_visible(list(d.get("categoryLabels", [])), str(d.get("graph_name", "GRAPH")))
+            if str(d.get("document_id", "")) not in masked
+            and _doc_visible(list(d.get("categoryLabels", [])), str(d.get("graph_name", "GRAPH")))
         ]
         return {"documents": docs}
 
     @app.get("/v1/documents/{document_id}/source")
     def get_document_source(document_id: str, request: Request, locator: str | None = None) -> dict[str, Any]:
         _auth(request, allow_anon=allow_anonymous_chat, roles=allowed_chat_roles)
+        if document_id in _masked_ids():
+            raise HTTPException(status_code=404, detail="DOCUMENT_NOT_FOUND")
         chunks = store.get_document_chunks(document_id)
         if not chunks:
+            if source_resolver is not None:
+                resolved = source_resolver(document_id, locator, {k.lower(): v for k, v in request.headers.items()})
+                if resolved is not None:
+                    return resolved
             raise HTTPException(status_code=404, detail="DOCUMENT_NOT_FOUND")
         doc_cats = list(chunks[0].get("categoryLabels", []))
         doc_graph = str(chunks[0].get("graph_name", "GRAPH"))

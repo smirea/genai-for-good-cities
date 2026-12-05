@@ -262,12 +262,17 @@ class ChatQnAOrchestrator:
             no_legacy = self.exclude_legacy or (
                 bool(ctx.exclude_legacy) if ctx and ctx.exclude_legacy is not None else False
             )
+            sticky_raw = list(ctx.sticky_graph_names) if ctx and ctx.sticky_graph_names else []
+            if graphs:
+                sticky_raw = [g for g in sticky_raw if g in graphs]
+            if no_legacy:
+                sticky_raw = [g for g in sticky_raw if g != "GRAPH"]
             search_start = encode_search_start(
                 base_mode="chunk",
                 labels=labels or None,
                 graphs=graphs or None,
                 no_legacy=no_legacy,
-                sticky=ctx.sticky_graph_names if ctx else None,
+                sticky=sticky_raw or None,
             )
 
             with self.traces.span(
@@ -277,18 +282,22 @@ class ChatQnAOrchestrator:
                 root_span.span_id,
                 {"retriever.search_start": search_start},
             ):
+                masked_ids = (
+                    self.masked_document_ids_provider() if self.masked_document_ids_provider is not None else set()
+                )
+                k_base = max(10, (req.top_n or 3) * 3)
+                k_fetch = k_base + min(len(masked_ids), 200)
                 candidates = self.store.hybrid_search(
                     en_query,
                     search_start=search_start,
-                    k=max(10, (req.top_n or 3) * 3),
+                    k=k_fetch,
                     score_threshold=req.score_threshold or 0.0,
                     enable_traversal=bool(req.traversal_max_depth and req.traversal_max_depth > 0),
                     traversal_max_returned=req.traversal_max_returned or 3,
                 )
-                if self.masked_document_ids_provider is not None:
-                    masked_ids = self.masked_document_ids_provider()
-                    if masked_ids:
-                        candidates = [c for c in candidates if c.document_id not in masked_ids]
+                if masked_ids:
+                    candidates = [c for c in candidates if c.document_id not in masked_ids]
+                candidates = candidates[:k_base]
                 if self.extra_chunks_provider is not None:
                     extra_chunks = self.extra_chunks_provider(en_query, req.context, headers_map)
                     if extra_chunks:

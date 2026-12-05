@@ -789,23 +789,31 @@ def test_zindi_unicode_bm25_sql_typing_recursive_cte_fingerprinted_checkpoints_a
         assert [c.source_id for _, c in bm25.search("липи центарот", top_k=2)] == ["S_UNI"]
         assert [c.source_id for _, c in bm25.search("Prishtine", top_k=2)] == ["S_UNI"]
 
-        # 2. SQL workspace preserves leading-zero GTFS IDs, scans past row 200 for types, and allows WITH RECURSIVE.
+        # 2. SQL workspace preserves leading-zero GTFS IDs, keeps stop_sequence/route_ridership numeric,
+        # scans past row 200 for types, allows bounded WITH RECURSIVE, and aborts infinite CTEs.
         gtfs_csv = sources / "stops.csv"
         with gtfs_csv.open("w", encoding="utf-8", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["stop_id", "zone_code", "fare_val"])
+            w.writerow(["stop_id", "zone_code", "stop_sequence", "route_ridership", "fare_val"])
             for i in range(1, 210):
-                w.writerow([f"00{i:03d}", f"0{i % 9}", str(i)])
-            w.writerow(["00999", "09", "FREE_PASS"])
+                w.writerow([f"00{i:03d}", f"0{i % 9}", str(i), str(i * 10), str(i)])
+            w.writerow(["00999", "09", "999", "9990", "FREE_PASS"])
         ws = TabularSQLWorkspace()
         ws.load_file("S_GTFS", gtfs_csv)
         try:
-            r_id = ws.execute_readonly_sql("SELECT stop_id, fare_val FROM stops WHERE stop_id = '00999'")
-            assert r_id["rows"] == [{"stop_id": "00999", "fare_val": "FREE_PASS"}]
+            r_id = ws.execute_readonly_sql("SELECT stop_id, stop_sequence, route_ridership, fare_val FROM stops WHERE stop_id = '00999'")
+            assert r_id["rows"] == [{"stop_id": "00999", "stop_sequence": 999, "route_ridership": 9990, "fare_val": "FREE_PASS"}]
+            r_max = ws.execute_readonly_sql("SELECT MAX(stop_sequence) AS mx, SUM(route_ridership) AS tot FROM stops WHERE stop_sequence >= 209")
+            assert r_max["rows"] == [{"mx": 999, "tot": 2090 + 9990}]
             r_rec = ws.execute_readonly_sql(
                 "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 3) SELECT SUM(x) AS s FROM cnt"
             )
             assert r_rec["rows"] == [{"s": 6}]
+            with pytest.raises(TimeoutError):
+                ws.execute_readonly_sql(
+                    "WITH RECURSIVE inf(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM inf) SELECT COUNT(*) FROM inf",
+                    timeout_seconds=0.05,
+                )
         finally:
             ws.close()
 
@@ -835,9 +843,10 @@ def test_zindi_unicode_bm25_sql_typing_recursive_cte_fingerprinted_checkpoints_a
                 if attempt["q1_calls"] == 1:
                     raise RuntimeError("Transient Q1 failure")
                 return RawModelOutput(text="14 linden trees planted in center.", generated_token_count=8)
-            # Always emit a raw TOOL_CALL even on final step -> must NEVER leak into Submission.md.
-            return RawModelOutput(text="TOOL_CALL: SQL_QUERY SELECT COUNT(*) FROM stops", generated_token_count=10)
+            # Always emit a backtick-wrapped TOOL_CALL even on final step -> must NEVER leak into Submission.md.
+            return RawModelOutput(text="Let me check: `TOOL_CALL: SQL_QUERY SELECT COUNT(*) FROM stops`", generated_token_count=10)
 
+        pinned_sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
         out_md = root / "Submission.md"
         rep1 = run_zindi_pipeline(
             questions_csv=qcsv,
@@ -849,12 +858,29 @@ def test_zindi_unicode_bm25_sql_typing_recursive_cte_fingerprinted_checkpoints_a
             model_invoke_fn=flaky_invoker,
             max_tool_steps=1,
             resume_from_checkpoint=False,
+            model_revision=pinned_sha,
         )
         assert rep1["upload_ready"] is False
         assert "Q1" in rep1["question_errors"]
-        assert "TOOL_CALL:" not in out_md.read_text(encoding="utf-8")
+        assert "TOOL_CALL" not in out_md.read_text(encoding="utf-8")
 
-        # Resume with SAME model retries Q1 (status=="error") and marks upload_ready=True.
+        # Mutable "main" revision can never be marked upload_ready even when all rows succeed.
+        rep_unpinned = run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=root / "UnpinnedSubmission.md",
+            gateway=GenerationGateway("Qwen/Qwen3-1.7B", seed=42),
+            split="test",
+            model_invoke_fn=flaky_invoker,
+            max_tool_steps=1,
+            resume_from_checkpoint=False,
+            model_revision="main",
+        )
+        assert rep_unpinned["revision_pinned"] is False
+        assert rep_unpinned["upload_ready"] is False
+
+        # Resume with SAME pinned SHA retries Q1 (status=="error"), restores Q2 budget, and marks upload_ready=True.
         rep2 = run_zindi_pipeline(
             questions_csv=qcsv,
             manifest_csv=manifest,
@@ -865,12 +891,15 @@ def test_zindi_unicode_bm25_sql_typing_recursive_cte_fingerprinted_checkpoints_a
             model_invoke_fn=flaky_invoker,
             max_tool_steps=1,
             resume_from_checkpoint=True,
+            model_revision=pinned_sha,
         )
+        assert rep2["revision_pinned"] is True
         assert rep2["upload_ready"] is True
         assert rep2["question_errors"] == {}
+        assert rep2["budget_summary"]["questions_processed"] == 2
         assert "14 linden trees" in out_md.read_text(encoding="utf-8")
 
-        # Switching model invalidates checkpoint fingerprint -> Q1 is NOT reused from Qwen3-1.7B!
+        # Switching model or editing a source file invalidates checkpoint fingerprint -> Q1 is NOT reused!
         calls_other_model: list[str] = []
 
         def other_model_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
@@ -890,10 +919,40 @@ def test_zindi_unicode_bm25_sql_typing_recursive_cte_fingerprinted_checkpoints_a
             model_invoke_fn=other_model_invoker,
             max_tool_steps=1,
             resume_from_checkpoint=True,
+            model_revision=pinned_sha,
         )
         assert "Q1" in calls_other_model and "Q2" in calls_other_model
 
-        # 4. A/B runner never promotes Profile B without two verified live invokers.
+        # Mutating a source file invalidates the same-model checkpoint fingerprint.
+        uni_txt.write_text("Updated regional note: 18 linden trees planted.", encoding="utf-8")
+        calls_after_edit: list[str] = []
+
+        def edit_spy_invoker(prompt: str, max_new_tokens: int, seed: int) -> RawModelOutput:
+            _ = (max_new_tokens, seed)
+            m = re.search(r"Question ID:\s*(\S+)", prompt)
+            if m:
+                calls_after_edit.append(m.group(1))
+            return RawModelOutput(text="18 linden trees planted.", generated_token_count=6)
+
+        run_zindi_pipeline(
+            questions_csv=qcsv,
+            manifest_csv=manifest,
+            sources_dir=sources,
+            output_md=out_md,
+            gateway=GenerationGateway("Qwen/Qwen3-1.7B", seed=42),
+            split="test",
+            model_invoke_fn=edit_spy_invoker,
+            max_tool_steps=1,
+            resume_from_checkpoint=True,
+            model_revision=pinned_sha,
+        )
+        assert "Q1" in calls_after_edit and "Q2" in calls_after_edit
+
+        # 4. A/B runner never promotes Profile B without two verified live invokers or on a 0.0 == 0.0 tie.
+        from zindi_assessment.ab_eval import decide_promotion
+
+        zero_tie = decide_promotion({"overall": 0.0}, {"overall": 0.0})
+        assert zero_tie.promote_b is False
         train_csv = root / "Train.csv"
         with train_csv.open("w", encoding="utf-8", newline="") as fh:
             w = csv.writer(fh)

@@ -73,8 +73,13 @@ function copyFiltered(src: string, dst: string) {
       if (
         base.endsWith(".sqlite3") ||
         base.endsWith(".db") ||
+        base.endsWith(".db-wal") ||
+        base.endsWith(".db-shm") ||
+        base.endsWith(".sqlite3-wal") ||
+        base.endsWith(".sqlite3-shm") ||
         base === ".env" ||
         base === ".env.local" ||
+        /^\.env\..*\.local$/i.test(base) ||
         base === ".DS_Store"
       ) {
         return false;
@@ -190,12 +195,31 @@ const cityGuardBlock =
 
 const cityDocGuardBlock =
   city === "pristina"
-    ? `  if (!text.includes("1244")) failures.push("${city}: submission/" + doc + " missing UNSCR 1244 (1999) footnote");
-  if (/\\bKosovo\\s+is\\s+a\\s+country\\b/i.test(text)) failures.push("${city}: submission/" + doc + " calls Kosovo a country");`
+    ? `  if (!text.includes("1244")) failures.push("${city}: " + item.label + " missing UNSCR 1244 (1999) footnote");
+  if (/\\bKosovo\\s+is\\s+a\\s+country\\b/i.test(text) || /\\bcountry\\s+of\\s+Kosovo\\b/i.test(text)) failures.push("${city}: " + item.label + " calls Kosovo a country");`
+    : "";
+
+const cityFrontendGuardBlock =
+  city === "pristina"
+    ? `const feSrc = join(cityDir, "frontend", "src");
+if (existsSync(feSrc)) {
+  const walkFe = (dir: string): string[] => {
+    const out: string[] = [];
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walkFe(full));
+      else if (ent.isFile()) out.push(full);
+    }
+    return out;
+  };
+  if (!walkFe(feSrc).some((f) => readFileSync(f, "utf8").includes("1244"))) {
+    failures.push("pristina: frontend/src must render the UNSCR 1244 (1999) footnote");
+  }
+}`
     : "";
 
 const singleAuditScript = `// SPDX-License-Identifier: Apache-2.0
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
 
@@ -219,25 +243,31 @@ const m = loadCityManifest(join(cityDir, "city.manifest.json"));
 if (m.city_id !== CITY) failures.push(\`city_id mismatch: \${m.city_id}\`);
 ${cityGuardBlock}
 
-for (const doc of REQUIRED_DOSSIER_FILES) {
-  const p = join(cityDir, "submission", doc);
+const docsToAudit = [
+  ...REQUIRED_DOSSIER_FILES.map((doc) => ({ label: \`submission/\${doc}\`, path: join(cityDir, "submission", doc), isSubmissionDoc: true })),
+  { label: "README.md", path: join(ROOT, "README.md"), isSubmissionDoc: false },
+];
+
+for (const item of docsToAudit) {
+  const p = item.path;
   if (!existsSync(p)) {
-    failures.push(\`missing submission/\${doc}\`);
+    failures.push(\`missing \${item.label}\`);
     continue;
   }
   const text = readFileSync(p, "utf8");
-  if (text.trim().length < 400) failures.push(\`submission/\${doc} unexpectedly short\`);
+  if (item.isSubmissionDoc && text.trim().length < 400) failures.push(\`\${item.label} unexpectedly short\`);
   for (const pat of FORBIDDEN_COMMERCIAL_VENDORS) {
-    if (pat.test(text)) failures.push(\`submission/\${doc} matches vendor denylist \${pat}\`);
+    if (pat.test(text)) failures.push(\`\${item.label} matches vendor denylist \${pat}\`);
   }
   const emails = text.match(REAL_EMAIL_RE);
-  if (emails) failures.push(\`submission/\${doc} contains non-placeholder email(s): \${emails.join(", ")}\`);
+  if (emails) failures.push(\`\${item.label} contains non-placeholder email(s): \${emails.join(", ")}\`);
   if (STRICT_FINAL) {
-    const strippedInlineCode = text.replace(/\`[^\`]*\\[FILL_IN[^\\]]*\\][^\`]*\`/g, "");
-    if (strippedInlineCode.includes("[FILL_IN")) failures.push(\`submission/\${doc} still has [FILL_IN placeholder\`);
+    const strippedInstructional = text.replace(/\`\\[FILL_IN(?::\\s*\\.\\.\\.)?\\]\`/g, "");
+    if (strippedInstructional.includes("[FILL_IN")) failures.push(\`\${item.label} still has [FILL_IN placeholder\`);
   }
 ${cityDocGuardBlock}
 }
+${cityFrontendGuardBlock}
 
 if (failures.length > 0) {
   console.error("SUBMISSION AUDIT FAILED:\\n" + failures.map((f) => "  - " + f).join("\\n"));
@@ -372,7 +402,7 @@ if (existsSync(cityReadme)) {
   );
   readmeTxt = readmeTxt.replace(
     /Export this city alone with `bun scripts\/export-city\.ts [^`]+`[^\n]*/g,
-    "This standalone repository contains ONLY this single city track.",
+    "This standalone repository contains ONLY this single city track. Keep this repository private until written organizer confirmation under Official Rules §16.",
   );
   writeFileSync(join(outDir, "README.md"), readmeTxt, "utf8");
 }

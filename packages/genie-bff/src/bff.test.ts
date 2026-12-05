@@ -168,6 +168,24 @@ describe("genie-bff contracts", () => {
     );
     expect(badTgtTranslate.status).toBe(400);
 
+    const badJson = await handle(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{broken-json",
+      }),
+    );
+    expect(badJson.status).toBe(400);
+
+    const nullJson = await handle(
+      new Request("http://localhost/api/translate/markdown", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "null",
+      }),
+    );
+    expect(nullJson.status).toBe(400);
+
     const okAnon = await handle(
       new Request("http://localhost/api/chat", {
         method: "POST",

@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -839,11 +840,11 @@ def _sanitize_sql_ident(name: str, fallback: str = "col") -> str:
 
 
 _IDENTIFIER_COL_RE = re.compile(
-    r"(?:^|_)(?:id|code|zip|postal|phone|gtfs|stop|route|trip|shape|service|parcel|permit|key|ref)(?:$|_)",
+    r"(?:^|_)(?:id|ids|code|codes|no|nr|name|names|zip|zipcode|postal|postcode|phone|tel|key|ref|sku|iban|isin)$",
     re.IGNORECASE,
 )
 _NUMERIC_METRIC_COL_RE = re.compile(
-    r"(?:^|_)(?:count|cnt|num|total|sum|avg|mean|min|max|qty|quantity|km|m|m2|ha|pct|percent|rate|cost|price|fee|kwh|mwh|gcal|minutes|seconds|hours|year|age|dbh|height|area|length|lat|lon|latitude|longitude)(?:$|_)",
+    r"(?:^|_)(?:count|cnt|num|total|sum|avg|mean|min|max|qty|quantity|seq|sequence|ridership|km|m|m2|ha|pct|percent|rate|cost|price|fee|kwh|mwh|gcal|minutes|seconds|hours|year|age|dbh|height|area|length|lat|lon|latitude|longitude)(?:$|_)",
     re.IGNORECASE,
 )
 
@@ -1056,8 +1057,8 @@ class TabularSQLWorkspace:
             )
         return "\n".join(parts)[:max_chars]
 
-    def execute_readonly_sql(self, sql: str, *, max_rows: int = 50) -> dict[str, Any]:
-        """Run a strictly read-only SELECT query guarded by SQLite's C-level authorizer."""
+    def execute_readonly_sql(self, sql: str, *, max_rows: int = 50, timeout_seconds: float = 2.0) -> dict[str, Any]:
+        """Run a strictly read-only SELECT query guarded by SQLite's C-level authorizer and a wall-clock timeout."""
         cleaned = sql.strip().rstrip(";")
         if not cleaned or not re.match(r"^(?:SELECT|WITH)\b", cleaned, flags=re.IGNORECASE):
             raise ValueError("Only read-only SELECT / WITH SQL queries are allowed.")
@@ -1075,7 +1076,13 @@ class TabularSQLWorkspace:
         def _authorizer(action: int, _arg1: Any, _arg2: Any, _db: Any, _trigger: Any) -> int:
             return sqlite3.SQLITE_OK if action in allowed_actions else sqlite3.SQLITE_DENY
 
+        deadline = time.monotonic() + max(0.05, float(timeout_seconds))
+
+        def _progress() -> int:
+            return 1 if time.monotonic() > deadline else 0
+
         self._conn.set_authorizer(_authorizer)
+        self._conn.set_progress_handler(_progress, 10_000)
         try:
             cur = self._conn.execute(cleaned)
             cols = [d[0] for d in (cur.description or [])]
@@ -1088,7 +1095,12 @@ class TabularSQLWorkspace:
                 "returned_count": len(rows),
                 "truncated": truncated,
             }
+        except sqlite3.OperationalError as exc:
+            if "interrupted" in str(exc).lower():
+                raise TimeoutError(f"SQL query exceeded {timeout_seconds:.1f}s execution limit.") from exc
+            raise
         finally:
+            self._conn.set_progress_handler(None, 0)
             self._conn.set_authorizer(None)
 
 
@@ -1221,14 +1233,17 @@ class ManifestBM25Index:
                     txt = f"CityJSON 3D buildings file {path.name}. Sample CityObjects: {', '.join(obj_ids)}"
                     chunks.append(IndexedChunk(sid, path.name, path, "CityJSON header", txt, tuple(_tokenize_bm25(f"{path.name} {txt}"))))
                 elif suf == ".geojson":
-                    geo = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-                    summary = analyze_geojson_features(geo)
-                    prop_keys = sorted({k for f in (geo.get("features") or [])[:25] for k in (f.get("properties") or {})})
-                    txt = (
-                        f"GeoJSON {path.name}: features={summary['feature_count']} geometries={summary['geometry_counts']} "
-                        f"crs={summary['metric_crs']} total_length_m={summary['total_length_m']} total_area_m2={summary['total_area_m2']} "
-                        f"property_keys={prop_keys}"
-                    )
+                    if path.stat().st_size > 50 * 1024 * 1024:
+                        txt = f"GeoJSON {path.name}: exceeds 50 MB BM25 summary cap ({path.stat().st_size} bytes)."
+                    else:
+                        geo = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+                        summary = analyze_geojson_features(geo)
+                        prop_keys = sorted({k for f in (geo.get("features") or [])[:25] for k in (f.get("properties") or {})})
+                        txt = (
+                            f"GeoJSON {path.name}: features={summary['feature_count']} geometries={summary['geometry_counts']} "
+                            f"crs={summary['metric_crs']} total_length_m={summary['total_length_m']} total_area_m2={summary['total_area_m2']} "
+                            f"property_keys={prop_keys}"
+                        )
                     chunks.append(IndexedChunk(sid, path.name, path, "GeoJSON summary", txt, tuple(_tokenize_bm25(f"{path.name} {txt}"))))
                 else:
                     with path.open("rb") as fh:

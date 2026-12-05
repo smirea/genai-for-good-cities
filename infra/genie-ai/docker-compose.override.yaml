@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # GENIE.AI Cities Edition Production Overlay (OSI-Permissive Profile)
 # Uses upstream ITU GENIE.AI service names (`arango-vector-db`, `tei`, `tei_reranker`, `vllm`,
-# `keycloak`, `otel-collector`, `victoriametrics`, `victoriatraces`) so layering over upstream
-# commit 0908ca9cba375af3abb3bc7c796a6dbad463bf92 cleanly pins ArangoDB to Apache-2.0 3.11.14
-# without port collisions or service version downgrades.
+# `keycloak`, `otel-collector`, `victoriametrics`, `victoriatraces`) and network (`genieai_network`)
+# so layering over upstream commit 0908ca9cba375af3abb3bc7c796a6dbad463bf92 cleanly pins ArangoDB
+# to Apache-2.0 3.11.14 (without 3.12's --experimental-vector-index flag) with zero port collisions.
 #
 # Run standalone (CPU-only local-grounded mode; leaves VLLM_LLM_ENDPOINT unset):
 #   docker compose -f infra/genie-ai/docker-compose.override.yaml up -d
@@ -16,11 +16,15 @@
 services:
   arango-vector-db:
     # Pin ArangoDB 3.11 Community (Apache-2.0; 3.12+ moved to source-available licensing).
+    # Override upstream's `--experimental-vector-index=true` flag, which 3.11 does not recognize.
     image: arangodb:3.11.14
+    command: !override ["arangod"]
     environment:
       ARANGO_ROOT_PASSWORD: ${ARANGO_PASSWORD:-change-me-local}
     ports:
       - "8529:8529"
+    networks:
+      - genieai_network
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8529/_api/version >/dev/null 2>&1"]
       interval: 15s
@@ -29,20 +33,26 @@ services:
 
   tei:
     image: ${TEI_EMBEDDING_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3}
-    command: ["--model-id", "${EMBEDDING_MODEL_ID:-BAAI/bge-large-en-v1.5}", "--port", "8081"]
+    profiles: !reset []
+    command: !override ["--model-id", "${EMBEDDING_MODEL_ID:-BAAI/bge-large-en-v1.5}", "--port", "8081"]
     ports:
       - "8081:8081"
+    networks:
+      - genieai_network
 
   tei_reranker:
     image: ${TEI_RERANKING_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3}
-    command: ["--model-id", "${RERANKER_MODEL_ID:-BAAI/bge-reranker-v2-m3}", "--port", "8082"]
+    profiles: !reset []
+    command: !override ["--model-id", "${RERANKER_MODEL_ID:-BAAI/bge-reranker-v2-m3}", "--port", "8082"]
     ports:
       - "8082:8082"
+    networks:
+      - genieai_network
 
   vllm:
     image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.29.0}
-    profiles: ["gpu"]
-    command:
+    profiles: !override ["gpu"]
+    command: !override
       - "--model"
       - "${VLLM_LLM_MODEL_ID:-ibm-granite/granite-4.1-8b}"
       - "--served-model-name"
@@ -60,10 +70,12 @@ services:
               capabilities: [gpu]
     ports:
       - "8000:8000"
+    networks:
+      - genieai_network
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    command: ["start-dev", "--import-realm"]
+    command: !override ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-change-me-local}
@@ -72,6 +84,8 @@ services:
       - ${REPO_ROOT:-../..}/infra/keycloak/realm-cities-template.json:/opt/keycloak/data/import/realm-cities.json:ro
     ports:
       - "8080:8080"
+    networks:
+      - genieai_network
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.152.0
@@ -79,16 +93,22 @@ services:
       - ${REPO_ROOT:-../..}/infra/observability/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
     ports:
       - "4318:4318"
+    networks:
+      - genieai_network
 
   victoriametrics:
     image: victoriametrics/victoria-metrics:v1.138.0
     ports:
       - "8428:8428"
+    networks:
+      - genieai_network
 
   victoriatraces:
     image: victoriametrics/victoria-traces:v0.9.2
     ports:
       - "10428:10428"
+    networks:
+      - genieai_network
 
   city-opea-overlay:
     image: python:3.12-slim
@@ -130,6 +150,8 @@ services:
       - "pip install --no-cache-dir uv && uv sync --frozen && uv run uvicorn projects.${CITY_ID:-pristina}.backend.app:app --host 0.0.0.0 --port 8888"
     ports:
       - "8888:8888"
+    networks:
+      - genieai_network
 
   genie-bff:
     image: oven/bun:1.4.5-alpine
@@ -150,6 +172,11 @@ services:
       - city-opea-overlay
     ports:
       - "3000:3000"
+    networks:
+      - genieai_network
+
+networks:
+  genieai_network: {}
 
 volumes:
   city_domain_data: {}

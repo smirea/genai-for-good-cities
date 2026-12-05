@@ -124,6 +124,17 @@ def test_store_ingest_retrieve_cite_and_retract_obeys_no_legacy_and_labels() -> 
     hits = store.hybrid_search("Tilia trees Parcel 1234/1", search_start=ss)
     assert [h.document_id for h in hits] == ["doc-okf"]
 
+    # Sticky graph names must never widen authorized graphs outside decoded.graphs.
+    ss_sticky_escape = encode_search_start(
+        "chunk",
+        labels=["transit", "review_status_approved"],
+        graphs=["OKF_demo_v1"],
+        no_legacy=False,
+        sticky=["GRAPH"],
+    )
+    escape_hits = store.hybrid_search("Bus route 4 East Sector", search_start=ss_sticky_escape)
+    assert all(h.graph_name == "OKF_demo_v1" for h in escape_hits)
+
     # Retraction removes the document from future retrieval immediately.
     retract_log = store.retract_document("doc-okf")
     assert retract_log.chunk_count == 1
@@ -474,7 +485,8 @@ def test_opea_adapters_arango_tei_otlp_translation_failover_and_upstream_patch()
         entities=["building-envelope"],
     )
 
-    # Verify /v1/documents/{id}/source returns 200 with original_language (no KeyError 500).
+    # Masked document IDs stay hidden across /v1/retrieval, /v1/reranking, /v1/dataprep/documents, and /v1/documents/{id}/source.
+    masked_set: set[str] = {"doc-arango-1"}
     arango_app = create_genie_app(
         city_id="metro_arango",
         title="Arango Test",
@@ -483,8 +495,19 @@ def test_opea_adapters_arango_tei_otlp_translation_failover_and_upstream_patch()
         auth_mode="dev",
         required_read_labels=["review_status_approved"],
         required_graphs=["OKF_demo_v1"],
+        masked_document_ids_provider=lambda: set(masked_set),
     )
     arango_client = TestClient(arango_app)
+    assert arango_client.get("/v1/documents/doc-arango-1/source").status_code == 404
+    r_ret_masked = arango_client.post("/v1/retrieval", json={"text": "wall insulation", "k": 5})
+    assert r_ret_masked.status_code == 200
+    assert all(c["document_id"] != "doc-arango-1" for c in r_ret_masked.json()["chunks"])
+    r_rr_masked = arango_client.post("/v1/reranking", json={"query": "wall insulation", "top_n": 3})
+    assert r_rr_masked.status_code == 200
+    assert all(c["document_id"] != "doc-arango-1" for c in r_rr_masked.json()["selected"])
+    masked_set.clear()
+
+    # Verify /v1/documents/{id}/source returns 200 with original_language (no KeyError 500).
     r_arango_src = arango_client.get("/v1/documents/doc-arango-1/source")
     assert r_arango_src.status_code == 200
     assert r_arango_src.json()["original_language"] == "uk"

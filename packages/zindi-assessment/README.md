@@ -17,7 +17,7 @@ Shared open-source (Apache-2.0) technical assessment harness for the [IEEE HT ×
 2. **Pre-Inference Budget Reservation (`GenerationGateway`):**
    - Reserves 1 call + `max_new_tokens` BEFORE invoking the model, reconciles raw generated tokens (including thinking tokens, retries, self-checks), and hard-fails before exceeding **15 calls** or **12,000 generated tokens per question**.
 3. **Non-Generative Analytical Tools Only (`tools.py`):**
-   - `pypdf` (BSD-3-Clause), `pdfplumber` (MIT), `openpyxl` (MIT), `pyproj` (MIT, location-aware metric CRS reprojection before buffers/areas), incremental streaming 3D BAG CityJSON / CityJSONSeq inspector (`EPSG:28992`), AST-safe math evaluator, unit conversions (`1 Gcal = 1.163 MWh`, `m³ -> kWh`, `C/pi -> DBH`, `m² -> ha`).
+   - `pdfplumber` (MIT), `pypdfium2` (Apache-2.0 / BSD-3-Clause) + optional Tesseract CTC OCR (Apache-2.0), `python-docx` (MIT), all-sheet `openpyxl` (MIT), `Pillow` (MIT-CMU), `pyproj` (MIT, location-aware metric CRS reprojection before buffers/areas/lengths), in-memory read-only SQLite `TabularSQLWorkspace` (full-scan typing preserving leading-zero GTFS IDs, `WITH RECURSIVE` with a 2-second execution timeout, `__row_num__` receipts), streaming 3D BAG CityJSON / CityJSONSeq inspector (`EPSG:28992`, `GroundSurface` footprint), Unicode-aware manifest-only BM25 retriever, AST-safe math evaluator, and deterministic unit conversions (`1 Gcal = 1.163 MWh`, `m³ -> kWh`, `C/pi -> DBH`, `m² -> ha`).
    - Strictly excludes generative helpers (no SmolDocling, TrOCR, TableFormer, or secondary generative translator).
 4. **Zero Custom Packages in Submission Notebook (`notebooks/ZindiSubmission.ipynb`):**
    - Compiled directly from `zindi_assessment/*.py` via `uv run python packages/zindi-assessment/scripts/build_notebook.py` with zero `zindi_assessment` or `genie_overlay` imports.
@@ -26,8 +26,8 @@ Shared open-source (Apache-2.0) technical assessment harness for the [IEEE HT ×
 1. Log in to Zindi with your team account, join the challenge, and download `Train.csv`, `Test.csv`, `SourceManifest.csv`, `AllowedDatasets.csv`, `SampleSubmission.md`, and `SourceMaterials.zip` into `packages/zindi-assessment/data/raw/` (extract `SourceMaterials.zip` into `packages/zindi-assessment/data/raw/sources/`).
 2. Run A/B model comparison on `Train.csv`:
    - Profile A: `ZINDI_MODEL_ID=Qwen/Qwen3-1.7B` + deterministic tools + optional Tesseract (Apache-2.0) OCR.
-   - Profile B: `ZINDI_MODEL_ID=Qwen/Qwen3.5-2B` (promote B only if overall Train score >= A, no domain regresses > 2 points, and clean-kernel execution succeeds on pinned public wheels).
-3. Generate `outputs/Submission.md` using `notebooks/ZindiSubmission.ipynb` with `ZINDI_USE_LIVE_MODEL=1`, inspect the validation report, and upload manually on Zindi.
+   - Profile B: `ZINDI_MODEL_ID=Qwen/Qwen3.5-2B` (promote B only if overall Train score > 0 and >= A, no domain regresses > 2 points, and clean-kernel execution succeeds on public wheels).
+3. Generate `outputs/Submission.md` either via CLI (`ZINDI_USE_LIVE_MODEL=1 ZINDI_MODEL_ID=Qwen/Qwen3-1.7B ZINDI_MODEL_REVISION=<40-char-sha> ZINDI_DATA_DIR=./packages/zindi-assessment/data/raw ZINDI_OUTPUT_MD=./outputs/live_profile_a/Submission.md uv run python -m zindi_assessment`) or by running all cells of `notebooks/ZindiSubmission.ipynb` on a GPU kernel with `ZINDI_USE_LIVE_MODEL=1`, inspect the validation report (`upload_ready: true`, `revision_pinned: true`), and upload manually on Zindi.
 
 ## Verification Status
 - `BUILT_SYNTHETIC`: Verified end-to-end on synthetic multi-domain fixtures (transport headway & metric buffer, 3D BAG CityJSON EPSG:28992 height/footprint, gas m³->kWh + VAT payback, *Tilia* DBH `C/pi`, snapshot precedence, abstention) and verified standalone execution of `notebooks/ZindiSubmission.ipynb` from an empty temporary directory.

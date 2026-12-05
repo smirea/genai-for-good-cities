@@ -40,6 +40,13 @@ def decide_promotion(
     *,
     max_domain_regression: float = 0.02,
 ) -> PromotionDecision:
+    if score_b.get("overall", 0.0) <= 0.0:
+        return PromotionDecision(
+            promote_b=False,
+            reason=f"Profile B overall ({score_b.get('overall', 0.0):.4f}) is non-positive; refusing promotion on zero score.",
+            score_a=score_a,
+            score_b=score_b,
+        )
     if score_b.get("overall", 0.0) < score_a.get("overall", 0.0):
         return PromotionDecision(
             promote_b=False,

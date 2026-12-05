@@ -95,38 +95,42 @@ for (const city of CITIES) {
   }
 
   const subDir = join(cityDir, "submission");
-  for (const doc of REQUIRED_DOSSIER_FILES) {
-    const p = join(subDir, doc);
+  const docsToAudit: Array<{ label: string; path: string; isSubmissionDoc: boolean }> = [
+    ...REQUIRED_DOSSIER_FILES.map((doc) => ({ label: `submission/${doc}`, path: join(subDir, doc), isSubmissionDoc: true })),
+    { label: "README.md", path: join(cityDir, "README.md"), isSubmissionDoc: false },
+  ];
+  for (const item of docsToAudit) {
+    const p = item.path;
     if (!existsSync(p)) {
-      failures.push(`${city}: missing submission/${doc}`);
+      failures.push(`${city}: missing ${item.label}`);
       continue;
     }
     const text = readFileSync(p, "utf8");
-    if (text.trim().length < 400) {
-      failures.push(`${city}: submission/${doc} is unexpectedly short (${text.trim().length} chars)`);
+    if (item.isSubmissionDoc && text.trim().length < 400) {
+      failures.push(`${city}: ${item.label} is unexpectedly short (${text.trim().length} chars)`);
     }
     for (const pat of FORBIDDEN_COMMERCIAL_VENDORS) {
       if (pat.test(text)) {
-        failures.push(`${city}: submission/${doc} matches commercial cloud/API vendor denylist ${pat}`);
+        failures.push(`${city}: ${item.label} matches commercial cloud/API vendor denylist ${pat}`);
       }
     }
     const emails = text.match(REAL_EMAIL_RE);
     if (emails) {
-      failures.push(`${city}: submission/${doc} contains potential real PII email(s): ${emails.join(", ")} (Rules §16B)`);
+      failures.push(`${city}: ${item.label} contains potential real PII email(s): ${emails.join(", ")} (Rules §16B)`);
     }
     if (STRICT_FINAL) {
-      // Ignore backtick-quoted instructional mentions like `[FILL_IN]` while catching real unfilled placeholders.
-      const strippedInlineCode = text.replace(/`[^`]*\[FILL_IN[^\]]*\][^`]*`/g, "");
-      if (strippedInlineCode.includes("[FILL_IN")) {
-        failures.push(`${city}: submission/${doc} still contains [FILL_IN placeholder (--strict-final enabled)`);
+      // Exempt ONLY exact instructional literals (`[FILL_IN]` or `[FILL_IN: ...]`), NOT real unfilled slots like `[FILL_IN: role summary...]`.
+      const strippedInstructional = text.replace(/`\[FILL_IN(?::\s*\.\.\.)?\]`/g, "");
+      if (strippedInstructional.includes("[FILL_IN")) {
+        failures.push(`${city}: ${item.label} still contains [FILL_IN placeholder (--strict-final enabled)`);
       }
     }
     if (city === "pristina") {
       if (!text.includes("1244")) {
-        failures.push(`pristina: submission/${doc} missing UNSCR 1244 (1999) footnote`);
+        failures.push(`pristina: ${item.label} missing UNSCR 1244 (1999) footnote`);
       }
       if (/\bKosovo\s+is\s+a\s+country\b/i.test(text) || /\bcountry\s+of\s+Kosovo\b/i.test(text)) {
-        failures.push(`pristina: submission/${doc} refers to Kosovo as a country`);
+        failures.push(`pristina: ${item.label} refers to Kosovo as a country`);
       }
     }
   }

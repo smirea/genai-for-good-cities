@@ -63,6 +63,18 @@ function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, 
   });
 }
 
+async function readJsonObject(req: Request, traceId: string): Promise<Record<string, unknown> | Response> {
+  try {
+    const parsed: unknown = await req.json();
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return jsonResponse({ detail: "INVALID_JSON_OBJECT" }, 400, { "x-trace-id": traceId });
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ detail: "INVALID_JSON_BODY" }, 400, { "x-trace-id": traceId });
+  }
+}
+
 export function createBffHandler(manifest: CityManifest, options: BffOptions = {}) {
   const opeaUrl = (options.opeaUrl ?? process.env.GENIE_OPEA_URL ?? `http://127.0.0.1:${manifest.ports.opea}`).replace(
     /\/+$/,
@@ -233,7 +245,9 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
       if (!isLoopback && process.env.GENIE_DEV_ALLOW_REMOTE_TOKEN !== "1") {
         return jsonResponse({ detail: "DEV_TOKEN_LOOPBACK_ONLY" }, 403);
       }
-      const body = (await req.json()) as { sub?: string; name?: string; roles?: string[] };
+      const bodyOrErr = await readJsonObject(req, traceId);
+      if (bodyOrErr instanceof Response) return bodyOrErr;
+      const body = bodyOrErr as { sub?: string; name?: string; roles?: string[] };
       const validRoleIds = new Set(manifest.roles.map((r) => r.id));
       const requestedRoles = Array.isArray(body.roles) ? body.roles : [];
       const invalid = requestedRoles.filter((r) => !validRoleIds.has(r));
@@ -284,7 +298,9 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
     if (url.pathname === "/api/chat" && req.method === "POST") {
       const actor = await authenticate(req, allowAnon);
       if (actor instanceof Response) return actor;
-      const body = (await req.json()) as Record<string, unknown>;
+      const bodyOrErr = await readJsonObject(req, traceId);
+      if (bodyOrErr instanceof Response) return bodyOrErr;
+      const body = bodyOrErr;
       const ctx = (body.context && typeof body.context === "object" ? { ...(body.context as Record<string, unknown>) } : {}) as Record<
         string,
         unknown
@@ -337,7 +353,9 @@ export function createBffHandler(manifest: CityManifest, options: BffOptions = {
     if (url.pathname === "/api/translate/markdown" && req.method === "POST") {
       const actor = await authenticate(req, allowAnon);
       if (actor instanceof Response) return actor;
-      const body = (await req.json()) as Record<string, unknown>;
+      const bodyOrErr = await readJsonObject(req, traceId);
+      if (bodyOrErr instanceof Response) return bodyOrErr;
+      const body = bodyOrErr;
       const srcLang = typeof body.source_language === "string" ? body.source_language.trim().toLowerCase() : "en";
       const tgtLang = typeof body.target_language === "string" ? body.target_language.trim().toLowerCase() : "en";
       const allowed = new Set([...manifest.supported_languages.map((l) => l.toLowerCase()), "en"]);

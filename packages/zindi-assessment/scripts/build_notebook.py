@@ -43,9 +43,11 @@ def build_notebook(output_path: Path = OUT_NB) -> Path:
   - Experimental Profile B (kept out of primary submission until live A/B passes): `Qwen/Qwen3.5-2B` (2,274,069,824 params, Apache-2.0; requires `transformers>=5.2.0`; text-only invocation in this notebook unless vision tensors are explicitly enabled)
 - **Live Profile A Run Command (fresh output directory, upload generated `Submission.md`, NOT `SampleSubmission.md`):**
   ```bash
-  ZINDI_USE_LIVE_MODEL=1 ZINDI_MODEL_ID=Qwen/Qwen3-1.7B ZINDI_DATA_DIR=./data/raw \
-    ZINDI_OUTPUT_MD=./outputs/live_profile_a/Submission.md python run_zindi_notebook.py
+  ZINDI_USE_LIVE_MODEL=1 ZINDI_MODEL_ID=Qwen/Qwen3-1.7B ZINDI_MODEL_REVISION=<40-char-hf-commit-sha> \
+    ZINDI_DATA_DIR=./data/raw ZINDI_OUTPUT_MD=./outputs/live_profile_a/Submission.md \
+    uv run python -m zindi_assessment
   ```
+  (Or execute all cells of this self-contained `ZindiSubmission.ipynb` directly on a Kaggle/Colab GPU kernel with zero custom packages.)
 - **Hard Per-Question Budget Guard:** Maximum **15 model calls** and **12,000 generated tokens** per question (clamped at initialization, pre-inference reservation + post-inference reconciliation including thinking tokens, tool-use steps, and self-checks). Thinking mode is disabled by default (`enable_thinking=False`) and `<think>` blocks are stripped before writing answers.
 - **Non-Generative Analytical Tools Only:** `pdfplumber`, `pypdfium2` + optional Tesseract CTC OCR, `python-docx`, all-sheet `openpyxl`, in-memory read-only SQLite `TabularSQLWorkspace` (full-scan typing preserving leading-zero GTFS IDs, `WITH RECURSIVE`, `__row_num__` receipts), `pyproj` metric GeoJSON analyzer (LineString/Polygon/buffer), streaming CityJSON/CityJSONSeq (`GroundSurface` footprint), Unicode-aware manifest-only BM25 retriever, AST-safe calculator. Zero GPL rasterizers; no SmolDocling, TrOCR, or TableFormer.
 - **Strict Train/Test Separation & Fingerprinted Checkpointing:** Test questions and sources are strictly inference-only. Checkpoints fingerprint `(model_id, model_revision, runtime_mode, data hashes, settings)` and automatically retry error rows. Running on `Test.csv` without `ZINDI_USE_LIVE_MODEL=1` redirects `Submission.md` to `Submission.offline_smoke.md` so stub excerpts can never be uploaded by mistake.
@@ -163,6 +165,7 @@ def build_hf_invoker(
         )
         model.eval()
         tokenizer = getattr(processor, "tokenizer", processor)
+        resolved_revision = str(getattr(model.config, "_commit_hash", "") or revision)
 
         def _invoke_vlm(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
             torch.manual_seed(call_seed)
@@ -202,7 +205,7 @@ def build_hf_invoker(
                 thinking_token_count=thinking_tokens,
             )
 
-        return _invoke_vlm
+        return _invoke_vlm, resolved_revision
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -214,6 +217,7 @@ def build_hf_invoker(
         device_map="auto",
     )
     model.eval()
+    resolved_revision = str(getattr(model.config, "_commit_hash", "") or revision)
 
     def _invoke_text(prompt: str, max_new_tokens: int, call_seed: int) -> RawModelOutput:
         torch.manual_seed(call_seed)
@@ -253,16 +257,20 @@ def build_hf_invoker(
             thinking_token_count=thinking_tokens,
         )
 
-    return _invoke_text
+    return _invoke_text, resolved_revision
 
 
 def run_submission():
     gateway = GenerationGateway(model_id=MODEL_ID, seed=SEED)
-    invoker = (
-        build_hf_invoker(MODEL_ID, seed=SEED, enable_thinking=ENABLE_THINKING_ON_MATH, revision=MODEL_REVISION)
-        if USE_LIVE_HF_MODEL
-        else None
-    )
+    if USE_LIVE_HF_MODEL:
+        invoker, resolved_revision = build_hf_invoker(
+            MODEL_ID,
+            seed=SEED,
+            enable_thinking=ENABLE_THINKING_ON_MATH,
+            revision=MODEL_REVISION,
+        )
+    else:
+        invoker, resolved_revision = None, MODEL_REVISION
     if not TEST_CSV.exists() or not MANIFEST_CSV.exists():
         print(
             f"Official Zindi files not yet present at {DATA_DIR}. "
@@ -281,12 +289,17 @@ def run_submission():
         enable_thinking=ENABLE_THINKING_ON_MATH,
         allow_offline_test_output=ALLOW_OFFLINE_SMOKE,
         resume_from_checkpoint=RESUME_CHECKPOINT,
-        model_revision=MODEL_REVISION,
+        model_revision=resolved_revision,
     )
     if report.get("offline_smoke_redirect"):
         print(
             "DO NOT UPLOAD: ZINDI_USE_LIVE_MODEL=0 diverted test output to "
             f"{report['output_path']} so offline stub excerpts are never uploaded as Submission.md."
+        )
+    elif not report.get("revision_pinned"):
+        print(
+            f"DO NOT UPLOAD: model_revision='{report.get('model_revision')}' is not a pinned commit SHA. "
+            "Set ZINDI_MODEL_REVISION=<40-char-sha> before final submission."
         )
     elif not report.get("upload_ready"):
         print(

@@ -5,6 +5,7 @@ container image, and default AI model in this repository is verified against the
 Challenge Official Rules §9 permissive non-copyleft OSI allowlist.
 
 Upstream ITU/UNICC GENIE.AI (Apache-2.0) commit pinned: `0908ca9cba375af3abb3bc7c796a6dbad463bf92`.
+Platform-specific optional JS native bindings (e.g. `@esbuild/*`, `@rollup/rollup-*`, `@oxlint/binding-*`, `fsevents`) are audited locally on every host OS against the same OSI-permissive allowlist and omitted from the table below so macOS and Linux CI inventories remain byte-identical.
 
 ## MODEL (6)
 
@@ -103,7 +104,7 @@ Upstream ITU/UNICC GENIE.AI (Apache-2.0) commit pinned: `0908ca9cba375af3abb3bc7
 | `uvicorn` | `0.55.0` | BSD-3-Clause |  |
 | `zipp` | `4.1.2` | MIT |  |
 
-## JS (42)
+## JS (38)
 
 | Name | Version | License | Notes |
 | --- | --- | --- | --- |
@@ -111,10 +112,7 @@ Upstream ITU/UNICC GENIE.AI (Apache-2.0) commit pinned: `0908ca9cba375af3abb3bc7
 | `@babel/helper-validator-identifier` | `7.29.17` | MIT |  |
 | `@babel/parser` | `7.29.17` | MIT |  |
 | `@babel/types` | `7.29.17` | MIT |  |
-| `@esbuild/darwin-arm64` | `0.25.12` | MIT |  |
 | `@jridgewell/sourcemap-codec` | `1.6.0` | MIT |  |
-| `@oxlint/binding-darwin-arm64` | `1.96.0` | MIT |  |
-| `@rollup/rollup-darwin-arm64` | `4.70.0` | MIT |  |
 | `@types/bun` | `1.4.5` | MIT |  |
 | `@types/estree` | `1.0.11` | MIT |  |
 | `@types/node` | `26.6.11` | MIT |  |
@@ -134,7 +132,6 @@ Upstream ITU/UNICC GENIE.AI (Apache-2.0) commit pinned: `0908ca9cba375af3abb3bc7
 | `esbuild` | `0.25.12` | MIT |  |
 | `estree-walker` | `2.0.2` | MIT |  |
 | `fdir` | `6.5.0` | MIT |  |
-| `fsevents` | `2.3.3` | MIT |  |
 | `jose` | `6.2.19` | MIT |  |
 | `magic-string` | `0.30.21` | MIT |  |
 | `nanoid` | `3.3.20` | MIT |  |

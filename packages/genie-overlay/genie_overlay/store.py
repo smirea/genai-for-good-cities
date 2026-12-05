@@ -2,6 +2,7 @@
 """Hybrid dense + BM25 + graph KnowledgeStore with SQLite local and ArangoDB 3.11 OPEA adapters."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -141,7 +142,8 @@ class SQLiteHybridStore:
         self.db_path = str(db_path)
         self.filter_strategy = filter_strategy.upper()
         self.tei_client = tei_client or TEIEmbeddingClient()
-        self.embedding_backend = "tei-http" if self.tei_client.enabled else "local-hash-256d"
+        # SQLiteHybridStore always uses deterministic local feature-hash embeddings.
+        self.embedding_backend = "local-hash-256d"
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
@@ -426,7 +428,10 @@ class SQLiteHybridStore:
         traversal_max_returned: int = 3,
     ) -> list[RetrievedChunk]:
         decoded = decode_search_start(search_start)
-        allowed_graphs = set(decoded.graphs) | set(decoded.sticky)
+        allowed_graphs = set(decoded.graphs)
+        sticky_graphs = (set(decoded.sticky) & allowed_graphs) if allowed_graphs else set(decoded.sticky)
+        if decoded.no_legacy:
+            sticky_graphs.discard("GRAPH")
 
         cur = self._conn.cursor()
         all_rows = cur.execute("SELECT * FROM chunks").fetchall()
@@ -495,7 +500,7 @@ class SQLiteHybridStore:
             lexical_norm = min(1.0, l_score / 8.0) if l_score > 0 else 0.0
             signal_strength = min(1.0, max(d_score * 1.4, lexical_norm))
             combined = (0.45 * (rrf / max_rrf) + 0.35 * d_score + 0.20 * lexical_norm) * (0.35 + 0.65 * signal_strength)
-            if decoded.sticky and r["graph_name"] in decoded.sticky:
+            if sticky_graphs and r["graph_name"] in sticky_graphs:
                 combined = min(1.0, combined + 0.05)
             if combined < score_threshold:
                 continue
@@ -619,7 +624,38 @@ class ArangoHybridStore:
             json={"query": query, "bindVars": bind_vars or {}},
         )
         resp.raise_for_status()
-        return list(resp.json().get("result", []))
+        payload = resp.json()
+        rows: list[Any] = list(payload.get("result", []))
+        cursor_id = payload.get("id")
+        has_more = bool(payload.get("hasMore"))
+        try:
+            while has_more and cursor_id:
+                nxt = self._request("PUT", f"/_db/{self.db_name}/_api/cursor/{cursor_id}")
+                nxt.raise_for_status()
+                payload = nxt.json()
+                rows.extend(payload.get("result", []))
+                has_more = bool(payload.get("hasMore"))
+                cursor_id = payload.get("id") or cursor_id
+        except Exception:
+            if cursor_id:
+                with contextlib.suppress(Exception):
+                    self._request("DELETE", f"/_db/{self.db_name}/_api/cursor/{cursor_id}")
+            raise
+        return rows
+
+    def _discover_graphs(self) -> list[str]:
+        discovered = set(self._known_graphs)
+        with contextlib.suppress(Exception):
+            resp = self._request("GET", f"/_db/{self.db_name}/_api/collection?excludeSystem=true")
+            if resp.status_code == 200:
+                data = resp.json()
+                for col in data.get("result", []) if isinstance(data, dict) else []:
+                    name = str(col.get("name", "")) if isinstance(col, dict) else ""
+                    if name.endswith("_SOURCE") and len(name) > len("_SOURCE"):
+                        gname = name[: -len("_SOURCE")]
+                        discovered.add(gname)
+                        self._known_graphs.add(gname)
+        return sorted(discovered)
 
     def health_check(self) -> dict[str, Any]:
         resp = self._request("GET", "/_api/version")
@@ -756,7 +792,7 @@ class ArangoHybridStore:
 
     def retract_document(self, document_id: str) -> IngestionLogEntry:
         removed = 0
-        for safe in list(self._known_graphs):
+        for safe in self._discover_graphs():
             src_col = f"{safe}_SOURCE"
             edge_col = f"{safe}_EDGES"
             try:
@@ -785,7 +821,7 @@ class ArangoHybridStore:
         )
 
     def list_documents(self, graph_name: str | None = None) -> list[dict[str, Any]]:
-        graphs = [re.sub(r"[^A-Za-z0-9_]", "_", graph_name)] if graph_name else sorted(self._known_graphs)
+        graphs = [re.sub(r"[^A-Za-z0-9_]", "_", graph_name)] if graph_name else self._discover_graphs()
         docs_by_id: dict[str, dict[str, Any]] = {}
         for safe in graphs:
             src_col = f"{safe}_SOURCE"
@@ -807,7 +843,7 @@ class ArangoHybridStore:
 
     def get_document_chunks(self, document_id: str) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        for safe in sorted(self._known_graphs):
+        for safe in self._discover_graphs():
             src_col = f"{safe}_SOURCE"
             try:
                 rows = self._aql(
@@ -829,12 +865,32 @@ class ArangoHybridStore:
                 raise
         return out
 
-    def query_bm25_view(self, query_text: str, k: int = 10, graph_name: str | None = None) -> list[dict[str, Any]]:
+    def query_bm25_view(
+        self,
+        query_text: str,
+        k: int = 10,
+        graph_name: str | None = None,
+        req_labels: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         safe = re.sub(r"[^A-Za-z0-9_]", "_", graph_name or self.graph_name)
+        req_lower = [lbl.lower() for lbl in (req_labels or [])]
+        bind_vars: dict[str, Any] = {"q": query_text, "k": k}
+        label_clause = ""
+        if req_lower:
+            op_cond = (
+                "LENGTH(INTERSECTION(all_lbls, @req_labels)) == LENGTH(@req_labels)"
+                if self.filter_strategy == "AND"
+                else "LENGTH(INTERSECTION(all_lbls, @req_labels)) > 0"
+            )
+            label_clause = (
+                "  LET all_lbls = (FOR l IN APPEND(doc.category_labels || [], doc.service_labels || []) RETURN LOWER(l))\n"
+                f"  FILTER {op_cond}\n"
+            )
+            bind_vars["req_labels"] = req_lower
         aql = f"""
         FOR doc IN `{safe}_BM25_VIEW`
           SEARCH ANALYZER(doc.text IN TOKENS(@q, 'text_en'), 'text_en')
-          SORT BM25(doc) DESC
+{label_clause}          SORT BM25(doc) DESC
           LIMIT @k
           RETURN {{
             chunk_id: doc._key,
@@ -853,7 +909,7 @@ class ArangoHybridStore:
             bm25_score: BM25(doc)
           }}
         """
-        return self._aql(aql, {"q": query_text, "k": k})
+        return self._aql(aql, bind_vars)
 
     def _matches_labels(
         self,
@@ -885,25 +941,32 @@ class ArangoHybridStore:
         traversal_max_returned: int = 5,
     ) -> list[RetrievedChunk]:
         decoded = decode_search_start(search_start)
-        base_graphs = decoded.graphs or [graph_name]
-        target_graphs = list(dict.fromkeys([*base_graphs, *decoded.sticky]))
+        base_graphs = list(decoded.graphs) if decoded.graphs else [graph_name]
+        target_graphs = list(dict.fromkeys(base_graphs))
         if decoded.no_legacy:
             target_graphs = [g for g in target_graphs if g != "GRAPH"]
         if not target_graphs:
             return []
+        sticky_graphs = set(decoded.sticky) & set(target_graphs)
 
         q_vec = self._embed(query)
         cand_map: dict[str, dict[str, Any]] = {}
         bm25_ranks: dict[str, int] = {}
         bm25_raw: dict[str, float] = {}
         req_labels_lower = [lbl.lower() for lbl in decoded.labels]
+        dense_cap = max(fetch_k * 25, 5000)
 
         for g in target_graphs:
             safe = re.sub(r"[^A-Za-z0-9_]", "_", g)
             self._known_graphs.add(safe)
-            # 1. ArangoSearch BM25 view query.
+            # 1. ArangoSearch BM25 view query (label filter runs before LIMIT so non-matching drafts never starve hits).
             try:
-                bm25_rows = self.query_bm25_view(query, k=max(fetch_k, k * 2), graph_name=safe)
+                bm25_rows = self.query_bm25_view(
+                    query,
+                    k=max(fetch_k, k * 2),
+                    graph_name=safe,
+                    req_labels=decoded.labels or None,
+                )
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code == 404:
                     bm25_rows = []
@@ -919,7 +982,7 @@ class ArangoHybridStore:
                 bm25_ranks[cid] = min(bm25_ranks.get(cid, rank_idx), rank_idx)
                 bm25_raw[cid] = max(bm25_raw.get(cid, 0.0), float(row.get("bm25_score") or 0.0))
 
-            # 2. Label-filtered collection scan for dense TEI vector similarity (ArangoDB 3.11 Apache-2.0).
+            # 2. Label-filtered collection scan for dense TEI vector similarity (ArangoDB 3.11 Apache-2.0, up to 5,000/graph).
             try:
                 if req_labels_lower:
                     op_cond = (
@@ -933,11 +996,11 @@ class ArangoHybridStore:
                         f"FILTER {op_cond} "
                         "LIMIT @lim RETURN doc"
                     )
-                    dense_pool = self._aql(dense_aql, {"req_labels": req_labels_lower, "lim": max(fetch_k * 5, 200)})
+                    dense_pool = self._aql(dense_aql, {"req_labels": req_labels_lower, "lim": dense_cap})
                 else:
                     dense_pool = self._aql(
                         f"FOR doc IN `{safe}_SOURCE` LIMIT @lim RETURN doc",
-                        {"lim": max(fetch_k * 5, 200)},
+                        {"lim": dense_cap},
                     )
                 for row in dense_pool:
                     cid = str(row.get("chunk_id") or row.get("_key"))
@@ -970,7 +1033,7 @@ class ArangoHybridStore:
                 + (lexical_weight / (rrf_k + bm25_ranks[cid]) if cid in bm25_ranks else 0.0)
             )
             combined = 0.5 * (dense_weight * d_score + lexical_weight * l_score) + 0.5 * min(1.0, rrf * (rrf_k + 1))
-            if decoded.sticky and row.get("graph_name") in decoded.sticky:
+            if sticky_graphs and row.get("graph_name") in sticky_graphs:
                 combined = min(1.0, combined + 0.08)
             scored.append(
                 RetrievedChunk(

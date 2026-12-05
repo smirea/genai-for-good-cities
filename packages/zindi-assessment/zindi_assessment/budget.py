@@ -148,6 +148,19 @@ class GenerationGateway:
         led = self.ledger(question_id)
         return max(0, self.max_calls - led.calls_used)
 
+    def record_restored_usage(self, question_id: str, *, calls_used: int, tokens_generated: int) -> None:
+        if calls_used < 0 or calls_used > self.max_calls:
+            raise BudgetExceededError(
+                f"[{question_id}] Checkpoint calls_used={calls_used} exceeds limit {self.max_calls}."
+            )
+        if tokens_generated < 0 or tokens_generated > self.max_generated_tokens:
+            raise BudgetExceededError(
+                f"[{question_id}] Checkpoint tokens_generated={tokens_generated} exceeds limit {self.max_generated_tokens}."
+            )
+        led = self.ledger(question_id)
+        led.calls_used = calls_used
+        led.tokens_generated = tokens_generated
+
     def generate(
         self,
         *,

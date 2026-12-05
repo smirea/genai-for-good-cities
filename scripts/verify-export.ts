@@ -84,6 +84,20 @@ for (const city of cities) {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         if (entry.name === "node_modules" || entry.name === ".venv" || entry.name === "__pycache__" || entry.name === "dist" || entry.name === ".git") continue;
         const full = join(dir, entry.name);
+        const baseLower = entry.name.toLowerCase();
+        if (
+          baseLower.endsWith(".db") ||
+          baseLower.endsWith(".db-wal") ||
+          baseLower.endsWith(".db-shm") ||
+          baseLower.endsWith(".sqlite3") ||
+          baseLower.endsWith(".sqlite3-wal") ||
+          baseLower.endsWith(".sqlite3-shm") ||
+          baseLower === ".env" ||
+          baseLower === ".env.local" ||
+          /^\.env\..*\.local$/i.test(baseLower)
+        ) {
+          throw new Error(`Runtime state/secret file leaked into ${city} export: '${full.slice(tmp.length + 1)}'`);
+        }
         const relLower = full.slice(tmp.length + 1).toLowerCase();
         for (const other of otherCities) {
           if (relLower.includes(other)) {

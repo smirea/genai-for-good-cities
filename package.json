@@ -12,7 +12,7 @@
   "scripts": {
     "typecheck": "bun check",
     "lint": "bunx oxlint .",
-    "lint:py": "uv run ruff check packages projects scripts",
+    "lint:py": "uv run ruff check packages projects infra",
     "test": "bun test packages scripts",
     "test:py": "uv run pytest -q",
     "audit:licenses": "bun scripts/audit-licenses.ts",

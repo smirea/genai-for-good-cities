@@ -114,12 +114,16 @@ print(json.dumps(entries))
   return { entries, failures };
 }
 
-function auditJsPackages(): { entries: LicenseEntry[]; failures: string[] } {
+const PLATFORM_SPECIFIC_JS_RE =
+  /^(?:fsevents|@(?:esbuild|rollup|oxlint|swc|parcel|tailwindcss)\/.*(?:darwin|linux|win32|freebsd|openbsd|netbsd|android|sunos|aix|s390x|ppc64|riscv64|arm64|x64|ia32|musl|gnu|msvc|universal))/i;
+
+function auditJsPackages(): { entries: LicenseEntry[]; failures: string[]; hostSpecificCount: number } {
   const entries: LicenseEntry[] = [];
   const failures: string[] = [];
+  let hostSpecificCount = 0;
   const bunCache = join(ROOT, "node_modules", ".bun");
   if (!existsSync(bunCache)) {
-    return { entries, failures: ["node_modules/.bun not found; run bun install first"] };
+    return { entries, failures: ["node_modules/.bun not found; run bun install first"], hostSpecificCount: 0 };
   }
   const seen = new Set<string>();
   for (const dir of readdirSync(bunCache)) {
@@ -151,12 +155,18 @@ function auditJsPackages(): { entries: LicenseEntry[]; failures: string[] } {
         if (!check.ok) {
           failures.push(`js/${key}: ${check.reason}`);
         }
+        // Still audit every host-OS native binding above, but omit OS/arch-specific optional bindings
+        // from the cross-platform THIRD_PARTY.md table so macOS and Ubuntu Linux CI stay byte-identical.
+        if (PLATFORM_SPECIFIC_JS_RE.test(parsed.name)) {
+          hostSpecificCount += 1;
+          continue;
+        }
         entries.push({ ecosystem: "js", name: parsed.name, version: parsed.version, license: lic });
       }
     }
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
-  return { entries, failures };
+  return { entries, failures, hostSpecificCount };
 }
 
 function auditFontsModelsContainers(): { entries: LicenseEntry[]; failures: string[] } {
@@ -223,6 +233,7 @@ function renderThirdPartyNotice(entries: LicenseEntry[]): string {
     "Challenge Official Rules §9 permissive non-copyleft OSI allowlist.",
     "",
     "Upstream ITU/UNICC GENIE.AI (Apache-2.0) commit pinned: `0908ca9cba375af3abb3bc7c796a6dbad463bf92`.",
+    "Platform-specific optional JS native bindings (e.g. `@esbuild/*`, `@rollup/rollup-*`, `@oxlint/binding-*`, `fsevents`) are audited locally on every host OS against the same OSI-permissive allowlist and omitted from the table below so macOS and Linux CI inventories remain byte-identical.",
     "",
   ];
   for (const eco of ["model", "container", "font", "python", "js"] as const) {
@@ -267,5 +278,5 @@ if (rendered !== existing) {
   }
 }
 console.log(
-  `LICENSE AUDIT PASSED: ${py.entries.length} Python, ${js.entries.length} JS/TS, ${assets.entries.length} models/containers/fonts audited (0 disallowed licenses). ${noticeNote}`,
+  `LICENSE AUDIT PASSED: ${py.entries.length} Python, ${js.entries.length} cross-platform JS/TS (+${js.hostSpecificCount} host-OS bindings), ${assets.entries.length} models/containers/fonts audited (0 disallowed licenses). ${noticeNote}`,
 );

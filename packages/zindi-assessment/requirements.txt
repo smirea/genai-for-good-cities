@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Pinned OSI-permissive dependencies for ZindiSubmission.ipynb (Profile A: Qwen/Qwen3-1.7B)
+# Bounded OSI-permissive dependency ranges for ZindiSubmission.ipynb (Profile A: Qwen/Qwen3-1.7B; exact lock in repo uv.lock)
 # Non-generative analytical tools (all Apache-2.0 / MIT / BSD):
 pdfplumber>=0.11.5,<0.12
 pypdfium2>=4.30.0,<5.0

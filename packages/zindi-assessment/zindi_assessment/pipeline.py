@@ -37,6 +37,8 @@ from zindi_assessment.tools import (
     safe_eval_math,
 )
 
+PIPELINE_VERSION = "2026.12.r3"
+
 
 @dataclass(frozen=True)
 class QuestionRow:
@@ -542,6 +544,8 @@ def _deterministic_tool_solve(
                             break
             if m_buf and poly:
                 try:
+                    if fpath.stat().st_size > 50 * 1024 * 1024:
+                        continue
                     geojson = json.loads(fpath.read_text(encoding="utf-8"))
                     has_points = any((f.get("geometry") or {}).get("type") == "Point" for f in geojson.get("features", []))
                     if has_points:
@@ -560,6 +564,8 @@ def _deterministic_tool_solve(
     for sid, fpath in geojson_files:
         if any(kw in q_low for kw in ("length", "distance", "kilometer", "kilometre", "km", "area", "hectare", "perimeter")):
             try:
+                if fpath.stat().st_size > 50 * 1024 * 1024:
+                    continue
                 geo = json.loads(fpath.read_text(encoding="utf-8"))
                 summary = analyze_geojson_features(geo)
                 gcounts = summary["geometry_counts"]
@@ -714,15 +720,30 @@ def _deterministic_tool_solve(
     return None, evidence, excerpts
 
 
+_TOOL_CALL_RE = re.compile(
+    r"(?:^|[\s`*_>-])TOOL[_\s]CALL\s*[*`]*\s*:\s*[*`]*\s*(SQL_QUERY|CALC|GEO_ANALYZE|CITYJSON)\s+(.+?)\s*$",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
+_ANY_TOOL_CALL_MARKER_RE = re.compile(r"\bTOOL[_\s]CALL\b\s*[*`]*\s*:", flags=re.IGNORECASE)
+_PINNED_REVISION_RE = re.compile(r"^[0-9a-f]{7,40}$", flags=re.IGNORECASE)
+
+
 def _parse_tool_call(text: str) -> tuple[str, str] | None:
-    m = re.search(r"^\s*TOOL_CALL:\s*(SQL_QUERY|CALC|GEO_ANALYZE|CITYJSON)\s+(.+)$", text, flags=re.IGNORECASE | re.MULTILINE)
+    m = _TOOL_CALL_RE.search(text)
     if not m:
         return None
-    return m.group(1).upper(), m.group(2).strip()
+    arg = m.group(2).strip().rstrip("`").strip()
+    if arg.endswith("**"):
+        arg = arg[:-2].strip()
+    return m.group(1).upper(), arg
+
+
+def _contains_tool_call_leak(text: str) -> bool:
+    return _parse_tool_call(text) is not None or _ANY_TOOL_CALL_MARKER_RE.search(text) is not None
 
 
 def _extract_final_answer(text: str) -> str:
-    m = re.search(r"^\s*FINAL_ANSWER:\s*([\s\S]+)$", text, flags=re.IGNORECASE | re.MULTILINE)
+    m = re.search(r"^\s*(?:[*`-]\s*)*FINAL[_\s]ANSWER\s*[*`]*\s*:\s*([\s\S]+)$", text, flags=re.IGNORECASE | re.MULTILINE)
     if m:
         return m.group(1).strip()
     return text.strip()
@@ -785,25 +806,42 @@ def _execute_model_tool_call(
     raise ValueError(f"Unsupported tool '{tool_name}'")
 
 
+def _hash_source_file(h: Any, path: Path) -> None:
+    st = path.stat()
+    h.update(f"{path.name}:{st.st_size}:".encode())
+    if st.st_size <= 5 * 1024 * 1024:
+        h.update(path.read_bytes())
+    else:
+        with path.open("rb") as fh:
+            h.update(fh.read(65_536))
+            fh.seek(max(0, st.st_size - 65_536))
+            h.update(fh.read(65_536))
+
+
 def _compute_run_fingerprint(
     *,
     model_id: str,
     model_revision: str,
     runtime_mode: str,
     split: str,
+    seed: int,
     enable_thinking: bool,
     max_tool_steps: int,
     max_calls: int,
     max_tokens: int,
     questions_csv: Path,
     manifest_csv: Path,
+    sources_dir: Path,
+    resolved_manifest_files: list[tuple[str, Path]],
 ) -> str:
     h = hashlib.sha256()
     meta = {
+        "pipeline_version": PIPELINE_VERSION,
         "model_id": model_id,
         "model_revision": model_revision,
         "runtime_mode": runtime_mode,
         "split": split,
+        "seed": seed,
         "enable_thinking": enable_thinking,
         "max_tool_steps": max_tool_steps,
         "max_calls": max_calls,
@@ -813,11 +851,30 @@ def _compute_run_fingerprint(
     for path in (questions_csv, manifest_csv):
         if path.exists():
             h.update(path.read_bytes())
+    for allowed_cand in (manifest_csv.parent / "AllowedDatasets.csv", sources_dir.parent / "AllowedDatasets.csv"):
+        if allowed_cand.exists():
+            h.update(b"allowed_datasets:")
+            h.update(allowed_cand.read_bytes())
+            break
+    seen: set[Path] = set()
+    for sid, fp in sorted(resolved_manifest_files, key=lambda item: (item[0], str(item[1]))):
+        res_fp = fp.resolve()
+        if res_fp in seen or not fp.exists():
+            continue
+        seen.add(res_fp)
+        h.update(f"src:{sid}:".encode())
+        _hash_source_file(h, fp)
     return h.hexdigest()[:24]
 
 
-def _load_checkpoint(checkpoint_path: Path, *, expected_fingerprint: str) -> dict[str, SubmissionEntry]:
-    loaded: dict[str, SubmissionEntry] = {}
+def _load_checkpoint(
+    checkpoint_path: Path,
+    *,
+    expected_fingerprint: str,
+    max_calls: int,
+    max_tokens: int,
+) -> dict[str, tuple[SubmissionEntry, int, int]]:
+    loaded: dict[str, tuple[SubmissionEntry, int, int]] = {}
     if not checkpoint_path.exists():
         return loaded
     for line in checkpoint_path.read_text(encoding="utf-8").splitlines():
@@ -830,11 +887,19 @@ def _load_checkpoint(checkpoint_path: Path, *, expected_fingerprint: str) -> dic
                 continue
             if rec.get("status") != "ok":
                 continue
+            calls_used = int(rec.get("calls_used", 0))
+            tokens_generated = int(rec.get("tokens_generated", 0))
+            if calls_used < 0 or calls_used > max_calls or tokens_generated < 0 or tokens_generated > max_tokens:
+                continue
             qid = str(rec["question_id"])
-            loaded[qid] = SubmissionEntry(
-                question_id=qid,
-                answer=str(rec["answer"]),
-                evidence=[str(e) for e in rec.get("evidence", [])],
+            loaded[qid] = (
+                SubmissionEntry(
+                    question_id=qid,
+                    answer=str(rec["answer"]),
+                    evidence=[str(e) for e in rec.get("evidence", [])],
+                ),
+                calls_used,
+                tokens_generated,
             )
         except Exception:
             continue
@@ -847,6 +912,8 @@ def _append_checkpoint(
     *,
     status: str,
     run_fingerprint: str,
+    calls_used: int,
+    tokens_generated: int,
 ) -> None:
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     with checkpoint_path.open("a", encoding="utf-8") as fh:
@@ -857,6 +924,8 @@ def _append_checkpoint(
                     "answer": entry.answer,
                     "evidence": entry.evidence,
                     "status": status,
+                    "calls_used": calls_used,
+                    "tokens_generated": tokens_generated,
                     "run_fingerprint": run_fingerprint,
                 },
                 ensure_ascii=False,
@@ -953,18 +1022,28 @@ def run_zindi_pipeline(
         model_revision=model_revision,
         runtime_mode="live" if model_invoke_fn is not None else "offline_stub",
         split=split.lower(),
+        seed=gateway.seed,
         enable_thinking=enable_thinking,
         max_tool_steps=max_tool_steps,
         max_calls=gateway.max_calls,
         max_tokens=gateway.max_generated_tokens,
         questions_csv=questions_csv,
         manifest_csv=manifest_csv,
+        sources_dir=sources_dir,
+        resolved_manifest_files=all_manifest_files,
     )
     checkpoint_path = effective_output_md.with_suffix(".checkpoint.jsonl")
     if not resume_from_checkpoint and checkpoint_path.exists():
         checkpoint_path.unlink()
     prior_entries = (
-        _load_checkpoint(checkpoint_path, expected_fingerprint=run_fingerprint) if resume_from_checkpoint else {}
+        _load_checkpoint(
+            checkpoint_path,
+            expected_fingerprint=run_fingerprint,
+            max_calls=gateway.max_calls,
+            max_tokens=gateway.max_generated_tokens,
+        )
+        if resume_from_checkpoint
+        else {}
     )
 
     entries: list[SubmissionEntry] = []
@@ -973,7 +1052,13 @@ def run_zindi_pipeline(
     for row in questions:
         assert_inference_only(row, mode="inference")
         if row.question_id in prior_entries:
-            entries.append(prior_entries[row.question_id])
+            cached_entry, cached_calls, cached_tokens = prior_entries[row.question_id]
+            gateway.record_restored_usage(
+                row.question_id,
+                calls_used=cached_calls,
+                tokens_generated=cached_tokens,
+            )
+            entries.append(cached_entry)
             continue
 
         sql_ws = TabularSQLWorkspace()
@@ -1092,7 +1177,7 @@ def run_zindi_pipeline(
                         continue
                     extracted = _extract_final_answer(clean_out)
                     # Never ship a raw TOOL_CALL line as the final submission answer.
-                    if not extracted or _parse_tool_call(extracted) is not None or re.match(r"^\s*TOOL_CALL\s*:", extracted, re.IGNORECASE):
+                    if not extracted or _contains_tool_call_leak(extracted):
                         final_answer = "Insufficient evidence in the provided source files."
                     else:
                         final_answer = extracted
@@ -1113,18 +1198,22 @@ def run_zindi_pipeline(
                         f"Draft answer: {final_answer}\n"
                         "Rewrite the final answer so every number and unit matches the verified tool observations exactly."
                     )
-                    repaired = gateway.generate(
-                        question_id=row.question_id,
-                        prompt=repair_prompt,
-                        max_new_tokens=256,
-                        invoke_fn=invoker,
-                        purpose="numeric_unit_verification",
-                        enable_thinking=False,
-                    )
-                    clean_rep, _ = strip_thinking_blocks(repaired)
-                    rep_extracted = _extract_final_answer(clean_rep) if clean_rep else ""
-                    if rep_extracted and _parse_tool_call(rep_extracted) is None:
-                        final_answer = rep_extracted
+                    try:
+                        repaired = gateway.generate(
+                            question_id=row.question_id,
+                            prompt=repair_prompt,
+                            max_new_tokens=256,
+                            invoke_fn=invoker,
+                            purpose="numeric_unit_verification",
+                            enable_thinking=False,
+                        )
+                        clean_rep, _ = strip_thinking_blocks(repaired)
+                        rep_extracted = _extract_final_answer(clean_rep) if clean_rep else ""
+                        if rep_extracted and not _contains_tool_call_leak(rep_extracted):
+                            final_answer = rep_extracted
+                    except Exception:
+                        # Keep the already-valid draft answer if the optional repair call fails.
+                        pass
 
             entry = SubmissionEntry(question_id=row.question_id, answer=final_answer, evidence=evidence)
         except TrainTestLeakageError:
@@ -1141,7 +1230,15 @@ def run_zindi_pipeline(
             sql_ws.close()
 
         entries.append(entry)
-        _append_checkpoint(checkpoint_path, entry, status=row_status, run_fingerprint=run_fingerprint)
+        led = gateway.ledger(row.question_id)
+        _append_checkpoint(
+            checkpoint_path,
+            entry,
+            status=row_status,
+            run_fingerprint=run_fingerprint,
+            calls_used=led.calls_used,
+            tokens_generated=led.tokens_generated,
+        )
 
     md = render_submission_markdown(entries, template=template)
     expected_ids = template.question_ids if (template and template.question_ids) else [q.question_id for q in questions]
@@ -1151,9 +1248,11 @@ def run_zindi_pipeline(
 
     effective_output_md.parent.mkdir(parents=True, exist_ok=True)
     effective_output_md.write_text(md, encoding="utf-8")
+    revision_pinned = bool(_PINNED_REVISION_RE.fullmatch(model_revision.strip()))
     upload_ready = (
         split.lower() == "test"
         and model_invoke_fn is not None
+        and revision_pinned
         and not offline_smoke_redirect
         and len(question_errors) == 0
         and len(validation_errors) == 0
@@ -1162,6 +1261,8 @@ def run_zindi_pipeline(
         "questions_answered": len(entries),
         "output_path": str(effective_output_md),
         "offline_smoke_redirect": offline_smoke_redirect,
+        "revision_pinned": revision_pinned,
+        "model_revision": model_revision,
         "upload_ready": upload_ready,
         "run_fingerprint": run_fingerprint,
         "checkpoint_path": str(checkpoint_path),
