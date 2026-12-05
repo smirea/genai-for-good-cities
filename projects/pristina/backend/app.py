@@ -72,6 +72,18 @@ PRISTINA_ABSTENTION_MESSAGE = (
     "to answer this request. Operational decisions remain solely with Pristina Mobility Department planners."
 )
 
+PRISTINA_ABSTENTION_MESSAGE_I18N = {
+    "sq": (
+        "Nuk ka prova të mjaftueshme të verifikuara në bazën e njohurive të miratuar të mobilitetit të Prishtinës "
+        "për t'iu përgjigjur kësaj kërkese. Vendimet operacionale mbeten vetëm te planifikuesit e Departamentit të "
+        "Mobilitetit të Prishtinës."
+    ),
+    "sr": (
+        "У одобреној бази знања о мобилности Приштине нема довољно проверених доказа за одговор на овај упит. "
+        "Оперативне одлуке остају искључиво у надлежности планера Одељења за мобилност Приштине."
+    ),
+}
+
 
 class PristinaDomainStore:
     """SQLite store for immutable Route Review Flag revisions and append-only human disposition audit logs."""
@@ -897,6 +909,7 @@ def build_app(
         domain_router=router,
         system_prompt=PRISTINA_SYSTEM_PROMPT,
         abstention_message=PRISTINA_ABSTENTION_MESSAGE,
+        localized_abstention=PRISTINA_ABSTENTION_MESSAGE_I18N,
         post_processor=enforce_preparatory_only_en,
         post_translate_processor=enforce_preparatory_only_localized,
         allow_anonymous_chat=False,

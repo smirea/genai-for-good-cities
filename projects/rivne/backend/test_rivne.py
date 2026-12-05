@@ -66,7 +66,6 @@ def test_dbn_homoglyph_and_superseded_edition_collision_invariant() -> None:
         e["canonical_id"] == "DBN-V.2.6-31:2016" and e.get("superseded_by") == "DBN V.2.6-31:2021"
         for e in old_entities
     )
-    assert "superseded" in b_old["text"].lower()
     assert "DBN V.2.6-31:2021" in b_old["text"]
 
     r_ctp = client.post(

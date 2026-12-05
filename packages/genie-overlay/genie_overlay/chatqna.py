@@ -11,6 +11,7 @@ from typing import Any
 from genie_overlay.entity_glossary import EntityGlossary
 from genie_overlay.label_contract import build_filter_labels, encode_search_start
 from genie_overlay.llm import LLMClient
+from genie_overlay.local_copy import answer_copy
 from genie_overlay.protocol import (
     ChatCompletionRequest,
     ChatQnAResponse,
@@ -72,6 +73,7 @@ class ChatQnAOrchestrator:
         system_prompt: str | None = None,
         enforce_abstention: bool = True,
         abstention_message: str | None = None,
+        localized_abstention: dict[str, str] | None = None,
         post_processor: Callable[[str, list[SourceDocument]], str] | None = None,
         context_post_processor: Callable[
             [str, list[SourceDocument], RequestContext | None, dict[str, str]], str
@@ -101,6 +103,7 @@ class ChatQnAOrchestrator:
             or abstention_message
             or "Insufficient verified evidence in the approved municipal knowledge base to answer this request."
         )
+        self.localized_abstention = dict(localized_abstention or {})
         self.post_processor = post_processor
         self.context_post_processor = context_post_processor
         self.post_translate_processor = post_translate_processor
@@ -179,15 +182,17 @@ class ChatQnAOrchestrator:
                     ),
                 )
             protected = self.glossary.protect(query_text)
+            can_translate = bool(self.llm.translation_endpoint or self.llm.vllm_endpoint)
+            chrome_lang = "en" if can_translate else resolved_lang
+            copy = answer_copy(chrome_lang)
 
             # Ambiguous municipal alias -> ask for clarification rather than silently returning wrong entity.
             if protected.ambiguous_aliases and not protected.matched_entities:
-                clarify_lines = [
-                    "Clarification needed before retrieving municipal evidence — ambiguous reference detected:"
-                ]
+                clarify_lines = [copy["clarify"]]
                 for amb in protected.ambiguous_aliases:
                     if "prompt" in amb:
-                        clarify_lines.append(f"- {amb['prompt']}")
+                        prompt_i18n = amb.get("prompt_i18n") or {}
+                        clarify_lines.append(f"- {prompt_i18n.get(chrome_lang, amb['prompt'])}")
                     else:
                         cands = ", ".join(
                             f"{c['canonical_name']} ({c.get('municipality') or c['canonical_id']})"
@@ -342,7 +347,9 @@ class ChatQnAOrchestrator:
             ]
 
             if not reranked.is_grounded and self.enforce_abstention:
-                answer_text = self.abstention_message
+                localized = self.localized_abstention.get(chrome_lang) if chrome_lang != "en" else None
+                answer_text = localized or self.abstention_message
+                answer_language = chrome_lang if localized else "en"
                 runtime_mode = "vllm-openai" if self.llm.vllm_endpoint else "local-grounded"
                 self_conf = None
             else:
@@ -353,29 +360,53 @@ class ChatQnAOrchestrator:
                     history=history,
                     temperature=req.temperature if req.temperature is not None else 0.01,
                     max_tokens=req.max_tokens,
+                    language=chrome_lang,
+                    original_query=query_text,
                 )
                 answer_text = gen.text
+                answer_language = gen.language
                 runtime_mode = gen.runtime_mode
                 self_conf = gen.self_confidence
 
+            # Answer-first: a scope boundary is the decision the user needs, so it leads, with its citation.
+            lead_parts: list[str] = []
+            for entry in protected.scope_entries:
+                notice = entry.localized_scope_notice(chrome_lang) or entry.scope_notice
+                cite_idx = next(
+                    (
+                        i
+                        for i, c in enumerate(reranked.selected, start=1)
+                        if self.glossary.mentions(c.text, entry) or self.glossary.mentions(c.original_text or "", entry)
+                    ),
+                    None,
+                )
+                lead_parts.append(f"**{copy['scope']}:** {notice}" + (f" [{cite_idx}]" if cite_idx else ""))
+            tail_parts: list[str] = []
             if protected.ambiguous_aliases:
                 notes = [
-                    amb.get("prompt")
-                    or f"Note: '{amb['alias']}' can refer to multiple municipal entities; confirm exact scope."
+                    (amb.get("prompt_i18n") or {}).get(chrome_lang)
+                    or amb.get("prompt")
+                    or f"'{amb['alias']}' can refer to multiple municipal entities; confirm exact scope."
                     for amb in protected.ambiguous_aliases
                 ]
-                answer_text = answer_text + "\n\nDisambiguation note:\n" + "\n".join(f"- {n}" for n in notes)
-
-            if protected.scope_notices:
-                answer_text = answer_text + "\n\nScope notice:\n" + "\n".join(f"- {n}" for n in protected.scope_notices)
-
+                tail_parts.append(f"**{copy['disambiguation']}**\n" + "\n".join(f"- {n}" for n in notes))
             superseded = [m for m in protected.matched_entities if m.get("superseded_by")]
             if superseded:
                 notes = [
-                    f"- {m['canonical_name']} ({m['canonical_id']}) is superseded; current edition is {m['superseded_by']}."
+                    copy["superseded"].format(name=m["canonical_name"], id=m["canonical_id"], current=m["superseded_by"])
                     for m in superseded
                 ]
-                answer_text = answer_text + "\n\nEdition notice:\n" + "\n".join(notes)
+                tail_parts.append(f"**{copy['edition']}**\n" + "\n".join(f"- {n}" for n in notes))
+            scope_block = "\n".join(lead_parts)
+            answer_text = "\n\n".join([scope_block] * bool(lead_parts) + [answer_text, *tail_parts])
+
+            def with_language_note(text: str) -> str:
+                note = answer_copy(resolved_lang)["language_note"]
+                if not note:
+                    return text
+                if scope_block and text.startswith(scope_block):
+                    return f"{scope_block}\n\n{note}\n\n{text[len(scope_block):].lstrip()}"
+                return f"{note}\n\n{text}"
 
             if self.post_processor:
                 answer_text = self.post_processor(answer_text, source_docs)
@@ -385,6 +416,8 @@ class ChatQnAOrchestrator:
             translation_status: str | None = None
             if lang_refused:
                 translation_status = "refused"
+            elif resolved_lang != "en" and answer_language == resolved_lang:
+                translation_status = "native_source"
             elif resolved_lang != "en":
                 out_protected = self.glossary.protect(answer_text, preserve_surface=True)
                 translated, status = self.llm.translate(
@@ -392,16 +425,10 @@ class ChatQnAOrchestrator:
                 )
                 if status == "offline_passthrough":
                     translation_status = "offline_passthrough"
-                    answer_text = (
-                        f"[Offline grounded mode: neural translation to '{resolved_lang}' requires a live vLLM "
-                        f"endpoint; showing sourced English SSOT text]\n\n{out_protected.restore(translated)}"
-                    )
+                    answer_text = with_language_note(out_protected.restore(translated))
                 elif status in {"fallback_timeout", "fallback_error"}:
                     translation_status = "failed"
-                    answer_text = (
-                        f"[Translation to '{resolved_lang}' unavailable ({status}); "
-                        f"showing sourced English result]\n\n{answer_text}"
-                    )
+                    answer_text = with_language_note(answer_text)
                 else:
                     translation_status = "ok"
                     answer_text = out_protected.restore(translated)

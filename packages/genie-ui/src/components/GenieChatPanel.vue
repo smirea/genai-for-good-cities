@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from "vue";
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { ChatLabels, ChatMetadata, GenieBffClient, SourceDocumentChip } from "../apiClient.ts";
 import { parseRichText, type RichBlock } from "../markdown.ts";
 import type { SegValue } from "../ui-types.ts";
@@ -38,6 +38,10 @@ const DEFAULT_LABELS: Required<ChatLabels> = {
   citedPassage: "Cited passage",
   emptyTitle: "Ask the grounded evidence base",
   streaming: "Composing grounded answer",
+  translationNative: "Answered from original-language sources",
+  translationOffline: "Shown in English · translation model offline",
+  translationFailed: "Shown in English · translation unavailable",
+  translationRefused: "Language not enabled",
 };
 
 interface DisplayMessage {
@@ -85,7 +89,30 @@ const errorMsg = ref("");
 const messages = ref<DisplayMessage[]>([]);
 const scroller = ref<HTMLElement | null>(null);
 const composer = ref<HTMLTextAreaElement | null>(null);
+const root = ref<HTMLElement | null>(null);
+const fitPx = ref<number | null>(null);
 let seq = 0;
+
+// Size the panel so its composer lands above the fold and above any fixed bottom navigation.
+function fitToViewport() {
+  const el = root.value;
+  if (!el || !el.offsetParent) return;
+  const top = el.getBoundingClientRect().top + window.scrollY;
+  const nav = document.querySelector<HTMLElement>(".g-bottom-nav");
+  const navHeight = nav && getComputedStyle(nav).display !== "none" ? nav.offsetHeight : 0;
+  fitPx.value = Math.round(Math.min(820, window.innerHeight - top - navHeight - 14));
+}
+
+function scheduleFit() {
+  requestAnimationFrame(() => fitToViewport());
+}
+
+onMounted(() => {
+  window.addEventListener("resize", scheduleFit);
+  void nextTick(scheduleFit);
+});
+onActivated(() => void nextTick(scheduleFit));
+onBeforeUnmount(() => window.removeEventListener("resize", scheduleFit));
 
 const rail = reactive<{
   open: boolean;
@@ -130,6 +157,21 @@ function bandLabel(meta: ChatMetadata): string {
   if (band === "moderate") return ui.value.bandModerate;
   if (band === "none") return ui.value.bandNone;
   return ui.value.bandLow;
+}
+
+function translationTag(meta: ChatMetadata): { tone: string; icon: string; text: string } | null {
+  switch (meta.translation_status) {
+    case "native_source":
+      return { tone: "g-tag--ok", icon: "globe", text: ui.value.translationNative };
+    case "offline_passthrough":
+      return { tone: "g-tag--warn", icon: "globe", text: ui.value.translationOffline };
+    case "failed":
+      return { tone: "g-tag--warn", icon: "alert", text: ui.value.translationFailed };
+    case "refused":
+      return { tone: "g-tag--danger", icon: "lock", text: ui.value.translationRefused };
+    default:
+      return null;
+  }
 }
 
 function bandBars(meta: ChatMetadata): number {
@@ -260,6 +302,7 @@ watch(
   () => {
     rail.payload = null;
     rail.active = null;
+    void nextTick(scheduleFit);
   },
 );
 
@@ -267,7 +310,7 @@ defineExpose({ sendPrompt });
 </script>
 
 <template>
-  <section class="g-chat" :aria-label="ui.assistantRole">
+  <section ref="root" class="g-chat" :aria-label="ui.assistantRole" :style="fitPx ? { '--chat-fit': `${fitPx}px` } : undefined">
     <div class="g-chat-grid" :class="{ 'has-rail': rail.open }">
       <div class="g-chat-main">
         <header class="g-chat-head">
@@ -372,11 +415,8 @@ defineExpose({ sendPrompt });
                       {{ ui.retrieval }} · <strong>{{ bandLabel(msg.metadata) }}</strong>
                     </span>
                     <span class="g-meta">{{ ui.mode }} <code>{{ msg.metadata.runtime_mode }}</code></span>
-                    <span
-                      v-if="msg.metadata.translation_status && msg.metadata.translation_status !== 'ok'"
-                      class="g-tag g-tag--warn"
-                    >
-                      {{ ui.translation }}: {{ msg.metadata.translation_status }}
+                    <span v-if="translationTag(msg.metadata)" class="g-tag" :class="translationTag(msg.metadata)!.tone">
+                      <GIcon :name="translationTag(msg.metadata)!.icon" :size="12" />{{ translationTag(msg.metadata)!.text }}
                     </span>
                     <span class="g-meta">{{ ui.trace }} <code>{{ msg.metadata.trace_id.slice(0, 12) }}</code></span>
                   </div>

@@ -14,6 +14,7 @@ from projects.pristina.backend.app import build_app
 from projects.pristina.backend.domain import (
     UNSCR_1244_FOOTNOTE,
     RouteReviewFlag,
+    build_pristina_glossary,
     contains_operational_directive,
     enforce_preparatory_only_en,
     enforce_preparatory_only_localized,
@@ -127,19 +128,20 @@ def test_bare_mati_triggers_clarification_instead_of_guessing() -> None:
     assert data["metadata"]["entity_resolution"]["ambiguous_aliases"]
 
 
-def test_fushe_kosove_query_includes_separate_municipality_scope_notice() -> None:
+def test_fushe_kosove_query_leads_with_separate_municipality_scope_notice_in_reader_language() -> None:
     client = _client()
     headers = _auth_headers("mobility_planner")
+    entry = next(e for e in build_pristina_glossary().entries if e.canonical_id == "EXTFUSHEKOSOVE")
 
-    resp = client.post(
-        "/v1/chatqna",
-        headers=headers,
-        json={"messages": "Fushë Kosovë bus corridor", "language": "sq", "stream": False},
-    )
-    assert resp.status_code == 200
-    text = resp.json()["text"]
-    assert "separate neighboring municipality" in text
-    assert "inside Pristina jurisdiction" in text
+    for lang in ("sq", "sr", "en"):
+        resp = client.post(
+            "/v1/chatqna",
+            headers=headers,
+            json={"messages": "Fushë Kosovë bus corridor", "language": lang, "stream": False},
+        )
+        assert resp.status_code == 200
+        lead = resp.json()["text"].split("\n\n")[0]
+        assert entry.localized_scope_notice(lang) in lead
 
 
 def test_stale_gps_feed_produces_insufficient_evidence_flag_and_never_clean() -> None:

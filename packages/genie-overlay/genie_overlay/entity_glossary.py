@@ -43,6 +43,13 @@ class EntityEntry:
     disambiguation_prompt: str | None = None
     scope_notice: str | None = None
     superseded_by: str | None = None
+    scope_notice_i18n: tuple[tuple[str, str], ...] = ()
+    disambiguation_prompt_i18n: tuple[tuple[str, str], ...] = ()
+
+    def localized_scope_notice(self, language: str) -> str | None:
+        if not self.scope_notice:
+            return None
+        return dict(self.scope_notice_i18n).get(language, self.scope_notice)
 
 
 @dataclass
@@ -53,6 +60,7 @@ class ProtectedQuery:
     matched_entities: list[dict[str, str]] = field(default_factory=list)
     ambiguous_aliases: list[dict[str, object]] = field(default_factory=list)
     scope_notices: list[str] = field(default_factory=list)
+    scope_entries: list[EntityEntry] = field(default_factory=list)
 
     def restore(self, translated_text: str) -> str:
         out = translated_text
@@ -141,6 +149,7 @@ class EntityGlossary:
         matched: list[dict[str, str]] = []
         ambiguous: list[dict[str, object]] = []
         scope_notices: list[str] = []
+        scope_entries: list[EntityEntry] = []
         seen_ids: set[str] = set()
         seen_ambiguous: set[str] = set()
 
@@ -210,6 +219,7 @@ class EntityGlossary:
                             "candidates": list(entry.ambiguous_with),
                             "prompt": entry.disambiguation_prompt
                             or f"Multiple matches exist for '{folded_term}': {', '.join(entry.ambiguous_with)}.",
+                            "prompt_i18n": dict(entry.disambiguation_prompt_i18n),
                         }
                     )
                     continue
@@ -224,6 +234,7 @@ class EntityGlossary:
 
             if entry.scope_notice and entry.scope_notice not in scope_notices:
                 scope_notices.append(entry.scope_notice)
+                scope_entries.append(entry)
 
             if entry.canonical_id not in seen_ids:
                 seen_ids.add(entry.canonical_id)
@@ -260,4 +271,13 @@ class EntityGlossary:
             matched_entities=matched,
             ambiguous_aliases=ambiguous,
             scope_notices=scope_notices,
+            scope_entries=scope_entries,
+        )
+
+    def mentions(self, text: str, entry: EntityEntry) -> bool:
+        """True when `text` names `entry` by its canonical id, canonical name, or any alias."""
+        return any(
+            self._find_folded_spans(text, fold_for_matching(term))
+            for term in (entry.canonical_id, entry.canonical_name, *entry.aliases)
+            if fold_for_matching(term)
         )

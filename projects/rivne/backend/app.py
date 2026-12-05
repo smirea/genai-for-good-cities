@@ -59,6 +59,12 @@ RIVNE_ABSTENTION_MESSAGE = (
     "Rivne Energy Efficiency Office."
 )
 
+RIVNE_ABSTENTION_MESSAGE_UK = (
+    "У затвердженій базі знань Офісу з енергоефективності Рівного недостатньо перевірених джерел для відповіді на "
+    "це запитання. Для оцінок щодо конкретного будинку заповніть профіль будівлі або зверніться до радника Офісу з "
+    "енергоефективності Рівного."
+)
+
 
 def _hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
@@ -763,6 +769,7 @@ def build_app(
         domain_router=router,
         system_prompt=RIVNE_SYSTEM_PROMPT,
         abstention_message=RIVNE_ABSTENTION_MESSAGE,
+        localized_abstention={"uk": RIVNE_ABSTENTION_MESSAGE_UK},
         context_post_processor=numeric_traceability_context_processor,
         post_translate_context_processor=post_translate_numeric_processor,
         extra_chunks_provider=profile_scenario_chunks_provider,

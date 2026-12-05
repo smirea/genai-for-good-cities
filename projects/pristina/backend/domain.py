@@ -13,6 +13,7 @@ from xml.sax.saxutils import escape as xml_escape
 import genie_overlay
 from genie_overlay.entity_glossary import EntityEntry, EntityGlossary, fold_for_matching
 from genie_overlay.geo import haversine_m
+from genie_overlay.local_copy import is_language_note
 from genie_overlay.protocol import SourceDocument
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from reportlab.lib import colors
@@ -363,6 +364,10 @@ def build_pristina_glossary() -> EntityGlossary:
                 "Ambiguous neighborhood reference 'Mati': please specify whether you mean "
                 "Mati 1, Mati 2, or Matiqan (Matičane / Матичане)."
             ),
+            disambiguation_prompt_i18n=(
+                ("sq", "Referencë e paqartë për lagjen 'Mati': specifikoni nëse keni parasysh Mati 1, Mati 2 apo Matiqan."),
+                ("sr", "Двосмислена референца на насеље „Мати“: наведите да ли мислите на Мати 1, Мати 2 или Матичане."),
+            ),
         ),
         EntityEntry(
             canonical_id="PRNBHVETERNIK",
@@ -417,6 +422,18 @@ def build_pristina_glossary() -> EntityGlossary:
             scope_notice=(
                 "Fushë Kosovë / Kosovo Polje is a separate neighboring municipality; "
                 "Pristina municipal transit statistics apply only to stops and segments inside Pristina jurisdiction."
+            ),
+            scope_notice_i18n=(
+                (
+                    "sq",
+                    "Fushë Kosova është komunë fqinje e veçantë; statistikat e transportit komunal të Prishtinës "
+                    "vlejnë vetëm për stacionet dhe segmentet brenda juridiksionit të Prishtinës.",
+                ),
+                (
+                    "sr",
+                    "Косово Поље је засебна суседна општина; статистика градског превоза Приштине важи само за "
+                    "стајалишта и деонице унутар надлежности Приштине.",
+                ),
             ),
         ),
     ]
@@ -544,7 +561,7 @@ def _is_quoted_or_attributed_evidence(sentence: str) -> bool:
         return True
     if _OFFLINE_CITATION_BULLET_RE.match(stripped):
         return True
-    if stripped.startswith("[Offline grounded mode:"):
+    if is_language_note(stripped):
         return True
     folded = fold_for_matching(stripped)
     return bool(_EVIDENCE_ATTRIBUTION_RE.search(folded))
@@ -592,7 +609,7 @@ def _is_verified_evidence_line(stripped_line: str, sources: list[SourceDocument]
 def contains_operational_directive(text: str, language: str = "en") -> bool:
     """Return True if non-quoted text contains a prescriptive operational transit directive in en, sq, or sr."""
     stripped = text.strip()
-    if not stripped or stripped.startswith("[Offline grounded mode:"):
+    if not stripped or is_language_note(stripped):
         return False
     # Strip blockquote prefix so unverified `> Line 4 should be cancelled.` is inspected like any other sentence.
     inspected = stripped.lstrip("> ").strip() if stripped.startswith(">") else stripped
@@ -619,7 +636,7 @@ def _neutralize_directives(
 
     for line in text.splitlines():
         stripped_line = line.strip()
-        if not stripped_line or stripped_line.startswith("[Offline grounded mode:") or _is_verified_evidence_line(stripped_line, sources):
+        if not stripped_line or is_language_note(stripped_line) or _is_verified_evidence_line(stripped_line, sources):
             out_lines.append(line)
             continue
         sentences = re.split(r"(?<=[.!?])\s+", line)

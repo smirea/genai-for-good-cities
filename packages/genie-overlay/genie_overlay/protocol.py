@@ -92,7 +92,7 @@ class ChatResponseMetadata(BaseModel):
         "fallback_timeout",
         "fallback_error",
     ]
-    translation_status: Literal["ok", "offline_passthrough", "refused", "failed"] | None = None
+    translation_status: Literal["ok", "native_source", "offline_passthrough", "refused", "failed"] | None = None
     self_confidence: float | None = None
     runtime_mode: Literal["local-grounded", "vllm-openai", "opea"]
     store_backend: str | None = None

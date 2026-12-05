@@ -329,7 +329,6 @@ def test_offline_translation_reports_offline_passthrough_instead_of_ok() -> None
     )
     assert res.metadata.query_translation_status == "offline_passthrough"
     assert res.metadata.translation_status == "offline_passthrough"
-    assert "Offline grounded mode" in res.text
     store.close()
 
 

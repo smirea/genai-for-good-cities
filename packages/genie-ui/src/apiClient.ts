@@ -80,6 +80,10 @@ export interface ChatLabels {
   citedPassage?: string;
   emptyTitle?: string;
   streaming?: string;
+  translationNative?: string;
+  translationOffline?: string;
+  translationFailed?: string;
+  translationRefused?: string;
 }
 
 export class GenieBffClient {

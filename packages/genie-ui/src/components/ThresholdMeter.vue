@@ -12,6 +12,9 @@ const props = withDefaults(
     max?: number;
     digits?: number;
     thresholdLabel?: string;
+    footLabel?: string;
+    valueText?: string;
+    trigger?: boolean;
     nullLabel?: string;
   }>(),
   {
@@ -21,6 +24,9 @@ const props = withDefaults(
     max: undefined,
     digits: 1,
     thresholdLabel: "Threshold",
+    footLabel: undefined,
+    valueText: undefined,
+    trigger: false,
     nullLabel: "No data",
   },
 );
@@ -41,11 +47,17 @@ const tone = computed(() => {
   const { value, threshold, direction } = props;
   if (value === null) return "none";
   if (threshold === null || threshold === undefined) return "accent";
+  if (props.trigger) return value >= threshold ? "danger" : value >= threshold * 0.85 ? "warn" : "ok";
   const breach = direction === "max" ? value > threshold : value < threshold;
   if (breach) return "danger";
   const near = direction === "max" ? value > threshold * 0.85 : value < threshold * 1.15;
   return near ? "warn" : "ok";
 });
+
+const operator = computed(() => (props.trigger || props.direction === "min" ? "≥" : "≤"));
+const footText = computed(() =>
+  props.footLabel ?? `${props.thresholdLabel} ${operator.value} ${fmt(props.threshold ?? 0)}${props.unit}`,
+);
 
 const tickPct = computed(() => (props.threshold === null || props.threshold === undefined ? null : pct(props.threshold)));
 const tickAlign = computed(() => {
@@ -59,7 +71,8 @@ const tickAlign = computed(() => {
     <div class="g-meter-head">
       <span class="g-meter-label">{{ label }}</span>
       <span class="g-meter-value">
-        <template v-if="value !== null">{{ fmt(value) }}<small v-if="unit">{{ unit }}</small></template>
+        <template v-if="value !== null && valueText">{{ valueText }}</template>
+        <template v-else-if="value !== null">{{ fmt(value) }}<small v-if="unit">{{ unit }}</small></template>
         <template v-else>{{ nullLabel }}</template>
       </span>
     </div>
@@ -69,7 +82,7 @@ const tickAlign = computed(() => {
     </div>
     <div v-if="tickPct !== null" class="g-meter-foot">
       <span class="g-meter-tick-label" :data-align="tickAlign" :style="{ left: `${tickPct}%` }">
-        {{ thresholdLabel }} {{ direction === "max" ? "≤" : "≥" }} {{ fmt(threshold as number) }}{{ unit }}
+        {{ footText }}
       </span>
     </div>
   </div>

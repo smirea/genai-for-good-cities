@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from genie_overlay.entity_glossary import fold_for_matching
+from genie_overlay.local_copy import answer_copy
 from genie_overlay.protocol import RetrievedChunk
 
 _INTERNAL_MARKER_RE = re.compile(r"(\|<-MSG->\||^\s*(?:USER|ASSISTANT):)", re.MULTILINE)
@@ -26,12 +28,120 @@ def strip_internal_markers(text: str) -> tuple[str, float | None]:
     return cleaned, self_conf
 
 
+_PROVENANCE_WORDS = ("synthetic", "fixture", "draft", "sintet", "moster", "proyektn", "datovan", "demo", "placeholder")
+_LEADING_BRACKET_RE = re.compile(r"^\s*\[([^\]]{0,240})\]\s*")
+_LEADING_LABEL_RE = re.compile(r"^\s*([^:.\n]{0,90}):\s+")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[\"«(\[]?[A-ZÀ-ÞА-ЯЁЇІЄҐЃЌЅЉЊЏЂЋ0-9])")
+_STEM_TOKEN_RE = re.compile(r"[^\W_]{3,}")
+_STOPWORDS = frozenset(
+    {
+        "the", "and", "for", "are", "with", "what", "does", "this", "that", "from", "into", "how", "can",
+        "could", "should", "would", "which", "when", "where", "who", "why", "per", "its", "has", "have",
+        "was", "were", "will", "about", "any", "all", "our", "your", "their", "there", "than", "then",
+        "also", "only",
+    }
+)
+LEAD_MAX_CHARS = 360
+EXCERPT_MAX_CHARS = 240
+
+
+def strip_provenance_prefix(text: str) -> str:
+    """Drop fixture/draft banners such as `[SYNTHETIC / DRAFT ...]` or `Synthetic fixture:` from a passage."""
+    out = " ".join(text.split())
+    for pattern in (_LEADING_BRACKET_RE, _LEADING_LABEL_RE):
+        match = pattern.match(out)
+        if not match:
+            continue
+        label = match.group(1)
+        is_banner = pattern is _LEADING_BRACKET_RE and label == label.upper() and any(ch.isalpha() for ch in label)
+        if is_banner or any(word in fold_for_matching(label) for word in _PROVENANCE_WORDS):
+            out = out[match.end() :]
+    return out.strip()
+
+
+def _stems(text: str) -> set[str]:
+    folded = fold_for_matching(text)
+    return {tok[:5] for tok in _STEM_TOKEN_RE.findall(folded) if tok not in _STOPWORDS}
+
+
+def _clip(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def _display_passage(chunk: RetrievedChunk, language: str) -> tuple[str, str]:
+    """Prefer the original-language record when it matches the reader's language; English SSOT otherwise."""
+    original = (chunk.original_text or "").strip()
+    if language != "en" and chunk.original_language == language and original and original != chunk.text.strip():
+        return strip_provenance_prefix(original), language
+    return strip_provenance_prefix(chunk.text), "en"
+
+
+def synthesize_local_answer(query: str, chunks: list[RetrievedChunk], *, language: str = "en") -> tuple[str, str]:
+    """Deterministic extractive answer: the best-matching source sentence(s) first, then cited excerpts.
+
+    Returns (markdown text, language of the lead sentence). Every sentence is quoted from a retrieved chunk.
+    """
+    copy = answer_copy(language)
+    passages = [_display_passage(c, language) for c in chunks]
+    sentences = [_SENTENCE_SPLIT_RE.split(text) if text else [] for text, _ in passages]
+    query_stems = _stems(query)
+
+    overlaps = [max((len(query_stems & _stems(x)) for x in sents), default=0) for sents in sentences]
+    native_hits = [
+        i for i in range(min(3, len(chunks))) if language != "en" and passages[i][1] == language and overlaps[i] > 0
+    ]
+    best: tuple[float, int] | None = None
+    if native_hits:
+        best = (float(overlaps[native_hits[0]]), native_hits[0])
+    else:
+        for idx in range(min(2, len(chunks))):
+            if not sentences[idx]:
+                continue
+            score = overlaps[idx] * (1.0 if idx == 0 else 0.8)
+            if best is None or score > best[0]:
+                best = (score, idx)
+
+    lead_lines: list[str] = []
+    used: dict[int, set[int]] = {}
+    lead_language = "en"
+    if best is not None:
+        idx = best[1]
+        sents = sentences[idx]
+        ranked = sorted(range(len(sents)), key=lambda i: (-len(query_stems & _stems(sents[i])), i))
+        picked: list[int] = []
+        for i in ranked[:2]:
+            if picked and (len(query_stems & _stems(sents[i])) == 0 or sum(len(sents[j]) for j in picked) + len(sents[i]) > LEAD_MAX_CHARS):
+                continue
+            picked.append(i)
+        picked.sort()
+        used[idx] = set(picked)
+        lead = " ".join(sents[i] for i in picked)
+        lead_lines.append(f"{_clip(lead, LEAD_MAX_CHARS + 120)} [{idx + 1}]")
+        lead_language = passages[idx][1]
+
+    lines = list(lead_lines)
+    if chunks:
+        lines.extend(["", f"**{copy['evidence']}**"])
+    for idx, chunk in enumerate(chunks):
+        rest = [s for i, s in enumerate(sentences[idx]) if i not in used.get(idx, set())]
+        excerpt = _clip(" ".join(rest), EXCERPT_MAX_CHARS) if rest else ""
+        head = f"- **[{idx + 1}] {chunk.document_name} ({chunk.locator})**"
+        lines.append(f"{head}: {excerpt}" if excerpt else head)
+
+    if language != "en" and lead_language == language and any(lang == "en" for _, lang in passages) and copy["mixed_note"]:
+        lines.extend(["", copy["mixed_note"]])
+    return "\n".join(lines), lead_language
+
+
 @dataclass(frozen=True)
 class GenerationResult:
     text: str
     runtime_mode: str
     self_confidence: float | None = None
     model_id: str = "local-grounded"
+    language: str = "en"
 
 
 class LLMClient:
@@ -77,6 +187,8 @@ class LLMClient:
         history: list[dict[str, str]] | None = None,
         temperature: float = 0.01,
         max_tokens: int | None = None,
+        language: str = "en",
+        original_query: str = "",
     ) -> GenerationResult:
         if self.vllm_endpoint:
             model = self._discover_model()
@@ -124,19 +236,14 @@ class LLMClient:
                 model_id=model,
             )
 
-        # Explicit, deterministic grounded synthesis for zero-GPU local demos and CI.
-        lines = ["Based on the approved municipal sources retrieved via GENIE.AI:"]
-        for idx, chunk in enumerate(chunks, start=1):
-            snippet = " ".join(chunk.text.split())
-            if len(snippet) > 360:
-                snippet = snippet[:357].rsplit(" ", 1)[0] + "..."
-            lines.append(f"- **[{idx}] {chunk.document_name} ({chunk.locator})**: {snippet}")
-        cleaned, self_conf = strip_internal_markers("\n".join(lines))
+        text, out_language = synthesize_local_answer(f"{user_query} {original_query}", chunks, language=language)
+        cleaned, self_conf = strip_internal_markers(text)
         return GenerationResult(
             text=cleaned,
             runtime_mode="local-grounded",
             self_confidence=self_conf,
             model_id="local-grounded",
+            language=out_language,
         )
 
     def translate(self, text: str, *, source_lang: str, target_lang: str) -> tuple[str, str]:

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { SegValue, ShellLabels, ShellLanguage, ShellNavItem } from "../ui-types.ts";
 import GIcon from "./Icon.vue";
 import SegmentedControl from "./SegmentedControl.vue";
@@ -23,6 +23,10 @@ const props = withDefaults(
 const emit = defineEmits<{ "update:active": [id: string]; "update:language": [code: string] }>();
 
 const drawerOpen = ref(false);
+const compact = ref(false);
+const menuBtn = ref<HTMLButtonElement | null>(null);
+const closeBtn = ref<HTMLButtonElement | null>(null);
+let compactQuery: MediaQueryList | null = null;
 const current = computed(() => props.nav.find((n) => n.id === props.active));
 const ui = computed<ShellLabels>(() => ({
   menu: "Open navigation",
@@ -34,8 +38,24 @@ const ui = computed<ShellLabels>(() => ({
 }));
 const langOptions = computed(() => props.languages.map((l) => ({ value: l.code, label: l.label, title: l.title })));
 
-function go(id: string) {
+function openDrawer() {
+  drawerOpen.value = true;
+  void nextTick(() => closeBtn.value?.focus());
+}
+
+function closeDrawer() {
+  if (!drawerOpen.value) return;
   drawerOpen.value = false;
+  if (compact.value) menuBtn.value?.focus();
+}
+
+function syncCompact() {
+  compact.value = Boolean(compactQuery?.matches);
+  if (!compact.value) drawerOpen.value = false;
+}
+
+function go(id: string) {
+  closeDrawer();
   if (id !== props.active) {
     emit("update:active", id);
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -47,7 +67,7 @@ function setLanguage(value: SegValue) {
 }
 
 function onKey(event: KeyboardEvent) {
-  if (event.key === "Escape" && drawerOpen.value) drawerOpen.value = false;
+  if (event.key === "Escape" && drawerOpen.value) closeDrawer();
 }
 
 watch(
@@ -59,22 +79,30 @@ watch(
   { immediate: true },
 );
 
-onMounted(() => window.addEventListener("keydown", onKey));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
+onMounted(() => {
+  window.addEventListener("keydown", onKey);
+  compactQuery = window.matchMedia("(max-width: 860px)");
+  compactQuery.addEventListener("change", syncCompact);
+  syncCompact();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKey);
+  compactQuery?.removeEventListener("change", syncCompact);
+});
 </script>
 
 <template>
   <div class="g-app" :class="theme" :data-drawer="drawerOpen ? 'open' : 'closed'">
     <a class="g-skip" href="#g-main">{{ ui.skip }}</a>
 
-    <aside class="g-sidebar" :aria-label="ui.navigation">
+    <aside class="g-sidebar" :aria-label="ui.navigation" :inert="compact && !drawerOpen">
       <div class="g-brand">
         <span class="g-brand-mark"><slot name="emblem" /></span>
         <div class="g-brand-text">
           <div class="g-brand-title">{{ brandTitle }}</div>
           <div v-if="brandSubtitle" class="g-brand-sub">{{ brandSubtitle }}</div>
         </div>
-        <button type="button" class="g-btn g-btn--ghost g-btn--icon g-only-sm" :aria-label="ui.close" @click="drawerOpen = false">
+        <button ref="closeBtn" type="button" class="g-btn g-btn--ghost g-btn--icon g-only-sm" :aria-label="ui.close" @click="closeDrawer">
           <GIcon name="x" />
         </button>
       </div>
@@ -108,41 +136,40 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <div class="g-sidebar-footer"><slot name="sidebar-footer" /></div>
     </aside>
 
-    <div class="g-scrim" aria-hidden="true" @click="drawerOpen = false" />
+    <div class="g-scrim" aria-hidden="true" @click="closeDrawer" />
 
     <div class="g-main">
-      <header class="g-header">
-        <div class="g-topbar">
-          <button
-            type="button"
-            class="g-btn g-btn--ghost g-btn--icon g-menu-btn"
-            :aria-label="ui.menu"
-            :aria-expanded="drawerOpen"
-            @click="drawerOpen = true"
-          >
-            <GIcon name="menu" />
-          </button>
-          <nav class="g-crumbs" aria-label="Breadcrumb">
-            <span v-if="crumbRoot" class="g-crumb-root g-hide-sm">{{ crumbRoot }}</span>
-            <GIcon v-if="crumbRoot" name="chevron-right" :size="14" class="g-crumb-sep g-hide-sm" />
-            <span class="g-crumb-current" aria-current="page">
-              <span class="g-hide-sm">{{ current?.label }}</span>
-              <span class="g-only-sm">{{ current?.short ?? current?.label }}</span>
-            </span>
-          </nav>
-          <div class="g-topbar-status g-hide-sm"><slot name="status" /></div>
-          <div class="g-topbar-spacer" />
-          <div class="g-topbar-actions"><slot name="actions" /></div>
-          <SegmentedControl
-            :model-value="language"
-            :options="langOptions"
-            :aria-label="ui.language"
-            size="sm"
-            @update:model-value="setLanguage"
-          />
-        </div>
-        <slot name="notice" />
+      <header class="g-topbar">
+        <button
+          ref="menuBtn"
+          type="button"
+          class="g-btn g-btn--ghost g-btn--icon g-menu-btn"
+          :aria-label="ui.menu"
+          :aria-expanded="drawerOpen"
+          @click="openDrawer"
+        >
+          <GIcon name="menu" />
+        </button>
+        <nav class="g-crumbs" aria-label="Breadcrumb">
+          <span v-if="crumbRoot" class="g-crumb-root g-hide-sm">{{ crumbRoot }}</span>
+          <GIcon v-if="crumbRoot" name="chevron-right" :size="14" class="g-crumb-sep g-hide-sm" />
+          <span class="g-crumb-current" aria-current="page">
+            <span class="g-hide-sm">{{ current?.label }}</span>
+            <span class="g-only-sm">{{ current?.short ?? current?.label }}</span>
+          </span>
+        </nav>
+        <div class="g-topbar-status g-hide-sm"><slot name="status" /></div>
+        <div class="g-topbar-spacer" />
+        <div class="g-topbar-actions"><slot name="actions" /></div>
+        <SegmentedControl
+          :model-value="language"
+          :options="langOptions"
+          :aria-label="ui.language"
+          size="sm"
+          @update:model-value="setLanguage"
+        />
       </header>
+      <slot name="notice" />
 
       <main id="g-main" class="g-content" tabindex="-1">
         <slot />

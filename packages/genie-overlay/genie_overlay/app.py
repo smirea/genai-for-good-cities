@@ -40,6 +40,7 @@ def create_genie_app(
     domain_router: APIRouter | None = None,
     system_prompt: str | None = None,
     abstention_message: str | None = None,
+    localized_abstention: dict[str, str] | None = None,
     post_processor: Callable[[str, list[SourceDocument]], str] | None = None,
     context_post_processor: Callable[
         [str, list[SourceDocument], RequestContext | None, dict[str, str]], str
@@ -80,6 +81,7 @@ def create_genie_app(
         traces=trace_collector,
         system_prompt=system_prompt,
         abstention_message=abstention_message,
+        localized_abstention=localized_abstention,
         post_processor=post_processor,
         context_post_processor=context_post_processor,
         post_translate_processor=post_translate_processor,

@@ -52,6 +52,16 @@ CTP_SCOPE_NOTICE = (
     "modification scope and subject to wartime infrastructure OPSEC. Advisory measures apply strictly to "
     "building-owned Individual Heating Substations (ІТП / ITP)."
 )
+CTP_SCOPE_NOTICE_UK = (
+    "Муніципальні центральні теплові пункти (ЦТП) є комунальною інфраструктурою: власники будинку не можуть їх "
+    "модернізувати, а дані про них захищені воєнними вимогами OPSEC. Рекомендації стосуються лише будинкового "
+    "індивідуального теплового пункту (ІТП)."
+)
+ZHBK_SCOPE_NOTICE_UK = (
+    "Житлово-будівельні кооперативи (ЖБК) не отримують автоматичного доступу до грантів «Енергодім» Фонду "
+    "енергоефективності: потрібен статус зареєстрованого ОСББ. Уточніть умови муніципального співфінансування або "
+    "кроки перетворення."
+)
 ZHBK_SCOPE_NOTICE = (
     "Housing cooperatives (ZhBK) do not automatically qualify for Energy Efficiency Fund Energodim grants, "
     "which require registered OSBB status. Verify current municipal co-financing rules or conversion steps."
@@ -173,6 +183,7 @@ def build_rivne_glossary() -> EntityGlossary:
             canonical_name="ZhBK / ЖБК (Housing Cooperative)",
             aliases=("ЖБК", "ZhBK", "housing cooperative"),
             scope_notice=ZHBK_SCOPE_NOTICE,
+            scope_notice_i18n=(("uk", ZHBK_SCOPE_NOTICE_UK),),
         ),
         EntityEntry(
             canonical_id="INFRA-ITP",
@@ -196,6 +207,7 @@ def build_rivne_glossary() -> EntityGlossary:
                 "central heating substation",
             ),
             scope_notice=CTP_SCOPE_NOTICE,
+            scope_notice_i18n=(("uk", CTP_SCOPE_NOTICE_UK),),
         ),
         EntityEntry(
             canonical_id="UNIT-GCAL",
