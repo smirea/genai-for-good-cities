@@ -497,7 +497,13 @@ if (existsSync(exportedChecklist)) {
 // Ensure projects/__init__.py exists for clean Python module resolution in standalone export.
 writeFileSync(join(outDir, "projects", "__init__.py"), "# SPDX-License-Identifier: Apache-2.0\n", "utf8");
 
-// Generate fresh lockfiles (uv.lock + bun.lock) so CI's `--frozen` / `--frozen-lockfile` commands pass out of the box.
+// Seed the monorepo lockfiles before re-locking so audited dependency pins stay deterministic while pruning sibling workspaces.
+for (const lockFile of ["uv.lock", "bun.lock"]) {
+  const srcLock = join(ROOT, lockFile);
+  if (existsSync(srcLock)) cpSync(srcLock, join(outDir, lockFile));
+}
+
+// Refresh lockfiles (uv.lock + bun.lock) so CI's `--frozen` / `--frozen-lockfile` commands pass out of the box.
 const uvLock = Bun.spawnSync(["uv", "lock"], { cwd: outDir, stdout: "pipe", stderr: "pipe" });
 if (uvLock.exitCode !== 0) {
   console.error("Failed to generate uv.lock in exported directory:", uvLock.stderr.toString());
