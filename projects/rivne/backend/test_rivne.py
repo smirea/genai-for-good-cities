@@ -662,3 +662,25 @@ def test_rivne_address_stripping_profile_chat_source_resolver_traceability_varia
     ok_cross, unv_cross = validate_numeric_traceability("Total savings are 149.5 kWh.", {"kwh_m2_yr": {149.5}})
     assert ok_cross is False and len(unv_cross) == 1
 
+
+
+def test_district_with_street_level_detail_is_rejected_with_422_and_never_stored() -> None:
+    client = _client()
+    base = {"track": "residential_hoa", "legal_form": "OSBB", "heating_system": "district_heating"}
+    for district in ["вул. Соборна 12", "Soborna St 12", "буд. 5, кв. 17", "Pivnichnyi 12/4", "50.6199, 26.2516"]:
+        resp = client.post("/api/domain/rivne/profiles", json={**base, "district": district})
+        assert resp.status_code == 422, district
+        assert resp.json()["detail"].startswith("STREET_PII_REJECTED")
+    stored = client.get("/api/domain/rivne/advisor/profiles", headers=_advisor_headers()).json()["profiles"]
+    assert all(p["is_synthetic_demo"] for p in stored)
+
+    created = client.post("/api/domain/rivne/profiles", json={**base, "district": "Північний"})
+    assert created.status_code == 200
+    pid = created.json()["profile"]["profile_id"]
+    patch = client.patch(
+        f"/api/domain/rivne/profiles/{pid}",
+        headers={"x-capability-token": created.json()["capability_token"]},
+        json={"updates": {"district": "вулиця Київська 7"}},
+    )
+    assert patch.status_code == 422
+    assert patch.json()["detail"].startswith("STREET_PII_REJECTED")

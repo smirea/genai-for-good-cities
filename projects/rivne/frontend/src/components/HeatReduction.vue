@@ -7,6 +7,30 @@ import type { HeatBalance, ScenarioItem } from "../types.ts";
 
 type Part = { key: string; label: string; perM2: number; kwh: number; color: string };
 
+const METHOD_UK: Record<string, string> = {
+  "DBN V.2.6-31:2021 Zone I transmission heat balance (HDD=3650 K*days)":
+    "ДБН В.2.6-31:2021, зона I: баланс тепловтрат через огородження (ГСОП = 3650 К·діб)",
+  "DBN V.2.6-31:2021 Zone I window heat balance + 16% ITP weather-compensation share":
+    "ДБН В.2.6-31:2021, зона I: баланс тепла через вікна + 16% частки погодозалежного регулювання ІТП",
+  "DBN V.2.6-31:2021 Zone I roof + window heat balance (ITP omitted)":
+    "ДБН В.2.6-31:2021, зона I: баланс тепла через покрівлю та вікна (без ІТП)",
+  "DBN V.2.6-31:2021 Zone I simplified degree-day envelope transmission delta (HDD=3650 K*days)":
+    "ДБН В.2.6-31:2021, зона I: спрощена різниця тепловтрат огородження за градусо-добами (ГСОП = 3650 К·діб)",
+  "DBN V.2.6-31:2021 Zone I roof heat balance + optional ITP control":
+    "ДБН В.2.6-31:2021, зона I: баланс тепла через покрівлю + необов'язкове регулювання ІТП",
+};
+
+function methodText(hb: HeatBalance): string {
+  const uk = state.locale === "uk";
+  const text = uk ? (METHOD_UK[hb.method] ?? hb.method) : hb.method;
+  if (!hb.hdd_k_days || hb.method.includes("HDD")) return text;
+  return `${text} · ${uk ? "ГСОП" : "HDD"} ${fmt(hb.hdd_k_days)} ${uk ? "К·діб" : "K·d"}`;
+}
+
+function geometryText(basis: string): string {
+  return basis.startsWith("BUILT_SYNTHETIC") ? ui.value.geometrySynthetic : basis;
+}
+
 const candidates = computed(() =>
   (state.run?.scenarios ?? []).filter((s): s is ScenarioItem & { heat_balance_breakdown: HeatBalance } => Boolean(s.heat_balance_breakdown)),
 );
@@ -158,8 +182,8 @@ function shortTitle(s: ScenarioItem): string {
       </div>
 
       <p class="hr-meta g-mono">
-        {{ hb.method }}<template v-if="hb.hdd_k_days"> · HDD {{ fmt(hb.hdd_k_days) }} K·d</template>
-        <template v-if="hb.geometry_basis"><br />{{ hb.geometry_basis }}</template>
+        {{ methodText(hb) }}
+        <template v-if="hb.geometry_basis"><br />{{ geometryText(hb.geometry_basis) }}</template>
       </p>
     </div>
   </section>

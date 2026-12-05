@@ -2,11 +2,11 @@
 <script setup lang="ts">
 import { GIcon } from "@genai-cities/genie-ui";
 import { computed } from "vue";
-import { currency, fmt, fmtCompact, measureName, programmeName, scenarioTitle, state, t, ui } from "../store.ts";
+import { currency, fmt, fmtCompact, localized, measureName, programmeName, scenarioTitle, state, t, ui } from "../store.ts";
 import type { PaybackRange, RangeTriple, ScenarioItem } from "../types.ts";
 import AutonomyGauge from "./AutonomyGauge.vue";
 
-const props = defineProps<{ scenario: ScenarioItem; index: number }>();
+const props = defineProps<{ scenario: ScenarioItem; index: number; focal?: string | null }>();
 
 const s = computed(() => props.scenario);
 
@@ -32,11 +32,11 @@ const bands = computed(() => {
       key: "kwh",
       label: t.value.scenarios.annualSavings,
       range: sc.annual_energy_savings_kwh,
-      unit: "kWh",
+      unit: ui.value.units.kwh,
       digits: 0,
-      extra: sc.annual_heating_savings_gcal.mid > 0 ? `${fmt(sc.annual_heating_savings_gcal.mid, 1)} Gcal` : undefined,
+      extra: sc.annual_heating_savings_gcal.mid > 0 ? `${fmt(sc.annual_heating_savings_gcal.mid, 1)} ${ui.value.units.gcal}` : undefined,
     },
-    { key: "co2", label: t.value.scenarios.co2Cut, range: sc.annual_co2_reduction_tonnes, unit: "t", digits: 1 },
+    { key: "co2", label: t.value.scenarios.co2Cut, range: sc.annual_co2_reduction_tonnes, unit: ui.value.units.t, digits: 1 },
   ];
   if (sc.annual_owner_savings_uah) rows.push({ key: "own", label: ui.value.ownerSavings, range: sc.annual_owner_savings_uah, unit: currency(), digits: 0 });
   if (sc.annual_municipal_savings_uah && sc.annual_municipal_savings_uah.mid > 0) {
@@ -71,7 +71,8 @@ const letter = computed(() => String.fromCharCode(65 + props.index));
 </script>
 
 <template>
-  <article class="g-sheet sc">
+  <article class="g-sheet sc" :class="{ 'is-focal': focal }">
+    <div v-if="focal" class="sc-focal"><GIcon name="target" :size="12" />{{ focal }}</div>
     <header class="sc-head">
       <span class="sc-letter">{{ letter }}</span>
       <div class="sc-title-wrap">
@@ -140,7 +141,7 @@ const letter = computed(() => String.fromCharCode(65 + props.index));
           </dd>
         </div>
       </dl>
-      <p class="sc-basis">{{ s.municipal_fiscal_payback_years.basis }}</p>
+      <p class="sc-basis">{{ localized(s.municipal_fiscal_payback_years.basis, s.municipal_fiscal_payback_years.basis_uk) }}</p>
     </section>
 
     <section class="sc-sec">
@@ -164,6 +165,26 @@ const letter = computed(() => String.fromCharCode(65 + props.index));
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.sc.is-focal {
+  box-shadow:
+    inset 0 0 0 1.5px var(--g-accent),
+    var(--g-shadow-sm);
+}
+
+.sc-focal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 18px;
+  border-radius: var(--g-r) var(--g-r) 0 0;
+  background: var(--g-accent);
+  color: var(--g-on-accent, #fff);
+  font-size: 11.5px;
+  font-weight: 680;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .sc-head {

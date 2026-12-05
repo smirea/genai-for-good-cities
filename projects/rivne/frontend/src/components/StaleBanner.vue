@@ -13,7 +13,6 @@ const body = computed(() => {
   const profileVersion = state.profile?.version ?? conflict?.profileVersion ?? "?";
   return fill(ui.value.staleBody, {
     profile: profileVersion,
-    run: conflict?.runId ?? run?.run_id ?? "—",
     runVersion: conflict?.runVersion ?? run?.profile_version ?? "?",
   });
 });
@@ -28,10 +27,9 @@ const busy = computed(() => state.running || state.exporting !== null);
       <div class="stale-body">
         <div class="stale-title">
           {{ state.staleConflict ? ui.staleConflictTitle : ui.staleTitle }}
-          <span class="g-tag g-tag--danger g-tag--mono">409 STALE_SCENARIO_RUN</span>
+          <span class="g-tag g-tag--danger g-tag--mono" :title="state.staleConflict?.detail">HTTP 409</span>
         </div>
         <p>{{ body }}</p>
-        <p v-if="state.staleConflict" class="stale-detail g-mono">{{ state.staleConflict.detail }}</p>
       </div>
       <div class="stale-actions">
         <button type="button" class="g-btn g-btn--danger" :disabled="busy || !state.profile" @click="runScenarios(true)">
@@ -89,12 +87,6 @@ const busy = computed(() => state.running || state.exporting !== null);
   font-size: 13px;
   line-height: 1.5;
   color: var(--g-ink-2);
-}
-
-.stale-detail {
-  font-size: 11.5px !important;
-  color: var(--g-ink-3) !important;
-  overflow-wrap: anywhere;
 }
 
 .stale-actions {

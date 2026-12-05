@@ -41,6 +41,7 @@ export interface BuildingProfile {
   provenance_summary: Record<string, string[]>;
   advisor_notes: AdvisorNote[];
   scope_notices: string[];
+  scope_notices_uk?: string[];
   privacy_notice: string;
   updated_at?: string;
 }
@@ -60,6 +61,7 @@ export interface PaybackRange {
   display_high: string;
   exceeds_lifetime: boolean;
   basis: string;
+  basis_uk?: string;
 }
 
 export interface HeatBalance {
@@ -109,6 +111,7 @@ export interface BaselineSummary {
   annual_heating_mwh: number;
   heating_season_normalization_factor: number;
   baseline_basis: string;
+  baseline_basis_uk?: string;
   diesel_generator_litres_per_year: number;
   diesel_generator_kwh_per_year: number;
   specific_heat_intensity_kwh_m2_yr?: number;
@@ -126,12 +129,15 @@ export interface ScenarioRun {
   as_of_date: string;
   catalogue_stale_warning: boolean;
   catalogue_staleness_notice: string | null;
+  catalogue_staleness_notice_uk?: string | null;
   grant_share_override?: number | null;
   preliminary_not_an_energy_audit: boolean;
   disclaimer_en: string;
   disclaimer_uk: string;
   scope_notices: string[];
+  scope_notices_uk?: string[];
   data_quality_warnings?: string[];
+  data_quality_warnings_uk?: string[];
   baseline_summary: BaselineSummary;
   scenarios: ScenarioItem[];
   created_at?: string;
@@ -148,6 +154,7 @@ export interface CatalogueMeasure {
   unit_cost_uah: RangeTriple;
   lifetime_years: number;
   limitations: string;
+  limitations_uk?: string;
 }
 
 export interface CatalogueFinancing {
@@ -161,6 +168,7 @@ export interface CatalogueFinancing {
   effective_date: string;
   validation_status: string;
   limitations: string;
+  limitations_uk?: string;
 }
 
 export interface CataloguePayload {
@@ -171,6 +179,7 @@ export interface CataloguePayload {
   staleness_threshold_days?: number;
   stale_warning: boolean;
   staleness_notice: string | null;
+  staleness_notice_uk?: string | null;
   validation_status: string;
   conversions_and_tariffs: {
     gcal_to_mwh: number;
@@ -207,15 +216,15 @@ export interface AdvisorProfileSummary {
 
 export interface ProfileForm {
   track: Track;
-  legal_form: LegalForm;
-  district: string;
-  building_type: string;
+  legal_form: LegalForm | null;
+  district: string | null;
+  building_type: string | null;
   construction_year: number | null;
   floors: number | null;
   floor_area_m2: number | null;
-  heating_system: HeatingSystem;
-  has_building_itp: boolean;
-  connected_to_municipal_ctp: boolean;
+  heating_system: HeatingSystem | null;
+  has_building_itp: boolean | null;
+  connected_to_municipal_ctp: boolean | null;
   annual_heating_gcal: number | null;
   annual_gas_m3: number | null;
   annual_electricity_kwh: number | null;

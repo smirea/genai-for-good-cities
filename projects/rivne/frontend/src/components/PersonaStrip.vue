@@ -185,22 +185,27 @@ const busy = computed(() => state.creating || state.running || state.authBusy);
 
 @media (max-width: 640px) {
   .ps-grid {
-    display: flex;
-    gap: 10px;
-    margin: 0 -16px;
-    padding: 2px 16px 6px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-  }
-
-  .ps-grid::-webkit-scrollbar {
-    display: none;
+    gap: 8px;
   }
 
   .ps-card {
-    flex: 0 0 72%;
-    scroll-snap-align: start;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .ps-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ps-name {
+    font-size: 13.5px;
+  }
+
+  .ps-meta {
+    font-size: 11.5px;
   }
 }
 </style>

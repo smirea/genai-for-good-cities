@@ -36,17 +36,49 @@ const ADVISOR_NAMES: Record<AdvisorRole, string> = {
   municipal_energy_manager: "Municipal Energy Manager",
 };
 
+export const DISTRICTS: Array<{ value: string; uk: string }> = [
+  { value: "Tsentr", uk: "Центр" },
+  { value: "Pivnichnyi", uk: "Північний" },
+  { value: "Yuvileinyi", uk: "Ювілейний" },
+  { value: "Basiv Kut", uk: "Басів Кут" },
+  { value: "Boiarka", uk: "Боярка" },
+  { value: "Hrabnyk", uk: "Грабник" },
+  { value: "Novyi Dvir", uk: "Новий Двір" },
+  { value: "Chaika", uk: "Чайка" },
+  { value: "Other Rivne district", uk: "Інший район Рівного" },
+];
+
 const BLANK_RESILIENCE = {
   critical_load_kw: null,
   outage_hours_per_day: null,
   diesel_generator_litres_per_month: null,
 } as const;
 
+const EMPTY_FORM: ProfileForm = {
+  track: "residential_hoa",
+  legal_form: null,
+  district: null,
+  building_type: null,
+  construction_year: null,
+  floors: null,
+  floor_area_m2: null,
+  heating_system: null,
+  has_building_itp: null,
+  connected_to_municipal_ctp: null,
+  annual_heating_gcal: null,
+  annual_gas_m3: null,
+  annual_electricity_kwh: null,
+  heating_season_days_observed: null,
+  ...BLANK_RESILIENCE,
+  include_industrial_process_audit: false,
+  comfort_concerns: [],
+};
+
 const PERSONA_FORMS: Record<Exclude<PersonaId, "olena">, ProfileForm> = {
   andriy: {
     track: "residential_hoa",
     legal_form: "OSBB",
-    district: "Pivnichnyi (synthetic fixture)",
+    district: "Pivnichnyi",
     building_type: "panel_multi_apartment",
     construction_year: 1978,
     floors: 9,
@@ -65,7 +97,7 @@ const PERSONA_FORMS: Record<Exclude<PersonaId, "olena">, ProfileForm> = {
   iryna: {
     track: "sme_premises",
     legal_form: "SME",
-    district: "Yuvileinyi (synthetic fixture)",
+    district: "Yuvileinyi",
     building_type: "bakery_premises",
     construction_year: 1988,
     floors: 1,
@@ -86,7 +118,7 @@ const PERSONA_FORMS: Record<Exclude<PersonaId, "olena">, ProfileForm> = {
   kindergarten: {
     track: "municipal_building",
     legal_form: "municipal",
-    district: "Basiv Kut (synthetic fixture)",
+    district: "Basiv Kut",
     building_type: "kindergarten",
     construction_year: 1982,
     floors: 2,
@@ -114,13 +146,13 @@ export const toaster = createToaster();
 export const state = reactive({
   locale: "en" as RivneLocale,
   view: "profile" as ViewId,
-  form: cloneForm(PERSONA_FORMS.andriy),
+  form: cloneForm(EMPTY_FORM),
   intakeText: "",
   intakeBusy: false,
   intakeResult: null as { fields: string[]; rejected: Record<string, string> } | null,
   creating: false,
   persona: null as PersonaId | null,
-  formError: null as { status: number | null; message: string } | null,
+  formError: null as { status: number | null; title: string; message: string; field: string | null } | null,
   profile: null as BuildingProfile | null,
   capTokens: {} as Record<string, string>,
   run: null as ScenarioRun | null,
@@ -226,6 +258,19 @@ export function fieldLabel(key: string): string {
   return labels[key] ?? key;
 }
 
+export function localized(en: string, uk: string | null | undefined): string {
+  return state.locale === "uk" && uk ? uk : en;
+}
+
+export function localizedList(en: string[] | undefined, uk: string[] | undefined): string[] {
+  return state.locale === "uk" && uk?.length ? uk : (en ?? []);
+}
+
+export function districtName(value: string): string {
+  if (state.locale !== "uk") return value;
+  return DISTRICTS.find((d) => d.value === value)?.uk ?? value;
+}
+
 export function fieldValue(key: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? ui.value.yes : ui.value.no;
@@ -240,6 +285,7 @@ export function fieldValue(key: string, value: unknown): string {
     heating_system: ui.value.heatingOptions,
   };
   if (key === "track") return ui.value.trackOptions[text]?.label ?? text;
+  if (key === "district") return districtName(text);
   return maps[key]?.[text] ?? text;
 }
 
@@ -304,15 +350,10 @@ export async function submitProfile(andRun: boolean) {
   state.creating = true;
   state.formError = null;
   try {
-    const f = state.form;
+    const entered = Object.entries(state.form).map(([key, value]) => [key, value === "" ? null : value]);
     const created = await client.postJson<{ profile: BuildingProfile; capability_token: string }>(`${API}/profiles`, {
-      ...f,
-      district: f.district || null,
-      building_type: f.building_type || null,
-      construction_year: f.construction_year || null,
-      floors: f.floors || null,
-      floor_area_m2: f.floor_area_m2 || null,
-      comfort_concerns: [...f.comfort_concerns],
+      ...Object.fromEntries(entered),
+      comfort_concerns: [...state.form.comfort_concerns],
     });
     state.profile = created.profile;
     state.capTokens[created.profile.profile_id] = created.capability_token;
@@ -324,11 +365,23 @@ export async function submitProfile(andRun: boolean) {
       if (state.run) state.view = "scenarios";
     }
   } catch (err) {
-    state.formError = describeError(err);
-    toaster.push(errorText(err), "error");
+    const info = describeError(err);
+    state.formError = formErrorCopy(info.status, info.message);
+    if (info.status !== 422) toaster.push(errorText(err), "error");
   } finally {
     state.creating = false;
   }
+}
+
+function formErrorCopy(status: number | null, detail: string) {
+  const copy = ui.value;
+  if (detail.startsWith("STREET_PII_REJECTED")) {
+    return { status, title: copy.privacyGuard, message: copy.streetPiiError, field: "district" };
+  }
+  if (detail.startsWith("OUT_OF_SCOPE_SME_INDUSTRIAL_AUDIT")) {
+    return { status, title: copy.scopeGuard, message: copy.smeScopeError, field: "include_industrial_process_audit" };
+  }
+  return { status, title: status === 422 ? copy.validationTitle : copy.requestFailed, message: detail, field: null };
 }
 
 let runSeq = 0;

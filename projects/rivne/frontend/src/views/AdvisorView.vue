@@ -4,6 +4,7 @@ import { EmptyState, GIcon, ProgressRing, SegmentedControl } from "@genai-cities
 import { computed, ref, watch } from "vue";
 import StaleBanner from "../components/StaleBanner.vue";
 import {
+  districtName,
   fieldLabel,
   fieldValue,
   inspectProfile,
@@ -19,10 +20,20 @@ import {
   tierTone,
   ui,
 } from "../store.ts";
-import type { AdvisorRole } from "../types.ts";
+import type { AdvisorProfileSummary, AdvisorRole } from "../types.ts";
 import { fill } from "../ui-copy.ts";
 
 const bearer = ref("");
+
+const DEMO_LABELS_UK: Record<string, string> = {
+  "demo-andriy-osbb-pivnichnyi": "Синтетичний приклад: Андрій — панельний будинок ОСББ 1978 р. (Північний, вигаданий)",
+  "demo-iryna-bakery-sme": "Синтетичний приклад: Ірина — приміщення невеликої пекарні (Ювілейний, вигаданий)",
+};
+
+function queueLabel(p: AdvisorProfileSummary): string {
+  if (state.locale === "uk" && DEMO_LABELS_UK[p.profile_id]) return DEMO_LABELS_UK[p.profile_id]!;
+  return p.label ?? p.profile_id;
+}
 
 const roleOptions = computed(() => [
   { value: "energy_advisor", label: ui.value.roleAdvisor },
@@ -186,11 +197,11 @@ async function openScenarios() {
                 <GIcon :name="trackIcon(p.track)" :size="13" />
               </ProgressRing>
               <span class="q-text">
-                <span class="q-name">{{ p.label ?? p.profile_id }}</span>
+                <span class="q-name">{{ queueLabel(p) }}</span>
                 <span class="q-meta">
                   {{ ui.trackOptions[p.track]?.label }} · {{ p.legal_form ? ui.legalFormOptions[p.legal_form] ?? p.legal_form : "—" }}
                 </span>
-                <span class="q-meta q-meta--mono">{{ p.district ?? "—" }}</span>
+                <span class="q-meta">{{ p.district ? districtName(p.district) : "—" }}</span>
               </span>
               <span class="q-side">
                 <span class="g-tag g-tag--mono">v{{ p.version }}</span>
@@ -260,7 +271,6 @@ async function openScenarios() {
                   <tr v-for="row in rows" :key="row.key" :class="{ 'is-verified': row.verified }">
                     <td>
                       <div class="cmp-field">{{ fieldLabel(row.key) }}</div>
-                      <code class="cmp-key">{{ row.key }}</code>
                     </td>
                     <td>
                       <span class="cmp-user">{{ fieldValue(row.key, row.rec.user_reported_value) }}</span>
@@ -549,11 +559,6 @@ async function openScenarios() {
   text-overflow: ellipsis;
 }
 
-.q-meta--mono {
-  font-family: var(--g-mono);
-  font-size: 10.5px;
-}
-
 .q-side {
   display: flex;
   flex-direction: column;
@@ -640,11 +645,6 @@ async function openScenarios() {
 
 .cmp-eff[data-tone="warn"] {
   --dot: #c77a12;
-}
-
-.cmp-key {
-  font-size: 11px;
-  color: var(--g-ink-3);
 }
 
 .cmp-user {

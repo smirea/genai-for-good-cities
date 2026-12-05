@@ -41,7 +41,6 @@ const rows = computed(() =>
           <tr v-for="row in rows" :key="row.key">
             <td>
               <div class="pv-field">{{ fieldLabel(row.key) }}</div>
-              <code class="pv-key">{{ row.key }}</code>
             </td>
             <td class="pv-val">{{ fieldValue(row.key, row.rec.value) }}</td>
             <td>
@@ -58,6 +57,32 @@ const rows = computed(() =>
         </tbody>
       </table>
     </div>
+    <ul class="pv-cards">
+      <li v-for="row in rows" :key="row.key" class="pv-card">
+        <div class="pv-card-head">
+          <span class="pv-field">{{ fieldLabel(row.key) }}</span>
+          <span class="g-tag" :class="`g-tag--${tierTone(row.rec.provenance)}`">
+            {{ t.provenanceLabels[row.rec.provenance] ?? row.rec.provenance }}
+          </span>
+        </div>
+        <dl class="pv-card-vals">
+          <template v-if="row.rec.user_reported_value !== null && row.rec.user_reported_value !== undefined">
+            <dt>{{ ui.colUser }}</dt>
+            <dd :class="{ 'pv-orig': row.changed }">
+              {{ fieldValue(row.key, row.rec.user_reported_value) }}
+              <span v-if="row.changed" class="g-tag g-tag--outline pv-kept"><GIcon name="lock" :size="11" />{{ ui.preserved }}</span>
+            </dd>
+          </template>
+          <template v-if="row.rec.advisor_verified_value !== null && row.rec.advisor_verified_value !== undefined">
+            <dt>{{ ui.colAdvisor }}</dt>
+            <dd>{{ fieldValue(row.key, row.rec.advisor_verified_value) }}</dd>
+          </template>
+          <dt>{{ ui.colEffective }}</dt>
+          <dd class="pv-val">{{ fieldValue(row.key, row.rec.value) }}</dd>
+        </dl>
+        <p v-if="row.rec.advisor_note" class="pv-note">{{ row.rec.advisor_note }}</p>
+      </li>
+    </ul>
   </section>
 </template>
 
@@ -75,11 +100,6 @@ const rows = computed(() =>
 .pv-field {
   font-weight: 560;
   color: var(--g-ink);
-}
-
-.pv-key {
-  font-size: 11px;
-  color: var(--g-ink-3);
 }
 
 .pv-val {
@@ -100,5 +120,59 @@ const rows = computed(() =>
   max-width: 260px;
   font-size: 12.5px;
   color: var(--g-ink-2);
+}
+
+.pv-cards {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pv-card {
+  padding: 12px 16px;
+  border-top: 1px solid var(--g-line);
+}
+
+.pv-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.pv-card-vals {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.pv-card-vals dt {
+  color: var(--g-ink-3);
+}
+
+.pv-card-vals dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pv-card .pv-note {
+  max-width: none;
+  margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+  .g-table-wrap {
+    display: none;
+  }
+
+  .pv-cards {
+    display: block;
+  }
 }
 </style>

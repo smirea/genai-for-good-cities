@@ -282,7 +282,7 @@ SYNTHETIC_DEMO_ADVISOR_PROFILES: list[dict[str, Any]] = [
         "payload": {
             "track": "residential_hoa",
             "legal_form": "OSBB",
-            "district": "Pivnichnyi (synthetic fixture)",
+            "district": "Pivnichnyi",
             "building_type": "panel_multi_apartment",
             "construction_year": 1978,
             "floors": 9,
@@ -301,7 +301,7 @@ SYNTHETIC_DEMO_ADVISOR_PROFILES: list[dict[str, Any]] = [
         "payload": {
             "track": "sme_premises",
             "legal_form": "SME",
-            "district": "Yuvileinyi (synthetic fixture)",
+            "district": "Yuvileinyi",
             "building_type": "bakery_premises",
             "construction_year": 1988,
             "floors": 1,

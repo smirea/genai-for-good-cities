@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { GIcon } from "@genai-cities/genie-ui";
-import { computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import PersonaStrip from "../components/PersonaStrip.vue";
 import ProfileStatus from "../components/ProfileStatus.vue";
 import ProvenanceTable from "../components/ProvenanceTable.vue";
-import { applyIntake, fieldLabel, state, submitProfile, t, toggleComfort, ui } from "../store.ts";
+import { applyIntake, DISTRICTS, districtName, fieldLabel, state, submitProfile, t, toggleComfort, ui } from "../store.ts";
 import type { Track } from "../types.ts";
 
 const TRACKS: Array<{ id: Track; icon: string }> = [
@@ -15,6 +15,16 @@ const TRACKS: Array<{ id: Track; icon: string }> = [
 ];
 
 const isSme = computed(() => state.form.track === "sme_premises");
+const errorEl = ref<HTMLElement | null>(null);
+
+watch(
+  () => state.formError,
+  async (err) => {
+    if (!err) return;
+    await nextTick();
+    errorEl.value?.scrollIntoView({ behavior: "smooth", block: "center" });
+  },
+);
 const busy = computed(() => state.creating || state.running);
 
 function parsed(key: string): boolean {
@@ -59,9 +69,9 @@ function parsed(key: string): boolean {
           </div>
           <div v-if="state.intakeResult" class="intake-result" role="status">
             <span class="g-tag g-tag--ok"><GIcon name="check" :size="12" />{{ state.intakeResult.fields.length }}</span>
-            <span v-for="f in state.intakeResult.fields" :key="f" class="g-tag g-tag--mono">{{ f }}</span>
-            <span v-for="(reason, f) in state.intakeResult.rejected" :key="f" class="g-tag g-tag--danger g-tag--mono" :title="reason">
-              {{ t.profile.intakeRejectedPrefix }} {{ f }}
+            <span v-for="f in state.intakeResult.fields" :key="f" class="g-tag g-tag--wrap">{{ fieldLabel(f) }}</span>
+            <span v-for="(reason, f) in state.intakeResult.rejected" :key="f" class="g-tag g-tag--danger g-tag--wrap" :title="reason">
+              {{ t.profile.intakeRejectedPrefix }} {{ fieldLabel(String(f)) }}
             </span>
           </div>
         </div>
@@ -87,30 +97,36 @@ function parsed(key: string): boolean {
             <label class="g-field" :class="{ 'is-parsed': parsed('legal_form') }">
               <span class="g-label">{{ t.profile.legalFormLabel }}</span>
               <select v-model="state.form.legal_form" class="g-select">
+                <option :value="null">{{ ui.selectPlaceholder }}</option>
                 <option v-for="(label, key) in ui.legalFormOptions" :key="key" :value="key">{{ label }}</option>
               </select>
             </label>
             <label class="g-field" :class="{ 'is-parsed': parsed('building_type') }">
               <span class="g-label">{{ t.profile.buildingTypeLabel }}</span>
               <select v-model="state.form.building_type" class="g-select">
+                <option :value="null">{{ ui.selectPlaceholder }}</option>
                 <option v-for="(label, key) in ui.buildingTypeOptions" :key="key" :value="key">{{ label }}</option>
               </select>
             </label>
-            <label class="g-field pf-wide">
+            <label class="g-field pf-wide" :class="{ 'is-error': state.formError?.field === 'district' }">
               <span class="g-label">{{ t.profile.districtLabel }}</span>
-              <input v-model="state.form.district" class="g-input" type="text" autocomplete="off" :placeholder="t.profile.districtPlaceholder" />
+              <select v-model="state.form.district" class="g-select" aria-describedby="district-hint">
+                <option :value="null">{{ ui.selectPlaceholder }}</option>
+                <option v-for="d in DISTRICTS" :key="d.value" :value="d.value">{{ districtName(d.value) }}</option>
+              </select>
+              <span id="district-hint" class="g-hint pf-hint"><GIcon name="lock" :size="11" />{{ ui.districtHint }}</span>
             </label>
             <label class="g-field" :class="{ 'is-parsed': parsed('construction_year') }">
               <span class="g-label">{{ t.profile.yearLabel }}</span>
-              <input v-model.number="state.form.construction_year" class="g-input" type="number" min="1850" max="2030" />
+              <input v-model.number="state.form.construction_year" class="g-input" type="number" min="1850" max="2030" :placeholder="ui.placeholders.construction_year" />
             </label>
             <label class="g-field" :class="{ 'is-parsed': parsed('floors') }">
               <span class="g-label">{{ t.profile.floorsLabel }}</span>
-              <input v-model.number="state.form.floors" class="g-input" type="number" min="1" max="60" />
+              <input v-model.number="state.form.floors" class="g-input" type="number" min="1" max="60" :placeholder="ui.placeholders.floors" />
             </label>
             <label class="g-field" :class="{ 'is-parsed': parsed('floor_area_m2') }">
               <span class="g-label">{{ t.profile.areaLabel }}</span>
-              <input v-model.number="state.form.floor_area_m2" class="g-input" type="number" min="10" step="10" />
+              <input v-model.number="state.form.floor_area_m2" class="g-input" type="number" min="10" step="10" :placeholder="ui.placeholders.floor_area_m2" />
             </label>
           </div>
         </fieldset>
@@ -121,24 +137,25 @@ function parsed(key: string): boolean {
             <label class="g-field" :class="{ 'is-parsed': parsed('heating_system') }">
               <span class="g-label">{{ t.profile.heatingLabel }}</span>
               <select v-model="state.form.heating_system" class="g-select">
+                <option :value="null">{{ ui.selectPlaceholder }}</option>
                 <option v-for="(label, key) in ui.heatingOptions" :key="key" :value="key">{{ label }}</option>
               </select>
             </label>
             <label v-if="!isSme" class="g-field" :class="{ 'is-parsed': parsed('annual_heating_gcal') }">
               <span class="g-label">{{ t.profile.gcalLabel }}</span>
-              <input v-model.number="state.form.annual_heating_gcal" class="g-input" type="number" min="0" step="1" />
+              <input v-model.number="state.form.annual_heating_gcal" class="g-input" type="number" min="0" step="1" :placeholder="ui.placeholders.annual_heating_gcal" />
             </label>
             <label class="g-field" :class="{ 'is-parsed': parsed('annual_gas_m3') }">
               <span class="g-label">{{ t.profile.gasLabel }}</span>
-              <input v-model.number="state.form.annual_gas_m3" class="g-input" type="number" min="0" step="10" />
+              <input v-model.number="state.form.annual_gas_m3" class="g-input" type="number" min="0" step="10" :placeholder="ui.placeholders.annual_gas_m3" />
             </label>
             <label class="g-field">
               <span class="g-label">{{ t.profile.elecLabel }}</span>
-              <input v-model.number="state.form.annual_electricity_kwh" class="g-input" type="number" min="0" step="100" />
+              <input v-model.number="state.form.annual_electricity_kwh" class="g-input" type="number" min="0" step="100" :placeholder="ui.placeholders.annual_electricity_kwh" />
             </label>
             <label class="g-field">
               <span class="g-label">{{ t.profile.seasonDaysLabel }}</span>
-              <input v-model.number="state.form.heating_season_days_observed" class="g-input" type="number" min="30" max="240" />
+              <input v-model.number="state.form.heating_season_days_observed" class="g-input" type="number" min="30" max="240" :placeholder="ui.placeholders.heating_season_days_observed" />
             </label>
           </div>
           <div v-if="!isSme" class="switches">
@@ -159,18 +176,18 @@ function parsed(key: string): boolean {
           <div class="pf-grid pf-grid--3">
             <label class="g-field" :class="{ 'is-parsed': parsed('critical_load_kw') }">
               <span class="g-label">{{ t.profile.criticalKwLabel }}</span>
-              <input v-model.number="state.form.critical_load_kw" class="g-input" type="number" min="0" step="0.5" />
+              <input v-model.number="state.form.critical_load_kw" class="g-input" type="number" min="0" step="0.5" :placeholder="ui.placeholders.critical_load_kw" />
             </label>
             <label class="g-field" :class="{ 'is-parsed': parsed('outage_hours_per_day') }">
               <span class="g-label">{{ t.profile.outageHoursLabel }}</span>
-              <input v-model.number="state.form.outage_hours_per_day" class="g-input" type="number" min="0" max="24" step="0.5" />
+              <input v-model.number="state.form.outage_hours_per_day" class="g-input" type="number" min="0" max="24" step="0.5" :placeholder="ui.placeholders.outage_hours_per_day" />
             </label>
             <label class="g-field" :class="{ 'is-parsed': parsed('diesel_generator_litres_per_month') }">
               <span class="g-label">{{ t.profile.dieselLitresLabel }}</span>
-              <input v-model.number="state.form.diesel_generator_litres_per_month" class="g-input" type="number" min="0" step="10" />
+              <input v-model.number="state.form.diesel_generator_litres_per_month" class="g-input" type="number" min="0" step="10" :placeholder="ui.placeholders.diesel_generator_litres_per_month" />
             </label>
           </div>
-          <label class="guard">
+          <label class="guard" :class="{ 'is-error': state.formError?.field === 'include_industrial_process_audit' }">
             <input v-model="state.form.include_industrial_process_audit" type="checkbox" class="g-switch" />
             <span>
               <strong>{{ ui.scopeGuard }}</strong>
@@ -196,12 +213,13 @@ function parsed(key: string): boolean {
           </div>
         </fieldset>
 
-        <div v-if="state.formError" class="g-sheet-section">
+        <div v-if="state.formError" ref="errorEl" class="g-sheet-section">
           <div class="g-callout g-callout--danger" role="alert">
             <span class="g-callout-icon"><GIcon name="alert" :size="16" /></span>
             <div class="g-callout-body">
               <div class="g-callout-title">
-                <template v-if="state.formError.status">HTTP {{ state.formError.status }} · </template>{{ ui.scopeGuard }}
+                {{ state.formError.title }}
+                <span v-if="state.formError.status" class="g-tag g-tag--danger g-tag--mono err-code">HTTP {{ state.formError.status }}</span>
               </div>
               {{ state.formError.message }}
             </div>
@@ -327,6 +345,29 @@ function parsed(key: string): boolean {
 
 .pf-wide {
   grid-column: span 1;
+}
+
+.pf-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.is-error .g-input,
+.is-error .g-select {
+  border-color: var(--g-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-danger) 14%, transparent);
+}
+
+.guard.is-error {
+  box-shadow:
+    inset 0 0 0 1.5px var(--g-danger),
+    0 0 0 3px color-mix(in srgb, var(--g-danger) 14%, transparent);
+}
+
+.err-code {
+  margin-left: 6px;
+  vertical-align: 1px;
 }
 
 .is-parsed .g-input,

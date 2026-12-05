@@ -1,46 +1,117 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { EmptyState, GIcon, SegmentedControl } from "@genai-cities/genie-ui";
+import { EmptyState, GIcon } from "@genai-cities/genie-ui";
 import { computed } from "vue";
 import HeatReduction from "../components/HeatReduction.vue";
 import PaybackChart from "../components/PaybackChart.vue";
 import PersonaStrip from "../components/PersonaStrip.vue";
 import ScenarioCard from "../components/ScenarioCard.vue";
 import StaleBanner from "../components/StaleBanner.vue";
-import { downloadReport, fmt, GRANT_STEPS, runScenarios, setGrant, state, t, ui } from "../store.ts";
-import type { ReportFormat } from "../types.ts";
+import { downloadReport, fmt, localized, localizedList, runScenarios, scenarioTitle, state, t, ui } from "../store.ts";
+import type { ReportFormat, ScenarioItem } from "../types.ts";
 import { fill } from "../ui-copy.ts";
 
-const grantOptions = computed(() =>
-  GRANT_STEPS.map((v) => ({ value: v, label: v === null ? t.value.scenarios.grantAuto : `${Math.round(v * 100)}%` })),
-);
+type PaybackKey = "owner_payback_after_grant_years" | "municipal_fiscal_payback_years";
 
 const run = computed(() => state.run);
+const track = computed(() => run.value?.track ?? state.profile?.track ?? "residential_hoa");
+const isSme = computed(() => track.value === "sme_premises");
 
-const kpis = computed(() => {
+const outageHours = computed(() => {
+  const v = state.profile?.fields.outage_hours_per_day?.value;
+  return typeof v === "number" && v > 0 ? v : null;
+});
+
+function fastest(scenarios: ScenarioItem[], key: PaybackKey): ScenarioItem | null {
+  let best: ScenarioItem | null = null;
+  for (const s of scenarios) {
+    const v = s[key].mid_years;
+    if (v === null) continue;
+    if (!best || v < (best[key].mid_years ?? Infinity)) best = s;
+  }
+  return best;
+}
+
+const hero = computed(() => {
   const r = run.value;
-  if (!r || !r.scenarios.length) return null;
-  const b = r.baseline_summary;
-  const area = Math.max(1, b.floor_area_m2 || 1);
-  const intensity = b.specific_heat_intensity_kwh_m2_yr ?? (b.annual_heating_kwh > 0 ? b.annual_heating_kwh / area : null);
-  const owner = r.scenarios.map((s) => s.owner_payback_after_grant_years.mid_years).filter((v): v is number => v !== null);
-  const muni = r.scenarios.map((s) => s.municipal_fiscal_payback_years.mid_years).filter((v): v is number => v !== null);
+  if (!r?.scenarios.length) return null;
+  if (isSme.value) {
+    const withAutonomy = r.scenarios.filter((s) => s.outage_autonomy_hours);
+    const best = withAutonomy.reduce<ScenarioItem | null>(
+      (acc, s) => (!acc || s.outage_autonomy_hours!.mid > acc.outage_autonomy_hours!.mid ? s : acc),
+      null,
+    );
+    if (best) {
+      const mid = best.outage_autonomy_hours!.mid;
+      const hours = outageHours.value;
+      return {
+        id: best.scenario_id,
+        label: ui.value.heroAutonomy,
+        value: fmt(mid, 1),
+        unit: ui.value.hoursShort,
+        scenario: scenarioTitle(best),
+        sub: hours ? fill(ui.value.heroAutonomySub, { pct: Math.min(100, Math.round((mid / hours) * 100)), hours: fmt(hours, 1) }) : ui.value.autonomyNoOutage,
+      };
+    }
+  }
+  const key: PaybackKey = track.value === "municipal_building" ? "municipal_fiscal_payback_years" : "owner_payback_after_grant_years";
+  const best = fastest(r.scenarios, key);
+  const label = key === "municipal_fiscal_payback_years" ? ui.value.heroMuni : ui.value.heroOwner;
+  if (!best) return { id: null, label, value: "—", unit: "", scenario: "", sub: ui.value.heroNone };
   return {
-    intensity: intensity && intensity > 0 ? { value: fmt(intensity, 1), unit: `kWh/m²·${ui.value.yr}` } : { value: fmt(b.diesel_generator_litres_per_year), unit: ui.value.dieselPerYear },
-    owner: owner.length ? fmt(Math.min(...owner), 1) : null,
-    muni: muni.length ? fmt(Math.min(...muni), 1) : null,
-    co2: fmt(Math.max(...r.scenarios.map((s) => s.annual_co2_reduction_tonnes.mid)), 1),
+    id: best.scenario_id,
+    label,
+    value: fmt(best[key].mid_years, 1),
+    unit: ui.value.yr,
+    scenario: scenarioTitle(best),
+    sub:
+      key === "municipal_fiscal_payback_years"
+        ? ui.value.heroMuniSub
+        : fill(ui.value.heroOwnerSub, { grant: Math.round(best.indicative_grant_share * 100) }),
   };
 });
 
-const exportFormats: Array<{ fmt: ReportFormat; label: () => string; icon: string }> = [
-  { fmt: "pdf", label: () => t.value.scenarios.downloadPdf, icon: "file" },
-  { fmt: "md", label: () => t.value.scenarios.downloadMd, icon: "copy" },
-  { fmt: "json", label: () => t.value.scenarios.downloadJson, icon: "stack" },
+const stats = computed(() => {
+  const r = run.value;
+  if (!r?.scenarios.length) return [];
+  const b = r.baseline_summary;
+  const area = Math.max(1, b.floor_area_m2 || 1);
+  const intensity = b.specific_heat_intensity_kwh_m2_yr ?? (b.annual_heating_kwh > 0 ? b.annual_heating_kwh / area : null);
+  const owner = fastest(r.scenarios, "owner_payback_after_grant_years");
+  const muni = fastest(r.scenarios, "municipal_fiscal_payback_years");
+  const copy = ui.value;
+  const out: Array<{ key: string; label: string; value: string; unit: string; sub: string; tone?: string }> = [];
+  if (intensity && intensity > 0) {
+    out.push({ key: "base", label: copy.kpiBaseline, value: fmt(intensity, 1), unit: copy.kwhPerM2, sub: `${copy.kpiBaselineSub} · ${fmt(b.floor_area_m2)} ${copy.units.m2}` });
+  } else {
+    out.push({ key: "base", label: copy.kpiDiesel, value: fmt(b.diesel_generator_litres_per_year), unit: copy.litresPerYear, sub: `${fmt(b.diesel_generator_kwh_per_year)} ${copy.kwhPerYear}` });
+  }
+  if (track.value !== "residential_hoa") {
+    out.push({ key: "owner", label: copy.kpiOwner, value: owner ? fmt(owner.owner_payback_after_grant_years.mid_years, 1) : copy.resilienceOnly, unit: owner ? copy.yr : "", sub: isSme.value ? copy.kpiOwnerSubSme : copy.kpiOwnerSub, tone: "blue" });
+  }
+  if (track.value !== "municipal_building") {
+    out.push({
+      key: "muni",
+      label: isSme.value ? copy.kpiSystem : copy.kpiMuni,
+      value: muni ? fmt(muni.municipal_fiscal_payback_years.mid_years, 1) : "—",
+      unit: muni ? copy.yr : "",
+      sub: isSme.value ? copy.kpiSystemSub : copy.kpiMuniSub,
+      tone: "green",
+    });
+  }
+  out.push({ key: "co2", label: copy.kpiCo2, value: fmt(Math.max(...r.scenarios.map((s) => s.annual_co2_reduction_tonnes.mid)), 1), unit: copy.tPerYear, sub: copy.kpiCo2Sub });
+  return out;
+});
+
+const exportFormats: Array<{ fmt: ReportFormat; icon: string }> = [
+  { fmt: "pdf", icon: "download" },
+  { fmt: "md", icon: "copy" },
+  { fmt: "json", icon: "stack" },
 ];
 
-function onGrant(v: unknown) {
-  void setGrant(v as number | null);
+function exportTitle(format: ReportFormat): string {
+  const s = t.value.scenarios;
+  return format === "pdf" ? s.downloadPdf : format === "md" ? s.downloadMd : s.downloadJson;
 }
 </script>
 
@@ -86,36 +157,28 @@ function onGrant(v: unknown) {
           <span class="g-label">{{ ui.asOfShort }}</span>
           <input v-model="state.asOf" type="date" class="g-input g-input--sm" :aria-label="t.scenarios.asOfLabel" />
         </label>
-        <div class="ctl-field">
-          <span class="g-label">{{ t.scenarios.grantSensitivityLabel.replace(":", "") }}</span>
-          <SegmentedControl
-            :model-value="state.grantOverride"
-            :options="grantOptions"
-            size="sm"
-            :disabled="state.running || !state.profile"
-            :aria-label="t.scenarios.grantSensitivityLabel"
-            @update:model-value="onGrant"
-          />
-        </div>
         <button type="button" class="g-btn g-btn--dark ctl-run" :disabled="state.running || !state.profile" @click="runScenarios(true)">
           <span v-if="state.running" class="g-spin" /><GIcon v-else name="refresh" :size="15" />
           {{ state.running ? ui.running : ui.rerun }}
         </button>
         <div class="ctl-spacer" />
-        <div class="ctl-export" role="group" :aria-label="ui.exportTitle">
-          <button
-            v-for="f in exportFormats"
-            :key="f.fmt"
-            type="button"
-            class="g-btn g-btn--sm"
-            :class="f.fmt === 'pdf' ? 'g-btn--primary' : 'g-btn--ghost'"
-            :disabled="state.exporting !== null"
-            :title="f.label()"
-            @click="downloadReport(f.fmt)"
-          >
-            <span v-if="state.exporting === f.fmt" class="g-spin" /><GIcon v-else :name="f.fmt === 'pdf' ? 'download' : f.icon" :size="14" />
-            {{ f.fmt.toUpperCase() }}
-          </button>
+        <div class="ctl-export" role="group" :aria-label="ui.exportLabel">
+          <span class="g-label ctl-export-label">{{ ui.exportLabel }}</span>
+          <div class="ctl-export-btns">
+            <button
+              v-for="f in exportFormats"
+              :key="f.fmt"
+              type="button"
+              class="g-btn g-btn--sm"
+              :class="f.fmt === 'pdf' ? 'g-btn--primary' : 'g-btn--ghost'"
+              :disabled="state.exporting !== null"
+              :title="exportTitle(f.fmt)"
+              @click="downloadReport(f.fmt)"
+            >
+              <span v-if="state.exporting === f.fmt" class="g-spin" /><GIcon v-else :name="f.icon" :size="14" />
+              {{ f.fmt.toUpperCase() }}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -124,7 +187,7 @@ function onGrant(v: unknown) {
           <span class="g-callout-icon"><GIcon name="calendar" :size="16" /></span>
           <div class="g-callout-body">
             <div class="g-callout-title">{{ ui.catalogueStale }}</div>
-            {{ run.catalogue_staleness_notice }}
+            {{ localized(run.catalogue_staleness_notice, run.catalogue_staleness_notice_uk) }}
           </div>
         </div>
         <div v-if="run.data_quality_warnings?.length" class="g-callout g-callout--warn" role="alert">
@@ -132,33 +195,24 @@ function onGrant(v: unknown) {
           <div class="g-callout-body">
             <div class="g-callout-title">{{ t.scenarios.dataQualityHeading }}</div>
             <ul class="warn-list">
-              <li v-for="w in run.data_quality_warnings" :key="w">{{ w }}</li>
+              <li v-for="w in localizedList(run.data_quality_warnings, run.data_quality_warnings_uk)" :key="w">{{ w }}</li>
             </ul>
           </div>
         </div>
       </div>
 
-      <section v-if="kpis" class="g-sheet" :class="{ 'is-dim': state.running }">
-        <div class="g-stat-grid kpi">
-          <div class="g-stat">
-            <span class="g-stat-label">{{ ui.kpiBaseline }}</span>
-            <span class="g-stat-value">{{ kpis.intensity.value }}<small class="kpi-unit"> {{ kpis.intensity.unit }}</small></span>
-            <span class="g-stat-sub">{{ ui.kpiBaselineSub }} · {{ fmt(run.baseline_summary.floor_area_m2) }} m²</span>
-          </div>
-          <div class="g-stat">
-            <span class="g-stat-label">{{ ui.kpiOwner }}</span>
-            <span class="g-stat-value kpi-blue">{{ kpis.owner ?? ui.resilienceOnly }}<small v-if="kpis.owner" class="kpi-unit"> {{ ui.yr }}</small></span>
-            <span class="g-stat-sub">{{ ui.kpiOwnerSub }}</span>
-          </div>
-          <div class="g-stat">
-            <span class="g-stat-label">{{ ui.kpiMuni }}</span>
-            <span class="g-stat-value kpi-green">{{ kpis.muni ?? "—" }}<small v-if="kpis.muni" class="kpi-unit"> {{ ui.yr }}</small></span>
-            <span class="g-stat-sub">{{ ui.kpiMuniSub }}</span>
-          </div>
-          <div class="g-stat">
-            <span class="g-stat-label">{{ ui.kpiCo2 }}</span>
-            <span class="g-stat-value">{{ kpis.co2 }}<small class="kpi-unit"> t/{{ ui.yr }}</small></span>
-            <span class="g-stat-sub">{{ ui.kpiCo2Sub }}</span>
+      <section v-if="hero" class="g-sheet kpi" :class="{ 'is-dim': state.running }">
+        <div class="kpi-hero" :data-track="track">
+          <span class="kpi-hero-label">{{ hero.label }}</span>
+          <span class="kpi-hero-value">{{ hero.value }}<small v-if="hero.unit"> {{ hero.unit }}</small></span>
+          <span v-if="hero.scenario" class="kpi-hero-scn">{{ hero.scenario }}</span>
+          <span class="kpi-hero-sub">{{ hero.sub }}</span>
+        </div>
+        <div class="g-stat-grid kpi-stats">
+          <div v-for="k in stats" :key="k.key" class="g-stat">
+            <span class="g-stat-label">{{ k.label }}</span>
+            <span class="g-stat-value" :class="k.tone ? `kpi-${k.tone}` : ''">{{ k.value }}<small v-if="k.unit" class="kpi-unit"> {{ k.unit }}</small></span>
+            <span class="g-stat-sub">{{ k.sub }}</span>
           </div>
         </div>
       </section>
@@ -173,51 +227,42 @@ function onGrant(v: unknown) {
             </div>
           </header>
           <div class="g-sheet-body">
-            <p class="base-basis">{{ run.baseline_summary.baseline_basis }}</p>
+            <p class="base-basis">{{ localized(run.baseline_summary.baseline_basis, run.baseline_summary.baseline_basis_uk) }}</p>
             <dl class="g-kv">
               <dt>{{ t.profile.areaLabel }}</dt>
-              <dd>{{ fmt(run.baseline_summary.floor_area_m2) }} m²</dd>
+              <dd>{{ fmt(run.baseline_summary.floor_area_m2) }} {{ ui.units.m2 }}</dd>
               <template v-if="run.baseline_summary.annual_heating_mwh > 0">
-                <dt>Gcal / MWh</dt>
+                <dt>{{ ui.annualHeat }}</dt>
                 <dd>{{ fmt(run.baseline_summary.annual_heating_gcal, 1) }} / {{ fmt(run.baseline_summary.annual_heating_mwh, 1) }}</dd>
               </template>
               <dt>{{ ui.normFactor }}</dt>
               <dd>{{ fmt(run.baseline_summary.heating_season_normalization_factor, 2) }}</dd>
               <template v-if="run.baseline_summary.diesel_generator_litres_per_year > 0">
-                <dt>{{ t.profile.dieselLitresLabel }}</dt>
-                <dd>{{ fmt(run.baseline_summary.diesel_generator_litres_per_year) }} L · {{ fmt(run.baseline_summary.diesel_generator_kwh_per_year) }} kWh</dd>
+                <dt>{{ ui.dieselAnnual }}</dt>
+                <dd>
+                  {{ fmt(run.baseline_summary.diesel_generator_litres_per_year) }} {{ ui.litresPerYear }} ·
+                  {{ fmt(run.baseline_summary.diesel_generator_kwh_per_year) }} {{ ui.kwhPerYear }}
+                </dd>
               </template>
             </dl>
-            <div v-for="n in run.scope_notices" :key="n" class="g-callout g-callout--warn base-scope">
+            <div v-for="n in localizedList(run.scope_notices, run.scope_notices_uk)" :key="n" class="g-callout g-callout--warn base-scope">
               <span class="g-callout-icon"><GIcon name="shield-alert" :size="15" /></span>
               <div class="g-callout-body">{{ n }}</div>
             </div>
           </div>
-          <footer class="g-sheet-foot base-export">
-            <div>
-              <div class="base-export-title">{{ ui.exportTitle }}</div>
-              <div class="g-hint">{{ ui.exportDesc }}</div>
-            </div>
-            <div class="base-export-btns">
-              <button
-                v-for="f in exportFormats"
-                :key="f.fmt"
-                type="button"
-                class="g-btn g-btn--sm g-btn--ghost"
-                :disabled="state.exporting !== null"
-                @click="downloadReport(f.fmt)"
-              >
-                <GIcon :name="f.icon" :size="13" />{{ f.label() }}
-              </button>
-            </div>
-          </footer>
         </section>
       </div>
 
       <PaybackChart :class="{ 'is-dim': state.running }" />
 
       <div class="cards" :class="{ 'is-dim': state.running }">
-        <ScenarioCard v-for="(sc, i) in run.scenarios" :key="sc.scenario_id" :scenario="sc" :index="i" />
+        <ScenarioCard
+          v-for="(sc, i) in run.scenarios"
+          :key="sc.scenario_id"
+          :scenario="sc"
+          :index="i"
+          :focal="hero?.id === sc.scenario_id ? hero.label : null"
+        />
       </div>
 
       <p class="disclaimer">
@@ -264,6 +309,12 @@ function onGrant(v: unknown) {
 
 .ctl-export {
   display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ctl-export-btns {
+  display: flex;
   gap: 6px;
 }
 
@@ -274,6 +325,77 @@ function onGrant(v: unknown) {
 .warn-list {
   margin: 4px 0 0;
   padding-left: 18px;
+}
+
+.kpi {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 2fr);
+  overflow: hidden;
+}
+
+.kpi-hero {
+  --hero: var(--g-accent);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 18px 22px;
+  background:
+    radial-gradient(130% 120% at 0% 0%, color-mix(in srgb, var(--hero) 16%, transparent), transparent 70%),
+    var(--g-inset);
+  box-shadow: inset -1px 0 0 var(--g-line);
+}
+
+.kpi-hero[data-track="sme_premises"] {
+  --hero: #0e7490;
+}
+
+.kpi-hero[data-track="municipal_building"] {
+  --hero: #059669;
+}
+
+.kpi-hero-label {
+  font-size: 11px;
+  font-weight: 680;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hero);
+}
+
+.kpi-hero-value {
+  font-family: var(--g-font-display);
+  font-size: 44px;
+  font-weight: 680;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--g-ink);
+}
+
+.kpi-hero-value small {
+  margin-left: 4px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--g-ink-3);
+}
+
+.kpi-hero-scn {
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.35;
+  color: var(--g-ink);
+}
+
+.kpi-hero-sub {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--g-ink-3);
+}
+
+.kpi-stats {
+  --stat-min: 150px;
+  border-radius: 0;
 }
 
 .kpi-unit {
@@ -311,24 +433,6 @@ function onGrant(v: unknown) {
   font-size: 12px;
 }
 
-.base-export {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.base-export-title {
-  font-size: 13px;
-  font-weight: 640;
-  color: var(--g-ink);
-}
-
-.base-export-btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(296px, 1fr));
@@ -361,13 +465,31 @@ function onGrant(v: unknown) {
   }
 }
 
+@media (max-width: 900px) {
+  .kpi {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpi-hero {
+    box-shadow: inset 0 -1px 0 var(--g-line);
+  }
+}
+
 @media (max-width: 640px) {
   .ctl-export {
     width: 100%;
   }
 
-  .ctl-export .g-btn {
+  .ctl-export-btns .g-btn {
     flex: 1;
+  }
+
+  .kpi-hero-value {
+    font-size: 36px;
+  }
+
+  .kpi-stats {
+    --stat-min: 132px;
   }
 
   .ctl-run {

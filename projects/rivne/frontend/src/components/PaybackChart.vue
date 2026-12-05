@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { SegmentedControl } from "@genai-cities/genie-ui";
 import { computed } from "vue";
-import { actualHeatTariff, fmt, isHeatTariffRun, scenarioTitle, state, t, ui } from "../store.ts";
+import { actualHeatTariff, fmt, GRANT_STEPS, isHeatTariffRun, localized, scenarioTitle, setGrant, state, t, ui } from "../store.ts";
 import type { PaybackRange, ScenarioItem } from "../types.ts";
 
 type SeriesKey = "owner_payback_years" | "owner_payback_after_grant_years" | "municipal_fiscal_payback_years";
@@ -59,6 +60,14 @@ const caption = computed(() =>
 function title(s: ScenarioItem): string {
   return scenarioTitle(s);
 }
+
+const grantOptions = computed(() =>
+  GRANT_STEPS.map((v) => ({ value: v, label: v === null ? t.value.scenarios.grantAuto : `${Math.round(v * 100)}%` })),
+);
+
+function onGrant(v: unknown) {
+  void setGrant(v as number | null);
+}
 </script>
 
 <template>
@@ -68,13 +77,24 @@ function title(s: ScenarioItem): string {
         <h2 class="g-sheet-title">{{ t.scenarios.chartHeading }}</h2>
         <p class="g-sheet-sub">{{ ui.paybackDesc }}</p>
       </div>
+      <div class="pb-grant">
+        <span class="g-label">{{ ui.grantTitle }}</span>
+        <SegmentedControl
+          :model-value="state.grantOverride"
+          :options="grantOptions"
+          size="sm"
+          :disabled="state.running || !state.profile"
+          :aria-label="ui.grantTitle"
+          @update:model-value="onGrant"
+        />
+      </div>
+    </header>
+
+    <div class="g-sheet-body pb-body" :style="{ '--ticks': domain / 5 }">
       <ul class="pb-legend">
         <li v-for="s in SERIES" :key="s.key" :style="{ '--c': s.color }"><span class="pb-sw" />{{ seriesLabels[s.key] }}</li>
         <li class="pb-legend-life"><span class="pb-sw pb-sw--life" />{{ ui.lifetime }}</li>
       </ul>
-    </header>
-
-    <div class="g-sheet-body pb-body" :style="{ '--ticks': domain / 5 }">
       <div v-for="sc in state.run.scenarios" :key="sc.scenario_id" class="pb-group">
         <div class="pb-group-head">
           <span class="pb-group-title">{{ title(sc) }}</span>
@@ -91,7 +111,7 @@ function title(s: ScenarioItem): string {
                 left: `${bar(sc[s.key], sc.measure_lifetime_years).left}%`,
                 width: `${bar(sc[s.key], sc.measure_lifetime_years).width}%`,
               }"
-              :title="`${sc[s.key].display_low} · ${sc[s.key].display_mid} · ${sc[s.key].display_high} — ${sc[s.key].basis}`"
+              :title="localized(sc[s.key].basis, sc[s.key].basis_uk)"
             />
             <span
               v-if="bar(sc[s.key], sc.measure_lifetime_years).mid !== null"
@@ -120,6 +140,19 @@ function title(s: ScenarioItem): string {
 </template>
 
 <style scoped>
+.pb > .g-sheet-head > div:first-child {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+
+.pb-grant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  margin-left: auto;
+}
+
 .pb-legend {
   display: flex;
   flex-wrap: wrap;
@@ -295,6 +328,11 @@ function title(s: ScenarioItem): string {
 }
 
 @media (max-width: 760px) {
+  .pb-grant {
+    align-items: flex-start;
+    margin-left: 0;
+  }
+
   .pb-row,
   .pb-axis {
     grid-template-columns: minmax(0, 1fr) auto;

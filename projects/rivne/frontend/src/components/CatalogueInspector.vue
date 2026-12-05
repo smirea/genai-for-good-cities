@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { GIcon } from "@genai-cities/genie-ui";
-import { fetchCatalogue, fmt, state, t, ui } from "../store.ts";
+import { fetchCatalogue, fmt, localized, state, t, ui } from "../store.ts";
 import CatalogueSummary from "./CatalogueSummary.vue";
 </script>
 
@@ -32,10 +32,10 @@ import CatalogueSummary from "./CatalogueSummary.vue";
             <span>{{ fmt(m.unit_cost_uah.low) }}</span>
             <span class="ci-cost-mid">{{ fmt(m.unit_cost_uah.mid) }}</span>
             <span>{{ fmt(m.unit_cost_uah.high) }}</span>
-            <code>{{ m.units }}</code>
+            <code>{{ ui.unitLabels[m.units] ?? m.units }}</code>
           </div>
           <p class="ci-ref g-mono">{{ m.standard_ref }}</p>
-          <p class="ci-lim">{{ m.limitations }}</p>
+          <p class="ci-lim">{{ localized(m.limitations, m.limitations_uk) }}</p>
         </article>
       </section>
 
@@ -53,8 +53,8 @@ import CatalogueSummary from "./CatalogueSummary.vue";
               <GIcon name="x" :size="10" />{{ ui.legalFormOptions[lf] ?? lf }}
             </span>
           </div>
-          <p class="ci-lim">{{ f.limitations }}</p>
-          <p class="ci-ref g-mono">{{ f.effective_date }} · {{ f.validation_status }}</p>
+          <p class="ci-lim">{{ localized(f.limitations, f.limitations_uk) }}</p>
+          <p class="ci-ref g-mono">{{ f.effective_date }} · {{ ui.draftStatus }}</p>
         </article>
       </section>
     </template>

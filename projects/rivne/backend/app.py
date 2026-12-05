@@ -22,7 +22,9 @@ from genie_overlay.store import SQLiteHybridStore, build_knowledge_store
 
 from projects.rivne.backend.domain import (
     CTP_SCOPE_NOTICE,
+    CTP_SCOPE_NOTICE_UK,
     ZHBK_SCOPE_NOTICE,
+    ZHBK_SCOPE_NOTICE_UK,
     FreeTextIntakeRequest,
     ProfileCreateRequest,
     ProfilePatchRequest,
@@ -39,6 +41,7 @@ from projects.rivne.backend.domain import (
     render_report_pdf,
     run_deterministic_scenarios,
     summarize_provenance,
+    validate_no_street_pii,
     validate_sme_scope,
 )
 from projects.rivne.backend.seed import SYNTHETIC_DEMO_ADVISOR_PROFILES, seed_rivne_corpus
@@ -118,12 +121,15 @@ class RivneDomainStore:
         completeness, missing = compute_completeness(track, fields)
 
         scope_notices: list[str] = []
+        scope_notices_uk: list[str] = []
         if (fields.get("connected_to_municipal_ctp") or {}).get("value") or (
             fields.get("heating_system") or {}
         ).get("value") == "district_heating":
             scope_notices.append(CTP_SCOPE_NOTICE)
+            scope_notices_uk.append(CTP_SCOPE_NOTICE_UK)
         if (fields.get("legal_form") or {}).get("value") == "ZhBK":
             scope_notices.append(ZHBK_SCOPE_NOTICE)
+            scope_notices_uk.append(ZHBK_SCOPE_NOTICE_UK)
 
         return {
             "profile_id": row["profile_id"],
@@ -138,6 +144,7 @@ class RivneDomainStore:
             "provenance_summary": summarize_provenance(fields),
             "advisor_notes": advisor_notes,
             "scope_notices": scope_notices,
+            "scope_notices_uk": scope_notices_uk,
             "privacy_notice": (
                 "Street address is optional and excluded from reports and aggregates. No public or citywide "
                 "location-linked outage or generator map is ever stored or exposed."
@@ -434,6 +441,7 @@ def build_app(
     def create_profile(req: ProfileCreateRequest, request: Request) -> dict[str, Any]:
         try:
             validate_sme_scope(req.track, req.include_industrial_process_audit, req.process_audit_notes)
+            validate_no_street_pii("district", req.district)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -484,6 +492,7 @@ def build_app(
                 req.include_industrial_process_audit or bool(req.updates.get("include_industrial_process_audit")),
                 req.process_audit_notes or str(req.updates.get("process_audit_notes") or ""),
             )
+            validate_no_street_pii("district", req.updates.get("district"))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 

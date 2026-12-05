@@ -252,6 +252,7 @@ class PaybackRange(BaseModel):
     display_high: str
     exceeds_lifetime: bool
     basis: str
+    basis_uk: str
 
 
 class ProfileFieldRecord(BaseModel):
@@ -533,6 +534,40 @@ def compute_single_payback(
     return years, f"{years:.1f} yr", False
 
 
+_PAYBACK_BASIS_UK = {
+    "Owner commercial tariff": "Комерційний тариф власника",
+    "Owner commercial tariff (gross, before support)": "Комерційний тариф власника (брутто, до підтримки)",
+    "Unsubsidized commercial/municipal energy cost basis": "Несубсидована комерційна / муніципальна вартість енергії",
+    "Displaced diesel fuel + commercial grid offset (gross)": "Заміщене дизельне паливо + зменшення закупівлі з мережі (брутто)",
+    "Displaced diesel fuel + grid offset": "Заміщене дизельне паливо + зменшення закупівлі з мережі",
+    "Systemwide unsubsidized fuel & grid cost avoidance": "Системна економія на несубсидованому паливі та мережі",
+    "Net diesel-vs-grid fuel spread (gross)": "Різниця вартості дизеля та мережі (брутто)",
+    "Net diesel-vs-grid fuel spread": "Різниця вартості дизеля та мережі",
+    "Unsubsidized fuel displacement basis": "Несубсидоване заміщення палива",
+    "Owner regulated tariff": "Регульований тариф власника",
+    "Owner regulated tariff (gross, before grant)": "Регульований тариф власника (брутто, до гранту)",
+    "Owner regulated tariff (gross; excludes unpriced outage-continuity value)": (
+        "Регульований тариф власника (брутто; без неоціненої цінності безперервності під час відключень)"
+    ),
+    "Municipal fiscal payback at actual unsubsidized heat cost (3850 UAH/Gcal draft)": (
+        "Бюджетна окупність громади за фактичною несубсидованою вартістю тепла (3850 грн/Гкал, проєкт)"
+    ),
+}
+_GRANT_SUFFIX_RE = re.compile(r"^(?P<prefix>.+) \((?:after indicative (?P<pct>\d+)% support|no grant co-financing applied)\)$")
+
+
+def payback_basis_uk(basis: str) -> str:
+    if basis in _PAYBACK_BASIS_UK:
+        return _PAYBACK_BASIS_UK[basis]
+    match = _GRANT_SUFFIX_RE.match(basis)
+    if match and match["prefix"] in _PAYBACK_BASIS_UK:
+        prefix = _PAYBACK_BASIS_UK[match["prefix"]]
+        if match["pct"]:
+            return f"{prefix} (після орієнтовної підтримки {match['pct']}%)"
+        return f"{prefix} (без грантового співфінансування)"
+    return basis
+
+
 def compute_payback_range(
     capex: RangeTriple,
     annual_savings_uah: RangeTriple,
@@ -551,6 +586,7 @@ def compute_payback_range(
         display_high=high_s,
         exceeds_lifetime=(low_ex or mid_ex or high_ex),
         basis=basis,
+        basis_uk=payback_basis_uk(basis),
     )
 
 
@@ -568,15 +604,24 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
     age_days = (ref_date - effective).days
     stale_warning = age_days > CATALOGUE_STALENESS_DAYS
     staleness_notice: str | None = None
+    staleness_notice_uk: str | None = None
     if stale_warning:
         staleness_notice = (
             f"Catalogue '{CATALOGUE_VERSION}' is {age_days} days old relative to as_of={ref_date.isoformat()} "
             f"(threshold: {CATALOGUE_STALENESS_DAYS} days). Wartime construction and energy price inflation require "
             "refreshing unit costs and tariffs with the Rivne Energy Efficiency Office before quoting."
         )
+        staleness_notice_uk = (
+            f"Каталогу «{CATALOGUE_VERSION}» {age_days} дн. станом на {ref_date.isoformat()} "
+            f"(поріг: {CATALOGUE_STALENESS_DAYS} дн.). Через воєнне подорожчання будівництва та енергії оновіть "
+            "питомі вартості й тарифи з Офісом з енергоефективності Рівного, перш ніж наводити розрахунки."
+        )
     elif age_days < 0:
         staleness_notice = (
             f"Requested as_of={ref_date.isoformat()} precedes catalogue effective_date={CATALOGUE_EFFECTIVE_DATE}."
+        )
+        staleness_notice_uk = (
+            f"Обрана дата {ref_date.isoformat()} передує даті набрання чинності каталогу {CATALOGUE_EFFECTIVE_DATE}."
         )
 
     return {
@@ -587,6 +632,7 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
         "staleness_threshold_days": CATALOGUE_STALENESS_DAYS,
         "stale_warning": stale_warning,
         "staleness_notice": staleness_notice,
+        "staleness_notice_uk": staleness_notice_uk,
         "validation_status": VALIDATION_STATUS,
         "disclaimer": PRELIMINARY_DISCLAIMER_EN,
         "conversions_and_tariffs": {
@@ -635,6 +681,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                     "Indicative facade cost only. Excludes structural joint remediation, balcony glazing repairs, "
                     "and heritage facade constraints. Certified energy audit required before tender."
                 ),
+                "limitations_uk": (
+                    "Лише орієнтовна вартість фасадних робіт. Не враховує ремонт міжпанельних швів, ремонт засклення балконів і обмеження для пам'яток архітектури. Перед тендером потрібен сертифікований енергоаудит."
+                ),
             },
             {
                 "measure_id": "roof_attic_insulation",
@@ -649,6 +698,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                 "heating_savings_share": {"low": 0.08, "mid": 0.12, "high": 0.16},
                 "lifetime_years": 25,
                 "limitations": "Assumes sound waterproofing membrane; roof waterproofing replacement adds capex.",
+                "limitations_uk": (
+                    "Передбачає справну гідроізоляційну мембрану; заміна покрівельної гідроізоляції збільшує капітальні витрати."
+                ),
             },
             {
                 "measure_id": "windows_low_e",
@@ -663,6 +715,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                 "heating_savings_share": {"low": 0.06, "mid": 0.09, "high": 0.12},
                 "lifetime_years": 20,
                 "limitations": "Covers stairwells, entrances, and common corridors; private apartment windows excluded.",
+                "limitations_uk": (
+                    "Охоплює сходові клітки, входи та спільні коридори; вікна приватних квартир не враховано."
+                ),
             },
             {
                 "measure_id": "itp_weather_compensation",
@@ -679,6 +734,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                 "limitations": (
                     "Strictly applies to building-owned ІТП inside the building boundary. Modifications to municipal "
                     "ЦТП (Central Heating Substations) are outside scope and barred for legal and wartime OPSEC reasons."
+                ),
+                "limitations_uk": (
+                    "Стосується лише будинкового ІТП у межах будівлі. Зміни муніципальних ЦТП (центральних теплових пунктів) поза межами застосування й заборонені з правових міркувань та з міркувань OPSEC воєнного часу."
                 ),
             },
             {
@@ -697,6 +755,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                     "Sizes electrical backup for premises critical loads (kW) only. Excludes industrial process "
                     "equipment redesign. Roof structural load check required prior to installation."
                 ),
+                "limitations_uk": (
+                    "Розраховує резервне живлення лише для критичного навантаження приміщення (кВт). Не охоплює перепроєктування промислового технологічного обладнання. Перед монтажем потрібна перевірка несучої здатності покрівлі."
+                ),
             },
             {
                 "measure_id": "battery_backup_buffer",
@@ -713,6 +774,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                 "limitations": (
                     "Depends on grid recharging windows between scheduled outages; reduces diesel runtime without "
                     "requiring rooftop PV area."
+                ),
+                "limitations_uk": (
+                    "Залежить від вікон заряджання від мережі між плановими відключеннями; скорочує роботу дизель-генератора без потреби в площі покрівлі для СЕС."
                 ),
             },
         ],
@@ -734,6 +798,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                     "or use municipal co-financing. Active reimbursement percentage and per-project caps must be "
                     "confirmed with the Rivne Energy Efficiency Office at application time."
                 ),
+                "limitations_uk": (
+                    "Потрібне зареєстроване ОСББ. Житлово-будівельні кооперативи (ЖБК) мають перевірити можливість перетворення або скористатися муніципальним співфінансуванням. Чинний відсоток відшкодування та ліміти на проєкт слід підтвердити в Офісі енергоефективності Рівного під час подання заявки."
+                ),
             },
             {
                 "programme_id": "energodim_package_b",
@@ -752,6 +819,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                     "compliance with DBN V.2.6-31:2021. Historical calls reached up to 70%; active wartime cap "
                     "requires Phase 2 dated confirmation."
                 ),
+                "limitations_uk": (
+                    "Потрібні зареєстроване ОСББ і сертифікований енергоаудит (ДСТУ 9190:2022), а також відповідність огороджувальних конструкцій ДБН В.2.6-31:2021. Попередні конкурси сягали 70%; чинний ліміт воєнного часу потребує датованого підтвердження у Фазі 2."
+                ),
             },
             {
                 "programme_id": "rivne_municipal_cofinancing",
@@ -769,6 +839,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                     "Annual municipal budget appropriation and ZhBK eligibility criteria must be confirmed against the "
                     "current Rivne City Council resolution."
                 ),
+                "limitations_uk": (
+                    "Річні бюджетні асигнування та критерії участі ЖБК слід звірити з чинним рішенням Рівненської міської ради."
+                ),
             },
             {
                 "programme_id": "national_decarbonization_sme_support",
@@ -785,6 +858,9 @@ def build_catalogue(as_of: str | None = None) -> dict[str, Any]:
                 "limitations": (
                     "Expressed as an indicative 15% capital-equivalent support effect for preliminary modelling. "
                     "This municipal advisor does not recommend or rank commercial lenders or equipment suppliers."
+                ),
+                "limitations_uk": (
+                    "Подано як орієнтовний ефект підтримки, еквівалентний 15% капітальних витрат, для попереднього моделювання. Цей муніципальний радник не рекомендує й не ранжує комерційних кредиторів чи постачальників обладнання."
                 ),
             },
         ],
@@ -805,6 +881,29 @@ def validate_sme_scope(
             "OUT_OF_SCOPE_SME_INDUSTRIAL_AUDIT: The Rivne SME premises track covers building envelope upgrades and "
             "critical-load backup sizing (kW) only. Industrial and production process audits (such as commercial "
             "oven thermal process optimization) are outside municipal advisory scope."
+        )
+
+
+# The district field is a coarse, shareable location. Street-level detail (street words, house or flat
+# numbers, coordinates) is wartime OPSEC-sensitive, so it is refused rather than stored and redacted later.
+_STREET_PII_RE = re.compile(
+    r"""
+    \b(?:street|str|st|avenue|ave|road|rd|lane|ln|blvd|boulevard|apt|apartment|flat|house|bldg|
+         vul|vulytsia|vulytsya|prosp|prospekt|prov|provulok)\b\.?
+    | (?<![^\W\d_])(?:вул|вулиця|вулиці|просп|проспект|пров|провулок|бульв|бульвар|пл|площа|буд|будинок|
+         кв|квартира|корп|корпус|під'їзд|ул|улица|дом)(?![^\W\d_])
+    | \b\d+\s*[/\\-]\s*\d+\b
+    | -?\d{1,3}\.\d{3,}\s*[,;]\s*-?\d{1,3}\.\d{3,}
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+
+def validate_no_street_pii(field: str, value: str | None) -> None:
+    if value and _STREET_PII_RE.search(value):
+        raise ValueError(
+            f"STREET_PII_REJECTED: '{field}' accepts a district or neighbourhood name only. Street names, house or "
+            "flat numbers and coordinates are never stored."
         )
 
 
@@ -1125,6 +1224,10 @@ def run_deterministic_scenarios(
             f"Reported {raw_gcal} Gcal/yr (normalized x{season_factor} = {norm_gcal} Gcal/yr "
             f"= {gcal_to_mwh(norm_gcal)} MWh/yr using 1 Gcal = {GCAL_TO_MWH} MWh)."
         )
+        baseline_basis_uk = (
+            f"Повідомлено {raw_gcal} Гкал/рік (нормалізовано ×{season_factor} = {norm_gcal} Гкал/рік "
+            f"= {gcal_to_mwh(norm_gcal)} МВт·год/рік за 1 Гкал = {GCAL_TO_MWH} МВт·год)."
+        )
     elif raw_gas_m3 is not None and float(raw_gas_m3) > 0:
         norm_m3, season_factor = normalize_heating_season(float(raw_gas_m3), observed_days)
         baseline_heat_kwh = gas_m3_to_kwh(norm_m3)
@@ -1132,6 +1235,10 @@ def run_deterministic_scenarios(
         baseline_basis = (
             f"Reported {raw_gas_m3} m3/yr gas (normalized x{season_factor} = {norm_m3} m3/yr "
             f"= {baseline_heat_kwh:.0f} kWh/yr using {NATURAL_GAS_KWH_PER_M3} kWh/m3)."
+        )
+        baseline_basis_uk = (
+            f"Повідомлено {raw_gas_m3} м³/рік газу (нормалізовано ×{season_factor} = {norm_m3} м³/рік "
+            f"= {baseline_heat_kwh:.0f} кВт·год/рік за {NATURAL_GAS_KWH_PER_M3} кВт·год/м³)."
         )
     elif raw_elec_kwh is not None and float(raw_elec_kwh) > 0 and heating_system == "electric":
         norm_elec, season_factor = normalize_heating_season(float(raw_elec_kwh), observed_days)
@@ -1141,6 +1248,10 @@ def run_deterministic_scenarios(
             f"Estimated 65% space-heating share of {raw_elec_kwh} kWh/yr electricity "
             f"(normalized x{season_factor} = {baseline_heat_kwh:.0f} kWh/yr)."
         )
+        baseline_basis_uk = (
+            f"Оцінено 65% частки опалення в {raw_elec_kwh} кВт·год/рік електроенергії "
+            f"(нормалізовано ×{season_factor} = {baseline_heat_kwh:.0f} кВт·год/рік)."
+        )
     else:
         season_factor = 1.0
         bench = _specific_heat_benchmark_kwh_m2(building_type, construction_year, track)
@@ -1148,6 +1259,10 @@ def run_deterministic_scenarios(
         baseline_basis = (
             f"Dated reference assumption: {floor_area_m2:.0f} m2 x {bench:.0f} kWh/m2*yr benchmark "
             f"= {baseline_heat_kwh:.0f} kWh/yr ({baseline_heat_kwh / GCAL_TO_KWH:.1f} Gcal/yr)."
+        )
+        baseline_basis_uk = (
+            f"Датоване припущення: {floor_area_m2:.0f} м² × {bench:.0f} кВт·год/м²·рік (еталон) "
+            f"= {baseline_heat_kwh:.0f} кВт·год/рік ({baseline_heat_kwh / GCAL_TO_KWH:.1f} Гкал/рік)."
         )
 
     baseline_heat_gcal = round(baseline_heat_kwh / GCAL_TO_KWH, 2)
@@ -1872,21 +1987,35 @@ def run_deterministic_scenarios(
     )
 
     scope_notices: list[str] = []
+    scope_notices_uk: list[str] = []
     if connected_ctp or heating_system == "district_heating":
         scope_notices.append(CTP_SCOPE_NOTICE)
+        scope_notices_uk.append(CTP_SCOPE_NOTICE_UK)
     if legal_form == "ZhBK":
         scope_notices.append(ZHBK_SCOPE_NOTICE)
+        scope_notices_uk.append(ZHBK_SCOPE_NOTICE_UK)
 
     data_quality_warnings: list[str] = []
+    data_quality_warnings_uk: list[str] = []
     if specific_heat_before_kwh_m2 < 25.0:
         data_quality_warnings.append(
             f"Implausibly low baseline heating intensity ({specific_heat_before_kwh_m2} kWh/m2*yr < 25 kWh/m2*yr "
             "for Rivne Climate Zone I). Verify reported meter units or floor area with an Energy Efficiency Office advisor."
         )
+        data_quality_warnings_uk.append(
+            f"Неправдоподібно низька базова питома потреба в теплі ({specific_heat_before_kwh_m2} кВт·год/м²·рік "
+            "< 25 кВт·год/м²·рік для кліматичної зони I). Перевірте одиниці лічильника або площу з радником Офісу "
+            "з енергоефективності."
+        )
     elif specific_heat_before_kwh_m2 > 600.0:
         data_quality_warnings.append(
             f"Implausibly high baseline heating intensity ({specific_heat_before_kwh_m2} kWh/m2*yr > 600 kWh/m2*yr "
             "for Rivne Climate Zone I). Verify reported Gcal/gas units or floor area before relying on estimates."
+        )
+        data_quality_warnings_uk.append(
+            f"Неправдоподібно висока базова питома потреба в теплі ({specific_heat_before_kwh_m2} кВт·год/м²·рік "
+            "> 600 кВт·год/м²·рік для кліматичної зони I). Перевірте одиниці Гкал / газу або площу, перш ніж "
+            "покладатися на оцінки."
         )
 
     return {
@@ -1899,12 +2028,15 @@ def run_deterministic_scenarios(
         "as_of_date": catalogue["as_of"],
         "catalogue_stale_warning": catalogue["stale_warning"],
         "catalogue_staleness_notice": catalogue["staleness_notice"],
+        "catalogue_staleness_notice_uk": catalogue["staleness_notice_uk"],
         "grant_share_override": grant_share_override,
         "preliminary_not_an_energy_audit": True,
         "disclaimer_en": PRELIMINARY_DISCLAIMER_EN,
         "disclaimer_uk": PRELIMINARY_DISCLAIMER_UK,
         "scope_notices": scope_notices,
+        "scope_notices_uk": scope_notices_uk,
         "data_quality_warnings": data_quality_warnings,
+        "data_quality_warnings_uk": data_quality_warnings_uk,
         "baseline_summary": {
             "floor_area_m2": floor_area_m2,
             "floors": floors,
@@ -1924,6 +2056,7 @@ def run_deterministic_scenarios(
             "heating_season_normalization_factor": season_factor,
             "baseline_provenance": baseline_provenance,
             "baseline_basis": baseline_basis,
+            "baseline_basis_uk": baseline_basis_uk,
             "diesel_generator_litres_per_year": diesel_l_year,
             "diesel_generator_kwh_per_year": diesel_kwh_year,
             "conversion_factors": {
@@ -2355,10 +2488,12 @@ def build_report_payload(
         "as_of_date": run["as_of_date"],
         "catalogue_stale_warning": run["catalogue_stale_warning"],
         "catalogue_staleness_notice": run["catalogue_staleness_notice"],
+        "catalogue_staleness_notice_uk": run.get("catalogue_staleness_notice_uk"),
         "preliminary_not_an_energy_audit": True,
         "disclaimer_uk": PRELIMINARY_DISCLAIMER_UK,
         "disclaimer_en": PRELIMINARY_DISCLAIMER_EN,
         "scope_notices": run.get("scope_notices", []),
+        "scope_notices_uk": run.get("scope_notices_uk", []),
         "profile_snapshot": redacted_snapshot,
         "baseline_summary": run["baseline_summary"],
         "scenarios": run["scenarios"],
@@ -2568,7 +2703,8 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
     )
     story.append(Paragraph(xml_escape(meta_line), body_style))
     if report.get("catalogue_staleness_notice"):
-        story.append(Paragraph(xml_escape(f"{'Застереження каталогу' if is_uk else 'Staleness notice'}: {report['catalogue_staleness_notice']}"), warn_style))
+        stale_text = (report.get("catalogue_staleness_notice_uk") if is_uk else None) or report["catalogue_staleness_notice"]
+        story.append(Paragraph(xml_escape(f"{'Застереження каталогу' if is_uk else 'Staleness notice'}: {stale_text}"), warn_style))
 
     # Section 1: Building Profile & Provenance
     snap = report["profile_snapshot"]
@@ -2721,7 +2857,7 @@ def render_report_pdf(report: dict[str, Any], *, lang: str = "uk") -> bytes:
         sc_title = sc["title_uk"] if is_uk else sc["title_en"]
         sc_note = sc.get("legal_form_eligibility_note_uk") if is_uk else sc["legal_form_eligibility_note"]
         story.append(Paragraph(xml_escape(f"- {sc_title}: {sc_note or sc['legal_form_eligibility_note']}"), body_style))
-    for notice in report.get("scope_notices", []):
+    for notice in (report.get("scope_notices_uk") if is_uk else None) or report.get("scope_notices", []):
         story.append(Paragraph(xml_escape(f"- {'Межі / OPSEC' if is_uk else 'OPSEC / Scope'}: {notice}"), body_style))
     story.append(Spacer(1, 3))
     story.append(

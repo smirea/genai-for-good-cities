@@ -128,6 +128,7 @@ export interface UiCopy {
   catalogueFresh: string;
   catalogueStaleTag: string;
   draftStatus: string;
+  unitLabels: Record<string, string>;
   tariffsTitle: string;
   regulatedHeat: string;
   actualHeat: string;
@@ -184,6 +185,38 @@ export interface UiCopy {
   signedOut: string;
   scopeGuard: string;
   chatExtra: Partial<ChatLabels>;
+
+  selectPlaceholder: string;
+  districtHint: string;
+  placeholders: Record<string, string>;
+  privacyGuard: string;
+  streetPiiError: string;
+  smeScopeError: string;
+  validationTitle: string;
+  requestFailed: string;
+  litresPerYear: string;
+  kwhPerYear: string;
+  kwhPerM2: string;
+  tPerYear: string;
+  units: { kwh: string; gcal: string; t: string; m2: string };
+  annualHeat: string;
+  dieselAnnual: string;
+  kpiDiesel: string;
+  kpiSystem: string;
+  kpiSystemSub: string;
+  kpiOwnerSubSme: string;
+  heroOwner: string;
+  heroMuni: string;
+  heroAutonomy: string;
+  heroAutonomySub: string;
+  heroOwnerSub: string;
+  heroMuniSub: string;
+  heroNone: string;
+  grantTitle: string;
+  exportLabel: string;
+  staleShort: string;
+  noticeDetails: string[];
+  geometrySynthetic: string;
 }
 
 export const UI_COPY: Record<RivneLocale, UiCopy> = {
@@ -310,10 +343,10 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     measures: "Measures",
     exportTitle: "Bilingual report",
     exportDesc: "Cyrillic-safe PDF, Markdown, or machine-readable JSON",
-    staleTitle: "Stale report · HTTP 409",
-    staleBody: "The profile is now v{profile}, but run {run} was computed from v{runVersion}. Exports are blocked until you re-run, or you can export with a STALE watermark.",
-    staleConflictTitle: "Export blocked · HTTP 409",
-    staleExport: "Export with STALE banner",
+    staleTitle: "This report is out of date",
+    staleBody: "The building profile changed after these scenarios were calculated (profile v{profile}, scenarios from v{runVersion}). Re-run the scenarios to export an up-to-date report, or export this one marked STALE.",
+    staleConflictTitle: "Export paused: the report is out of date",
+    staleExport: "Export marked STALE",
     emptyTitle: "No scenario run yet",
     emptyBody: "Create a building profile or load a persona to compute deterministic modernisation scenarios.",
     goProfile: "Go to building profile",
@@ -341,6 +374,19 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     catalogueFresh: "Fresh",
     catalogueStaleTag: "Stale",
     draftStatus: "Draft · pending Office validation",
+    unitLabels: {
+      "UAH/m2_facade": "UAH/m² facade",
+      "UAH/m2_roof": "UAH/m² roof",
+      "UAH/m2_window": "UAH/m² window",
+      "UAH/m2_heated": "UAH/m² heated area",
+      "UAH/kW_installed": "UAH/kW installed",
+      "UAH/kWh_storage": "UAH/kWh storage",
+      perKwh: "UAH/kWh",
+      perM3: "UAH/m³",
+      perLitre: "UAH/L",
+      gcal: "1 Gcal",
+      mwh: "MWh",
+    },
     tariffsTitle: "Tariffs & conversions",
     regulatedHeat: "Regulated heat tariff",
     actualHeat: "Actual municipal heat cost",
@@ -365,7 +411,7 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     chatContextNone: "No profile attached; answers use the reference catalogue only",
 
     advisorTitle: "Advisor desk",
-    advisorDesc: "Verify resident and SME inputs. Verification adds an advisor overlay; the original user_reported value is never overwritten, and every change creates a new profile version.",
+    advisorDesc: "Verify resident and SME inputs. Verification adds an advisor overlay; the resident’s original value is never overwritten, and every change creates a new profile version.",
     signInTitle: "Sign in to the advisor desk",
     roleAdvisor: "Olena · Advisor",
     roleManager: "Energy Manager",
@@ -377,7 +423,7 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     selectProfileBody: "Pick a building from the queue to compare reported and verified values.",
     compareTitle: "Field verification",
     compareDesc: "Resident value · advisor overlay · effective value",
-    colUser: "User reported",
+    colUser: "Resident reported",
     colAdvisor: "Advisor verified",
     colEffective: "Effective",
     preserved: "preserved",
@@ -408,6 +454,52 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
       emptyTitle: "Ask about modernisation, standards, or financing",
       streaming: "Writing…",
     },
+    selectPlaceholder: "Not specified",
+    districtHint: "District only. Street names and house numbers are never stored.",
+    placeholders: {
+      construction_year: "e.g. 1978",
+      floors: "e.g. 9",
+      floor_area_m2: "e.g. 4200",
+      annual_heating_gcal: "e.g. 540",
+      annual_gas_m3: "e.g. 12000",
+      annual_electricity_kwh: "e.g. 38000",
+      heating_season_days_observed: "180 (standard season)",
+      critical_load_kw: "e.g. 12",
+      outage_hours_per_day: "e.g. 6",
+      diesel_generator_litres_per_month: "e.g. 420",
+    },
+    privacyGuard: "Privacy guardrail",
+    streetPiiError: "District accepts a district name only. Remove street names, house or flat numbers, and coordinates.",
+    smeScopeError:
+      "Industrial and production process audits, such as oven optimisation, are outside the municipal advisory scope. Turn off the process-audit switch to continue.",
+    validationTitle: "Check the form",
+    requestFailed: "Request failed",
+    litresPerYear: "L/year",
+    kwhPerYear: "kWh/year",
+    kwhPerM2: "kWh/m²·yr",
+    tPerYear: "t/yr",
+    units: { kwh: "kWh", gcal: "Gcal", t: "t", m2: "m²" },
+    annualHeat: "Annual heat (Gcal / MWh)",
+    dieselAnnual: "Generator diesel",
+    kpiDiesel: "Diesel baseline",
+    kpiSystem: "System payback",
+    kpiSystemSub: "Unsubsidized fuel & grid cost · mid",
+    kpiOwnerSubSme: "After support · mid",
+    heroOwner: "Fastest owner payback",
+    heroMuni: "Fastest municipal payback",
+    heroAutonomy: "Longest outage autonomy",
+    heroAutonomySub: "Covers {pct}% of a {hours} h/day outage",
+    heroOwnerSub: "After an indicative {grant}% grant · mid estimate",
+    heroMuniSub: "At the actual municipal heat cost · mid estimate",
+    heroNone: "Not recovered within any measure lifetime",
+    grantTitle: "Grant sensitivity",
+    exportLabel: "Export report",
+    staleShort: "Out of date",
+    geometrySynthetic: "Synthetic floor-area ratios (draft pending Energy Efficiency Office validation)",
+    noticeDetails: [
+      "Data minimisation: never enter a street name or house number. Outage and generator data never appear on a public or citywide map.",
+      "Scope boundary: advice covers the building-owned ITP only. Municipal CTP substations belong to the utility and are excluded for ownership and wartime OPSEC reasons.",
+    ],
   },
   uk: {
     brand: "Студія енергоконсультацій",
@@ -439,9 +531,9 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     personasTitle: "Демо-персони",
     personasHint: "Один клік створює профіль і запускає розрахунок сценаріїв за ДБН.",
     personas: {
-      andriy: { name: "Андрій", meta: "ОСББ · панельний будинок 1978 · 4 200 м²", action: "Створити й розрахувати" },
-      iryna: { name: "Ірина", meta: "Пекарня МСБ · стійкість до відключень", action: "Створити й розрахувати" },
-      kindergarten: { name: "Дитсадок", meta: "Комунальний · 2 поверхи · 1 450 м²", action: "Створити й розрахувати" },
+      andriy: { name: "Андрій", meta: "ОСББ · панельний будинок 1978 · 4 200 м²", action: "Розрахувати" },
+      iryna: { name: "Ірина", meta: "Пекарня МСБ · стійкість до відключень", action: "Розрахувати" },
+      kindergarten: { name: "Дитсадок", meta: "Комунальний · 2 поверхи · 1 450 м²", action: "Розрахувати" },
       olena: { name: "Олена", meta: "Радниця Офісу з енергоефективності", action: "Режим радника" },
     },
     intakeTitle: "Опишіть будівлю",
@@ -532,9 +624,9 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     measures: "Заходи",
     exportTitle: "Двомовний звіт",
     exportDesc: "PDF з кирилицею, Markdown або машинний JSON",
-    staleTitle: "Застарілий звіт · HTTP 409",
-    staleBody: "Профіль уже має версію v{profile}, а розрахунок {run} зроблено для v{runVersion}. Експорт заблоковано до перерахунку; або експортуйте з позначкою STALE.",
-    staleConflictTitle: "Експорт заблоковано · HTTP 409",
+    staleTitle: "Звіт застарів",
+    staleBody: "Профіль будівлі змінився після розрахунку сценаріїв (профіль v{profile}, сценарії для v{runVersion}). Перерахуйте сценарії, щоб експортувати актуальний звіт, або експортуйте цей із позначкою STALE.",
+    staleConflictTitle: "Експорт призупинено: звіт застарів",
     staleExport: "Експорт з позначкою STALE",
     emptyTitle: "Розрахунку ще немає",
     emptyBody: "Створіть профіль будівлі або оберіть персону, щоб отримати детерміновані сценарії модернізації.",
@@ -563,6 +655,19 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     catalogueFresh: "Актуальний",
     catalogueStaleTag: "Застарілий",
     draftStatus: "Проєкт · очікує валідації Офісу",
+    unitLabels: {
+      "UAH/m2_facade": "грн/м² фасаду",
+      "UAH/m2_roof": "грн/м² покрівлі",
+      "UAH/m2_window": "грн/м² вікон",
+      "UAH/m2_heated": "грн/м² опалюваної площі",
+      "UAH/kW_installed": "грн/кВт встановленої потужності",
+      "UAH/kWh_storage": "грн/кВт·год ємності",
+      perKwh: "грн/кВт·год",
+      perM3: "грн/м³",
+      perLitre: "грн/л",
+      gcal: "1 Гкал",
+      mwh: "МВт·год",
+    },
     tariffsTitle: "Тарифи та коефіцієнти",
     regulatedHeat: "Регульований тариф на тепло",
     actualHeat: "Фактична вартість тепла для громади",
@@ -587,7 +692,7 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     chatContextNone: "Профіль не підключено; відповіді лише за довідковим каталогом",
 
     advisorTitle: "Робоче місце радника",
-    advisorDesc: "Верифікуйте дані мешканців і МСБ. Верифікація додає шар радника; початкове значення user_reported ніколи не перезаписується, а кожна зміна створює нову версію профілю.",
+    advisorDesc: "Верифікуйте дані мешканців і МСБ. Верифікація додає шар радника; початкове значення мешканця ніколи не перезаписується, а кожна зміна створює нову версію профілю.",
     signInTitle: "Вхід до робочого місця радника",
     roleAdvisor: "Олена · Радниця",
     roleManager: "Енергоменеджер",
@@ -599,8 +704,8 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     selectProfileBody: "Виберіть будівлю з черги, щоб порівняти повідомлені та верифіковані значення.",
     compareTitle: "Верифікація полів",
     compareDesc: "Значення мешканця · шар радника · чинне значення",
-    colUser: "Повідомлено",
-    colAdvisor: "Верифіковано",
+    colUser: "Повідомив мешканець",
+    colAdvisor: "Перевірив радник",
     colEffective: "Чинне",
     preserved: "збережено",
     verifyTitle: "Додати верифікацію",
@@ -629,7 +734,57 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
       citedPassage: "Цитований уривок",
       emptyTitle: "Запитайте про модернізацію, норми чи фінансування",
       streaming: "Пишу…",
+      translationNative: "Відповідь з джерел мовою оригіналу",
+      translationOffline: "Показано англійською · модель перекладу офлайн",
+      translationFailed: "Показано англійською · переклад недоступний",
+      translationRefused: "Мова не ввімкнена",
     },
+    selectPlaceholder: "Не вказано",
+    districtHint: "Лише мікрорайон. Вулиці та номери будинків ніколи не зберігаються.",
+    placeholders: {
+      construction_year: "напр. 1978",
+      floors: "напр. 9",
+      floor_area_m2: "напр. 4200",
+      annual_heating_gcal: "напр. 540",
+      annual_gas_m3: "напр. 12000",
+      annual_electricity_kwh: "напр. 38000",
+      heating_season_days_observed: "180 (стандартний сезон)",
+      critical_load_kw: "напр. 12",
+      outage_hours_per_day: "напр. 6",
+      diesel_generator_litres_per_month: "напр. 420",
+    },
+    privacyGuard: "Захист приватності",
+    streetPiiError: "Поле «Мікрорайон» приймає лише назву району. Приберіть назву вулиці, номер будинку чи квартири та координати.",
+    smeScopeError:
+      "Аудит промислових і виробничих процесів, зокрема оптимізація печей, не входить до муніципальних консультацій. Вимкніть перемикач аудиту процесу, щоб продовжити.",
+    validationTitle: "Перевірте форму",
+    requestFailed: "Запит не виконано",
+    litresPerYear: "л/рік",
+    kwhPerYear: "кВт·год/рік",
+    kwhPerM2: "кВт·год/м²·рік",
+    tPerYear: "т/рік",
+    units: { kwh: "кВт·год", gcal: "Гкал", t: "т", m2: "м²" },
+    annualHeat: "Річне тепло (Гкал / МВт·год)",
+    dieselAnnual: "Дизель генератора",
+    kpiDiesel: "Базове споживання дизелю",
+    kpiSystem: "Системна окупність",
+    kpiSystemSub: "Несубсидоване паливо й мережа · сер.",
+    kpiOwnerSubSme: "Після підтримки · сер.",
+    heroOwner: "Найшвидша окупність для власника",
+    heroMuni: "Найшвидша бюджетна окупність",
+    heroAutonomy: "Найдовша автономність",
+    heroAutonomySub: "Покриває {pct}% відключення {hours} год/добу",
+    heroOwnerSub: "Після орієнтовного гранту {grant}% · середня оцінка",
+    heroMuniSub: "За фактичною вартістю тепла для громади · середня оцінка",
+    heroNone: "Не окуповується за строк служби жодного заходу",
+    grantTitle: "Чутливість до гранту",
+    exportLabel: "Експорт звіту",
+    staleShort: "Застарів",
+    geometrySynthetic: "Синтетичні співвідношення площ (проєкт до валідації Офісом з енергоефективності)",
+    noticeDetails: [
+      "Мінімізація даних: не вказуйте назву вулиці чи номер будинку. Дані про відключення та генератори ніколи не з'являються на публічних чи загальноміських картах.",
+      "Межа компетенції: рекомендації стосуються лише будинкового ІТП. Муніципальні ЦТП належать теплопостачальному підприємству і виключені з міркувань власності та воєнної OPSEC.",
+    ],
   },
 };
 

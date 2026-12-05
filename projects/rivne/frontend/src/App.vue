@@ -5,7 +5,7 @@ import { computed, onMounted } from "vue";
 import CatalogueInspector from "./components/CatalogueInspector.vue";
 import Emblem from "./components/Emblem.vue";
 import type { RivneLocale } from "./locales.ts";
-import { downloadReport, initStore, isRunStale, signOutAdvisor, state, t, toaster, ui } from "./store.ts";
+import { initStore, isRunStale, signOutAdvisor, state, t, toaster, ui } from "./store.ts";
 import AdvisorView from "./views/AdvisorView.vue";
 import ChatView from "./views/ChatView.vue";
 import ProfileView from "./views/ProfileView.vue";
@@ -22,7 +22,7 @@ const nav = computed(() => [
     label: ui.value.nav.scenarios,
     short: ui.value.navShort.scenarios,
     icon: "chart",
-    badge: stale.value ? "409" : state.run ? state.run.scenarios.length : null,
+    badge: stale.value ? "!" : state.run ? state.run.scenarios.length : null,
     badgeTone: stale.value ? ("danger" as const) : ("accent" as const),
   },
   { id: "chat", label: ui.value.nav.chat, short: ui.value.navShort.chat, icon: "chat" },
@@ -49,6 +49,12 @@ const initials = computed(() =>
     .map((w) => w[0]?.toUpperCase())
     .join(""),
 );
+
+function roleName(role: string): string {
+  if (role === "energy_advisor") return ui.value.advisorPill;
+  if (role === "municipal_energy_manager") return ui.value.roleManager;
+  return role;
+}
 
 function setLanguage(code: string) {
   state.locale = code as RivneLocale;
@@ -82,24 +88,19 @@ onMounted(initStore);
     </template>
 
     <template #actions>
-      <button
-        v-if="state.view === 'scenarios' && state.run"
-        type="button"
-        class="g-btn g-btn--primary g-btn--sm"
-        :disabled="state.exporting !== null"
-        :title="t.scenarios.downloadPdf"
-        @click="downloadReport('pdf')"
-      >
-        <span v-if="state.exporting === 'pdf'" class="g-spin" /><GIcon v-else name="download" :size="14" />
-        <span class="g-hide-sm">{{ t.scenarios.downloadPdf }}</span>
-      </button>
-      <button v-else type="button" class="g-btn g-btn--ghost g-btn--sm" :title="ui.catalogueOpen" @click="state.catalogueOpen = true">
+      <button type="button" class="g-btn g-btn--ghost g-btn--sm" :title="ui.catalogueOpen" @click="state.catalogueOpen = true">
         <GIcon name="layers" :size="14" /><span class="g-hide-sm">{{ ui.catalogueShort }}</span>
       </button>
     </template>
 
     <template #notice>
-      <GovernanceNotice :label="ui.noticeLabel" :text="t.disclaimerBanner" :more-label="ui.more" :less-label="ui.less">
+      <GovernanceNotice
+        :label="ui.noticeLabel"
+        :text="t.disclaimerBanner"
+        :details="ui.noticeDetails"
+        :more-label="ui.more"
+        :less-label="ui.less"
+      >
         <span class="g-tag g-tag--warn g-hide-sm"><GIcon name="lock" :size="12" />OPSEC · ІТП ≠ ЦТП</span>
       </GovernanceNotice>
     </template>
@@ -114,7 +115,7 @@ onMounted(initStore);
           <span class="bld-text">
             <span class="bld-name">{{ ui.trackOptions[state.profile.track]?.label }}</span>
             <span class="bld-id g-mono">{{ state.profile.profile_id }} · v{{ state.profile.version }}</span>
-            <span v-if="stale" class="bld-stale"><GIcon name="alert" :size="11" />409 STALE</span>
+            <span v-if="stale" class="bld-stale"><GIcon name="alert" :size="11" />{{ ui.staleShort }}</span>
             <span v-else-if="state.run" class="bld-run g-mono">{{ state.run.run_id }}</span>
           </span>
         </button>
@@ -132,7 +133,7 @@ onMounted(initStore);
           <span class="g-avatar" :class="{ 'is-anon': !state.advisor }">{{ initials }}</span>
           <div class="g-truncate">
             <div class="g-identity-name g-truncate">{{ state.advisor?.name ?? ui.anonymousName }}</div>
-            <div class="g-identity-role g-mono g-truncate">{{ state.advisor?.roles.join(", ") ?? ui.anonymousRole }}</div>
+            <div class="g-identity-role g-truncate">{{ state.advisor ? state.advisor.roles.map(roleName).join(", ") : ui.anonymousRole }}</div>
           </div>
         </div>
         <button v-if="state.advisor" type="button" class="g-btn g-btn--sm g-btn--ghost g-btn--block" @click="signOutAdvisor">
@@ -151,7 +152,7 @@ onMounted(initStore);
     </Transition>
 
     <template #footer>
-      <p>{{ t.opsecCtpNotice }}</p>
+      <p>{{ ui.scopeTitle }} · ІТП / ЦТП: {{ t.opsecCtpNotice }}</p>
       <p>{{ t.footerText }}</p>
     </template>
   </AppShell>
@@ -160,7 +161,7 @@ onMounted(initStore);
     v-model:open="state.catalogueOpen"
     :eyebrow="ui.catalogueOpen"
     :title="ui.catalogueTitle"
-    :subtitle="state.catalogue ? `${state.catalogue.catalogue_version} · ${state.catalogue.validation_status}` : ''"
+    :subtitle="state.catalogue ? `${state.catalogue.catalogue_version} · ${ui.draftStatus}` : ''"
     :close-label="ui.close"
     width="560px"
   >

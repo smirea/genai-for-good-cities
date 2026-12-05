@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { GIcon, ThresholdMeter } from "@genai-cities/genie-ui";
 import { computed } from "vue";
-import { fmt, state, ui } from "../store.ts";
+import { fmt, localized, state, ui } from "../store.ts";
 import { fill } from "../ui-copy.ts";
 
 const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
@@ -40,7 +40,7 @@ const gap = computed(() => {
         direction="max"
         :threshold-label="fill(ui.catalogueAge, { days: cat.age_days, max: cat.staleness_threshold_days ?? 180 })"
       />
-      <p v-if="cat.staleness_notice" class="cs-stale">{{ cat.staleness_notice }}</p>
+      <p v-if="cat.staleness_notice" class="cs-stale">{{ localized(cat.staleness_notice, cat.staleness_notice_uk) }}</p>
       <p class="cs-status"><GIcon name="clock" :size="12" />{{ ui.draftStatus }}</p>
     </div>
 
@@ -59,21 +59,21 @@ const gap = computed(() => {
       </div>
       <dl v-if="!props.compact" class="g-kv cs-kv">
         <dt>{{ ui.elecRes }}</dt>
-        <dd>{{ fmt(tariffs.electricity_residential_per_kwh, 2) }} /kWh</dd>
+        <dd>{{ fmt(tariffs.electricity_residential_per_kwh, 2) }} {{ ui.unitLabels.perKwh }}</dd>
         <dt>{{ ui.elecSme }}</dt>
-        <dd>{{ fmt(tariffs.electricity_sme_per_kwh, 2) }} /kWh</dd>
+        <dd>{{ fmt(tariffs.electricity_sme_per_kwh, 2) }} {{ ui.unitLabels.perKwh }}</dd>
         <template v-if="tariffs.natural_gas_residential_per_m3">
           <dt>{{ ui.gasRes }}</dt>
-          <dd>{{ fmt(tariffs.natural_gas_residential_per_m3, 2) }} /m³</dd>
+          <dd>{{ fmt(tariffs.natural_gas_residential_per_m3, 2) }} {{ ui.unitLabels.perM3 }}</dd>
         </template>
         <template v-if="tariffs.natural_gas_commercial_per_m3">
           <dt>{{ ui.gasCom }}</dt>
-          <dd>{{ fmt(tariffs.natural_gas_commercial_per_m3, 2) }} /m³</dd>
+          <dd>{{ fmt(tariffs.natural_gas_commercial_per_m3, 2) }} {{ ui.unitLabels.perM3 }}</dd>
         </template>
         <dt>{{ ui.diesel }}</dt>
-        <dd>{{ fmt(tariffs.diesel_per_litre.low) }}–{{ fmt(tariffs.diesel_per_litre.high) }} /L</dd>
-        <dt>1 Gcal</dt>
-        <dd>{{ fmt(cat.conversions_and_tariffs.gcal_to_mwh, 3) }} MWh</dd>
+        <dd>{{ fmt(tariffs.diesel_per_litre.low) }}–{{ fmt(tariffs.diesel_per_litre.high) }} {{ ui.unitLabels.perLitre }}</dd>
+        <dt>{{ ui.unitLabels.gcal }}</dt>
+        <dd>{{ fmt(cat.conversions_and_tariffs.gcal_to_mwh, 3) }} {{ ui.unitLabels.mwh }}</dd>
       </dl>
     </div>
 
