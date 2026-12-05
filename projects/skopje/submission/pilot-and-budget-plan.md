@@ -24,7 +24,7 @@ No grant disbursement occurs in Phase 2. The sprint resolves five open technical
 
 Deliverables within the Phase 3 window:
 
-1. Deploy the full Apache 2.0 Docker Compose overlay (`infra/genie-ai/docker-compose.override.yaml`) on a sovereign European single-GPU Linux instance running `arangodb:3.11.14`, `vllm/vllm-openai:v0.29.0` (`ibm-granite/granite-4.1-8b`), TEI (`bge-large-en-v1.5` + `bge-reranker-v2-m3`), Keycloak `26.8.2` (with `city_scope` mapper), `otel-collector-contrib:0.152.0`, `victoriametrics:v1.138.0`, and `victoriatraces:v0.9.2`.
+1. Deploy the full Apache 2.0 Docker Compose overlay (`infra/genie-ai/docker-compose.override.yaml`) on a sovereign European single-GPU Linux instance running `arangodb:3.11.14`, `vllm/vllm-openai:v0.29.0` (`ibm-granite/granite-4.1-8b`), TEI (`bge-large-en-v1.5` + `bge-reranker-v2-m3`), `quay.io/keycloak/keycloak:26.8.2` (with `city_scope` mapper), `otel/opentelemetry-collector-contrib:0.152.0`, `victoriametrics/victoria-metrics:v1.138.0`, and `victoriametrics/victoria-traces:v0.9.2`.
 2. Benchmark Macedonian (`mk`) and Albanian (`sq`) query translation and extraction precision on real municipal sample permits gathered in Phase 2 (`PHASE2_DATA`).
 3. Calibrate `pypdfium2` + Apache 2.0 Tesseract OCR (`mkd+sqi+eng`) confidence thresholds against real scanned permits and refine field-level reviewer correction UI.
 4. Validate QGIS round-trip import of all 3 RFC 7946 GeoJSON layers (`/cadastre/export.geojson`, `/obligations/export.geojson`, `/analytics/priority-greening.geojson`) with PE Parks and Greenery GIS staff.
@@ -42,7 +42,7 @@ Phased to fit the remaining calendar window from Phase 3 selection through 31 De
 
 ## 2. Transparent non-profit budget tables
 
-All figures are non-profit cost estimates in USD. No commercial cloud vendor or contractor brands are locked in; compute runs on any European sovereign GPU cloud instance or on-premises municipal server.
+All figures are non-profit direct cost estimates in USD with zero profit margin; core team engineering time beyond itemized direct expenses and specialist stipends is contributed unpaid. No commercial cloud vendor or contractor brands are locked in; compute runs on any European sovereign GPU cloud instance or on-premises municipal server.
 
 ### Phase 3 budget ($10,000 USD fixed grant)
 
@@ -60,7 +60,7 @@ All figures are non-profit cost estimates in USD. No commercial cloud vendor or 
 
 | Line item | Cost (USD) | Scope and basis |
 | --- | ---: | --- |
-| Sovereign GPU & staging/production infrastructure (billed monthly at $1,425/month across up to 8 remaining pilot months through 31 Dec 2027) | $11,400 | Dedicated European GPU host (`vllm` + `arangodb:3.11.14` + `keycloak:26.8.2` + `victoriametrics`/`victoriatraces`), encrypted backups, and failover staging sized to the post-Phase 3 pilot window |
+| Sovereign GPU & staging/production infrastructure (billed monthly at $1,425/month across up to 8 remaining pilot months through 31 Dec 2027) | $11,400 | Dedicated European GPU host (`vllm/vllm-openai:v0.29.0` + `arangodb:3.11.14` + `quay.io/keycloak/keycloak:26.8.2` + `otel/opentelemetry-collector-contrib:0.152.0` + `victoriametrics/victoria-metrics:v1.138.0` + `victoriametrics/victoria-traces:v0.9.2`), encrypted backups, and failover staging sized to the post-Phase 3 pilot window |
 | Municipal IT integration, GIS sync & handover engineering | $6,800 | Connectors between Green Cadastre GeoJSON/PostGIS exports, municipal OIDC directory, and automated backup scripts |
 | Bilingual staff training and field-verification workshops (10 municipalities) | $5,400 | On-site training in Skopje for PE Parks and Greenery specialists, GIS planners, and approving authorities; printed/digital `mk` and `sq` manuals |
 | Pilot evaluation, RAGAS / citation quality audits & OCR error review | $3,400 | Quarterly accuracy audits measuring reviewer override rates, abstention rates, and multilingual parity across `mk` and `sq` |

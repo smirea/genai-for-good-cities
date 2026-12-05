@@ -65,7 +65,7 @@ Full analysis and pre-submission schedule: [docs/city-comparison.md](docs/city-c
 ```bash
 uv sync
 bun install
-bun scripts/verify-all.ts        # oxlint, bun check, bun test (3 tests), ruff, pytest (60 tests), license & submission audits
+bun scripts/verify-all.ts        # oxlint, bun check, bun test (3 tests), ruff, pytest (63 tests), license & submission audits
 bun scripts/smoke-cities.ts      # boots all 3 real OPEA + BFF stacks and exercises live APIs & PDF/GeoJSON exports
 bun scripts/verify-export.ts     # exports all 3 cities into isolated temp dirs and verifies standalone build + tests + zero cross-city leakage
 ```

@@ -1,5 +1,7 @@
 # Implementation & Submission Spec: Rivne, Ukraine: Energy Advisory AI Assistant
 
+> **Historical initial design spec (pre-hardening).** For the authoritative implemented behavior, endpoints, test counts, and submission claims after Council Rounds 1 to 3, see `projects/rivne/README.md`, `projects/rivne/backend/`, and `projects/rivne/submission/`.
+
 **Owner:** Dedicated `neon-rivne` worker (`projects/rivne/` ONLY)
 **Ports:** OPEA `8102` | BFF `3102` | Frontend `5102`
 **Access Mode:** `public_with_staff_mode` (Residents, HOA/OSBB chairs like Andriy, and SME owners like Iryna use anonymous profiles with a server-issued **capability token** `X-Capability-Token`: NO Keycloak login barrier for residents! Municipal advisors like Olena authenticate with `energy_advisor` / `municipal_energy_manager` JWT roles!)

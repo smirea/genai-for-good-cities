@@ -1,5 +1,7 @@
 # Implementation & Submission Spec: Pristina, Kosovo¹: Transit Route Planning AI Assistant
 
+> **Historical initial design spec (pre-hardening).** For the authoritative implemented behavior, endpoints, test counts, and submission claims after Council Rounds 1 to 3, see `projects/pristina/README.md`, `projects/pristina/backend/`, and `projects/pristina/submission/`.
+
 **Owner:** Dedicated `neon-pristina` worker (`projects/pristina/` ONLY)
 **Ports:** OPEA `8101` | BFF `3101` | Frontend `5101`
 **Access Mode:** `staff_only` (target users: municipal mobility planners & authorized staff: **NO public resident UI!** Fatlume is an indirect beneficiary, not a direct app user.)

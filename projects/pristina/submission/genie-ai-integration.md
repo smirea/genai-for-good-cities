@@ -78,21 +78,21 @@ Both Serbian Cyrillic (`Сунчани Брег`, `Улпијана`, `Драг�
 
 ---
 
-## 4. ArangoDB 3.11.14, Keycloak 26.8.2, and OpenTelemetry (`PROVEN` Compose layering; `PHASE3_PROTOTYPE` / `PHASE4_PILOT` live cluster)
+## 4. ArangoDB 3.11.14, Keycloak 26.8.2, and OpenTelemetry (`PROVEN` Compose layering; Phase 3 / `PHASE4_PILOT` live cluster)
 
-`infra/genie-ai/docker-compose.override.yaml` matches upstream's exact service names (`arango-vector-db`, `tei`, `tei_reranker`, `vllm`, `keycloak`, `otel-collector`, `victoriametrics`, `victoriatraces`) and was verified with `docker compose -f <upstream>/docker-compose.yaml -f infra/genie-ai/docker-compose.override.yaml config --images` (`PROVEN`):
+`infra/genie-ai/docker-compose.override.yaml` matches upstream's exact service names (`arango-vector-db`, `tei`, `tei_reranker`, `vllm`, `keycloak`, `otel-collector`, `victoriametrics`, `victoriatraces`), attaches city services to `genieai_network`, and was verified with `docker compose -f <upstream>/docker-compose.yaml -f infra/genie-ai/docker-compose.override.yaml config --images` (`PROVEN`):
 
 | Service | Image / Model | License | Purpose |
 | --- | --- | --- | --- |
-| Graph + BM25 + Vector DB (`arango-vector-db`) | `arangodb:3.11.14` | Apache 2.0 | Final Apache 2.0 Community release (replaces upstream `3.12.14` source-available image). Because 3.11 predates native vector indexes, `ArangoHybridStore` runs bounded cosine scoring over TEI embeddings + `text_en` BM25 + 1-hop `{safe}_EDGES` traversal. |
-| Embeddings (`tei`) | `text-embeddings-inference:cpu-1.9.3` + `BAAI/bge-large-en-v1.5` | MIT | 1024-dim English SSOT embeddings |
-| Reranker (`tei_reranker`) | `text-embeddings-inference:cpu-1.9.3` + `BAAI/bge-reranker-v2-m3` | Apache 2.0 | Cross-encoder reranking with rank-decay retrieval quality band |
+| Graph + BM25 + Vector DB (`arango-vector-db`) | `arangodb:3.11.14` | Apache 2.0 | Final Apache 2.0 Community release (replaces upstream `3.12.14` source-available image). Because 3.11 predates native vector indexes, `ArangoHybridStore` runs bounded cosine scoring (5,000-chunk scan cap) over TEI embeddings + `text_en` BM25 + 1-hop `{safe}_EDGES` traversal. |
+| Embeddings (`tei`) | `ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3` + `BAAI/bge-large-en-v1.5` | Apache 2.0 / MIT | 1024-dim English SSOT embeddings |
+| Reranker (`tei_reranker`) | `ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3` + `BAAI/bge-reranker-v2-m3` | Apache 2.0 | Cross-encoder reranking with rank-decay retrieval quality band |
 | LLM & Translation (`vllm`, `--profile gpu`) | `vllm/vllm-openai:v0.29.0` + `ibm-granite/granite-4.1-8b` | Apache 2.0 | Grounded synthesis + `sq`/`sr`/`en` translation |
 | Identity Provider (`keycloak`) | `quay.io/keycloak/keycloak:26.8.2` | Apache 2.0 | OIDC PKCE (`gov-chat-frontend`) + `city_scope` claim mapper + JWKS validation |
 | Telemetry Collector (`otel-collector`) | `otel/opentelemetry-collector-contrib:0.152.0` | Apache 2.0 | W3C `traceparent` ingest across BFF and OPEA |
-| Metrics & Traces (`victoriametrics`, `victoriatraces`) | `v1.138.0` + `v0.9.2` | Apache 2.0 | Sovereign observability without bundling AGPL dashboards |
+| Metrics & Traces (`victoriametrics`, `victoriatraces`) | `victoriametrics/victoria-metrics:v1.138.0` + `victoriametrics/victoria-traces:v0.9.2` | Apache 2.0 | Sovereign observability without bundling AGPL dashboards |
 
-> **Honest verification disclosure:** Compose configuration rendering (`docker compose config`) and upstream patch application (`git apply --check`) are `PROVEN`. Live GPU vLLM + ArangoDB 3.11 + Keycloak Compose cluster execution requires a GPU server and has NOT been booted locally (`PHASE3_PROTOTYPE` / `PHASE4_PILOT`). Persistent city domain state mounts `city_domain_data:/var/lib/genie-cities` via `GENIE_DOMAIN_DB_PATH`.
+> **Honest verification disclosure:** Compose configuration rendering (`docker compose config`) and upstream patch application (`git apply --check`) are `PROVEN`. Live GPU vLLM + ArangoDB 3.11 + Keycloak Compose cluster execution requires a GPU server and has NOT been booted locally (planned for Phase 3 and `PHASE4_PILOT`). Persistent city domain state mounts `city_domain_data:/var/lib/genie-cities` via `GENIE_DOMAIN_DB_PATH`.
 
 ### Authentication and RBAC boundary
 

@@ -63,3 +63,7 @@ Only the provisional top 100 teams on Zindi advance to panel evaluation of their
    - Claims honestly tagged (`PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DATA`, `PHASE4_PILOT`).
    - If submitting **Pristina**: UNSCR 1244 (1999) footnote present on every Kosovo¹ mention; never call Kosovo a "country"; zero political borders on any map or schematic.
 4. Log in to the [IEEE Funding Portal](https://www.grantinterface.com/Home/Logon?urlkey=ieeecorporate) -> click **Apply** -> find **GenAI for Good Challenge** -> click **Preview** to confirm exact portal field prompts -> map the four rubric sections (`Use Case Alignment 20%`, `Impact Potential 25%`, `Team Capability 20%`, `Technical Approach 35%`) from `narrative-proposal.md` plus supporting tables from `genie-ai-integration.md`, `responsible-ai-ethics.md`, and `pilot-and-budget-plan.md` -> submit **before 13 December 2026, 23:59 EST**.
+
+---
+
+<sub>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</sub>

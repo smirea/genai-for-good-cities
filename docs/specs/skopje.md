@@ -1,5 +1,7 @@
 # Implementation & Submission Spec: Skopje, North Macedonia: Green Infrastructure AI Assistant
 
+> **Historical initial design spec (pre-hardening).** For the authoritative implemented behavior, endpoints, test counts, and submission claims after Council Rounds 1 to 3, see `projects/skopje/README.md`, `projects/skopje/backend/`, and `projects/skopje/submission/`.
+
 **Owner:** Dedicated `neon-skopje` worker (`projects/skopje/` ONLY)
 **Ports:** OPEA `8103` | BFF `3103` | Frontend `5103`
 **Access Mode:** `staff_only` (**NO public-facing app in v1!** Target users: PE Parks and Greenery, City of Skopje GIS, planning & permitting staff ONLY. Vesna is an indirect beneficiary.)

@@ -218,8 +218,9 @@ if (existsSync(feSrc)) {
 }`
     : "";
 
+const fsImports = city === "pristina" ? "existsSync, readdirSync, readFileSync" : "existsSync, readFileSync";
 const singleAuditScript = `// SPDX-License-Identifier: Apache-2.0
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { ${fsImports} } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
 

@@ -26,10 +26,10 @@ Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DA
 - Multi-layer defence-in-depth: system prompt, Pydantic schema (`extra="forbid"` banning `proposed_action`), and a dual-pass English + Albanian + Serbian (Cyrillic and Latin) pattern-based directive validator.
 - ¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).
 
-### Slide 4: Built on wire-compatible ITU GENIE.AI + OPEA (`PROVEN`)
+### Slide 4: Built on wire-compatible ITU GENIE.AI + OPEA (`PROVEN` overlay & config; Phase 3 GPU cluster)
 - Pinned to upstream GENIE.AI commit `0908ca9cba375af3abb3bc7c796a6dbad463bf92`.
 - Closed a real upstream gap: upstream GENIE.AI `language-registry.json` has 41 languages and omits Albanian (`sq`) and Serbian (`sr`). Our patch (`0001-add-sq-sr-uk-mk-language-registry.patch`) applies cleanly (`git apply --check`).
-- 100% OSI-permissive production target (`docker compose config` verified; live GPU cluster is a Phase 3 milestone): `arangodb:3.11.14`, `ibm-granite/granite-4.1-8b`, `BAAI/bge-large-en-v1.5`, `BAAI/bge-reranker-v2-m3`, `keycloak:26.8.2`, `victoria-metrics:v1.138.0` + `victoria-traces:v0.9.2`.
+- 100% OSI-permissive production target (`docker compose config` verified; live GPU cluster is a Phase 3 milestone): `arangodb:3.11.14`, `ibm-granite/granite-4.1-8b`, `BAAI/bge-large-en-v1.5`, `BAAI/bge-reranker-v2-m3`, `keycloak:26.8.2`, `otel/opentelemetry-collector-contrib:0.152.0`, `victoriametrics/victoria-metrics:v1.138.0` + `victoriametrics/victoria-traces:v0.9.2`.
 - ¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).
 
 ### Slide 5: Entity-preserving trilingual and dual-script retrieval (`PROVEN`)
@@ -45,8 +45,8 @@ Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DA
 - ¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).
 
 ### Slide 7: Immutable revisions, RBAC, and Monday Committee Packets (`PROVEN`)
-- Role separation: `mobility_analyst` uses read-only `/flags/preview` and gets HTTP 403 on disposition writes; `mobility_planner` records dispositions with HTTP 409 CAS (`expected_revision_id`) in an append-only audit log.
-- Re-evaluating thresholds creates immutable flag revisions (`GET /flags/{flag_id}/revisions`) with pinned evidence snapshots so past committee decisions remain reproducible.
+- Role separation: `mobility_analyst` uses read-only `/flags/preview` and gets HTTP 403 on disposition writes; `mobility_planner` records dispositions with atomic HTTP 409 `FLAG_SUPERSEDED` / `REVISION_CONFLICT` guards in an append-only audit log.
+- Re-evaluating thresholds creates immutable flag revisions (`GET /flags/{flag_id}/revisions`) with pinned evidence snapshots and isolates active sign-off per revision so stale dismissals never carry over across threshold changes.
 - One-click Markdown and PDF Evidence Briefs plus consolidated Monday Committee Packets (`reportlab` + Apache 2.0 Roboto TTF rendering Albanian diacritics and Serbian Cyrillic cleanly).
 - ¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).
 
@@ -64,7 +64,7 @@ Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DA
 
 ### Slide 10: Team readiness and open-source handover
 - `[FILL_IN: 2 to 4 team members and core roles, without personal emails or PII in repository copy]`
-- Every line of code, font, container pin, and default model is Apache 2.0, MIT, or BSD-3-Clause.
+- Running code today: **24 standalone pytest tests** (13 Pristina domain + 11 shared GENIE.AI overlay) + **3 Bun BFF contract tests**, built Vue 3 SPA, every file/font/container/default model under Apache 2.0, MIT, or BSD-3-Clause (`PROVEN`).
 - Live demonstration ready now via one command (`bun scripts/start-city.ts pristina`) on ports `8101` (OPEA), `3101` (BFF), and `5101` (Vue 3 staff portal).
 - ¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).
 
@@ -78,24 +78,23 @@ Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` a
 bun scripts/start-city.ts pristina
 ```
 
-1. **0:00 - 0:30 | Staff-only posture, trilingual parity, and preparatory banner**
+> **Zero-GPU local demo note:** In local zero-GPU mode, chat responses transparently badge `Mode: local-grounded` and `Translation: offline_passthrough` so judges see exact retrieval citations, entity resolution, and deterministic guardrails without GPU hosting; live vLLM (`ibm-granite/granite-4.1-8b`) activates in Phase 3.
+
+1. **0:00 - 0:25 | Staff-only posture, trilingual parity, and preparatory banner**
    - Open `http://127.0.0.1:5101`. Point out the `Municipal Staff Only` and `BUILT_SYNTHETIC` badges, the persistent preparatory-only banner, and the UNSCR 1244 (1999) footer.
    - Switch UI language across **Shqip (sq)**, **Српски (sr)**, and **English (en)**, noting that chat labels and buttons localize completely.
 
-2. **0:30 - 1:15 | Tab 1 (Evidence Chat): collision safety, script parity, and scope guardrails**
+2. **0:25 - 1:10 | Tab 1 (Evidence Chat): collision safety, script parity, and scope guardrails**
    - Keep the optional `permitting` toggle **OFF** (showing MVP transit-only scope).
-   - Type `linja 3` -> show all returned source chips belong exclusively to Line 3 (zero 3B/3C leakage). Click a source chip to open the Source Evidence Drawer showing both English SSOT and Albanian/Serbian original text.
-   - Query `Сунчани Брег` -> show identical grounded documents to `Bregu i Diellit`.
-   - Query `Bus coverage in Mati` -> show the explicit clarification prompt (`Mati 1`, `Mati 2`, `Matiqan`) instead of a silent guess.
-   - Query `Fushë Kosovë` -> show the neighboring-municipality scope notice.
+   - Submit `linja 3` -> show all returned source chips belong exclusively to Line 3 (zero `3B`/`3C` leakage), with `Mode: local-grounded`. Click a source chip to open the Source Evidence Drawer showing both English SSOT and Albanian/Serbian original text.
+   - Submit `Сунчани Брег` (or `Bus coverage in Mati` / `Fushë Kosovë`) -> show identical document retrieval to `Bregu i Diellit`, the bare-`Mati` clarification prompt (`Mati 1`, `Mati 2`, `Matiqan`), and the neighboring-municipality scope notice.
 
-3. **1:15 - 2:15 | Tab 3 (Zero-Border Corridor Schematic & Monday Committee Packet) + Tab 2 (Immutable Flag Revisions & RBAC)**
+3. **1:10 - 2:20 | Tab 3 (Zero-Border Corridor Schematic & Monday Committee Packet) + Tab 2 (Immutable Flag Revisions & RBAC)**
    - Open **Route Profiles** -> show the **zero-border walking-catchment SVG schematic** (adjust the catchment slider; switch to `sr` to show Serbian Cyrillic neighborhood labels like `Сунчани Брег` with zero borders drawn). Select **Line 4** -> show stale GPS (100h, 18% coverage) marked `Insufficient Evidence`, never "clean". Select **Line 3** -> click **Committee Packet PDF** to download a complete Monday Committee Packet with ordered stop table and period-over-period snapshot delta.
-   - Open **Route Review Flags** -> show `placeholder_not_municipal_policy` editable thresholds and click **Run Deterministic Evaluation**. Highlight `demand_mismatch` on **Veternik South** and `insufficient_evidence` on **Line 4** (zero `proposed_action` field).
-   - Switch role dropdown to **Mobility Analyst (Read-only)** -> click Evaluate to show non-persisting `/flags/preview`, then try to save a disposition to demonstrate HTTP 403 enforcement.
-   - Switch back to **Mobility Planner (Gent)** -> record `scheduled_for_review`, change a threshold, re-evaluate, open **Revision history** to prove the earlier revision and its pinned PDF brief remain reproducible.
+   - Open **Route Review Flags** -> show `placeholder_not_municipal_policy` editable thresholds and click **Run Deterministic Evaluation**. Highlight the explicit **Preparatory flag only (no proposed route action)** badge on `demand_mismatch` (**Veternik South Residential Extension**) and `insufficient_evidence` (**Line 4**).
+   - Switch role dropdown to **Mobility Analyst (Read-only)** -> click Evaluate to show non-persisting `/flags/preview` (with persisted-only controls disabled). Switch back to **Mobility Planner (Gent)** -> save `scheduled_for_review`, re-evaluate under a new threshold, and open **Revision history** to prove the earlier revision and its pinned PDF brief remain reproducible while active sign-off resets for the new revision.
 
-4. **2:15 - 3:00 | Tab 4 (Optional Resident Feedback Dashboard) and close**
+4. **2:20 - 3:00 | Tab 4 (Optional Resident Feedback Dashboard) and close**
    - Open **Resident Feedback (Optional)** -> highlight `k >= 5` suppressed cells (`<5 (suppressed)`), the digital-divide underreporting caveat, and the red `synthetic_demo_only_requires_municipal_export_and_dpia` badge on social-media sentiment.
    - Close by restating readiness for Phase 2 municipal data onboarding and Phase 4 piloting through 31 December 2027.
 

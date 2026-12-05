@@ -31,11 +31,11 @@
   - HTTP 409 when `expected_cadastre_version` is stale
 - Transactional `skopje_index_outbox` + `masked_document_ids_provider` ensures rejected or reverted records are immediately masked from chat even during transient store failures (`PROVEN`).
 
-### Slide 5. Wire-compatible architecture on ITU GENIE.AI and OPEA
+### Slide 5. Wire-compatible architecture on ITU GENIE.AI and OPEA (`PROVEN` overlay & config; Phase 3 GPU cluster)
 - Wire-compatible overlay targeting pinned upstream GENIE.AI commit `0908ca9cba375af3abb3bc7c796a6dbad463bf92` (`PROVEN`).
 - Upstream contribution: verified `0001-add-sq-sr-uk-mk-language-registry.patch` (`git apply --check` clean) adding Macedonian (`mk`), Albanian (`sq`), Serbian (`sr`), and Ukrainian (`uk`) (`PROVEN`).
 - Enforces `okf.mode: "okf_only"`, `authorized_graphs: ["OKF_skopje_v1"]`, `required_chat_labels: ["review_status_approved"]`, and `AND` label filtering so unreviewed permits never appear in `/api/chat` (`PROVEN`).
-- Permissive production Compose (`docker compose config` verified; live GPU cluster is a Phase 3 milestone): `arangodb:3.11.14`, `vllm-openai:v0.29.0` (`ibm-granite/granite-4.1-8b`), `bge-large-en-v1.5`, `bge-reranker-v2-m3`, `keycloak:26.8.2`, `victoria-metrics:v1.138.0`, `victoria-traces:v0.9.2`.
+- Permissive production Compose (`docker compose config` verified; live GPU cluster is a Phase 3 milestone): `arangodb:3.11.14`, `vllm/vllm-openai:v0.29.0` (`ibm-granite/granite-4.1-8b`), `BAAI/bge-large-en-v1.5`, `BAAI/bge-reranker-v2-m3`, `quay.io/keycloak/keycloak:26.8.2`, `otel/opentelemetry-collector-contrib:0.152.0`, `victoriametrics/victoria-metrics:v1.138.0`, `victoriametrics/victoria-traces:v0.9.2`.
 
 ### Slide 6. Macedonian and Albanian domain precision (`EntityGlossary`)
 - Trilingual UI and `EntityGlossary` (`mk`, `sq`, `en`) fold diacritics, scripts, and Roman-numeral `КО` (`Карпош I` -> `karpos 1`) so Albanian `Çair`, Latin `Čair`, and Cyrillic `Чаир` resolve to `SKP-MUN-CAIR` (`PROVEN`).
@@ -43,9 +43,9 @@
 - Deterministic forestry math: trunk circumference `94.25 cm` converts to `30.0 cm` DBH (`C / pi`) with `> 350 cm` sanity checks (`PROVEN`).
 - Dynamic CRS transforms (`EPSG:6316`, `EPSG:32634`, `EPSG:4326`) via MIT `pyproj` with zero LGPL `shapely` (`PROVEN`).
 
-### Slide 7. Fail-closed privacy, deduplication, and zero-GPL OCR/CAD honesty
-- Fail-closed PII redaction strips Macedonian (`Барателот`, `Странката`), Albanian (`Kërkuesi`, `Pala`), and unlabeled personal names plus 13-digit EMBG IDs before storage and GENIE.AI indexing (`PROVEN`).
-- Submitting a scanned PDF and a DOCX of the same `(permit_no, issuing_authority)` merges artifacts instead of double-counting removals (`PROVEN`).
+### Slide 7. Fail-closed privacy, refusal guard, deduplication, and zero-GPL OCR/CAD honesty
+- Fail-closed PII redaction strips Macedonian (`Барателот`, `Странката`), Albanian (`Kërkuesi`, `Pala`), ALL-CAPS, extended Latin, and unlabeled personal names plus spaced/unspaced 13-digit EMBG IDs and private addresses, refusing `verify_pii_redacted`, approval (`422 RESIDUAL_PII_STILL_PRESENT`), or field notes (`422 PII_IN_FIELD_NOTE`) if PII remains (`PROVEN`).
+- Refused permits (`Не се одобрува`, `refuzohet`, `denied`) flag `refused_permit_no_cadastre_removal` with zero removals; submitting a scanned PDF and a DOCX of the same `(permit_no, issuing_authority)` merges artifacts instead of double-counting (`PROVEN`).
 - Zero-GPL OCR uses `pypdfium2` + optional Apache 2.0 Tesseract (`PHASE2_DATA` real-scan benchmark). Proprietary `.dwg` returns HTTP 415; `.dxf` via MIT `ezdxf` flags `experimental_cad_requires_representative_validation` (`PROVEN`).
 
 ### Slide 8. `EPSG:32634` polygon-edge lookup, 3 QGIS GeoJSON layers, and UHI overview
@@ -56,9 +56,10 @@
 ### Slide 9. Live demo summary (3 minutes)
 - Trilingual UI (`mk`/`sq`/`en`) + 3 separate QGIS GeoJSON downloads + Append-Only Audit Log drawer.
 - Ambiguous `КП 1234/1` Macedonian permit extracted with fail-closed PII redaction, `Tilia spp.` genus, `30.0 cm` DBH, plus live `Demo DXF` and `Test DWG -> 415 GPL Block`.
-- Live 403 (`gis_planner`), 422 (missing `КО`), edit to `КО Карпош 1`, 200 approval writing planned trees strictly to Obligations Register (`chat_index_status: indexed`), and partial verification (`3 of 5 verified, 2 still owed`).
+- Live 403 (`gis_planner`), 422 (missing `КО`), edit to `КО Карпош 1`, 200 approval writing planned trees strictly to Obligations Register (`chat_index_status: indexed`), and partial verification (`3 of 5 verified, 2 still owed`) on seeded executed obligation `OBL-SEED-CENT-003` (`SKP-2025-0204`).
 
 ### Slide 10. Phase 2 to Phase 4 pilot plan ($10K + $30K, zero profit)
+- Running code today: **25 standalone pytest tests** (14 Skopje domain + 11 shared GENIE.AI overlay) plus **3 Bun BFF contract tests**, built Vue 3 SPA, and local OPEA + BFF HTTP smoke verification passed (`PROVEN`).
 - Phase 2 Co-Design Sprint: confirm approving role in `city.manifest.json`, replace synthetic `SKP-TREE-*` and UHI fixtures with live municipal exports, validate OCR and DXF on real City of Skopje files (`PHASE2_DATA`).
 - Phase 3 ($10,000 USD): deploy sovereign GPU GENIE.AI stack (`arangodb:3.11.14`, `keycloak:26.8.2`), calibrate `mk`/`sq` translation and 3-layer QGIS export.
 - Phase 4 (up to $30,000 USD through 31 December 2027): 10-municipality staff rollout, measurable KPI evaluation (`PHASE4_PILOT`), and full municipal IT handover.
@@ -73,6 +74,8 @@ Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` a
 bun scripts/start-city.ts skopje
 ```
 
+> **Zero-GPU local demo note:** In local zero-GPU mode, chat responses transparently badge `Mode: local-grounded` and `Translation: offline_passthrough` so judges see exact `review_status_approved` gating, citations, and Macedonian/Albanian `EntityGlossary` resolution without GPU hosting; live vLLM (`ibm-granite/granite-4.1-8b`) activates in Phase 3.
+
 Open `http://127.0.0.1:5103`:
 
 1. **0:00 to 0:30: Staff-only posture, trilingual parity, and 3 QGIS GeoJSON layers (`Tab 1`).**
@@ -86,9 +89,9 @@ Open `http://127.0.0.1:5103`:
    - Switch role dropdown to `gis_planner` and click **Approve & Commit** -> live **HTTP 403** error; Cadastre stays `v1`.
    - Switch back to `cadastre_approver` and click **Approve & Commit** -> live **HTTP 422** error (`ambiguous_parcel` unresolved); Cadastre stays `v1`.
    - Click candidate chip `КО Карпош 1 / KP 1234/1`, click **Save Edit & Re-Match** (`ambiguous_parcel` clears), then click **Approve & Commit** -> **HTTP 200**, Cadastre increments to `v2`, and proposal header displays `Chat index: indexed`.
-   - Switch to **Tab 3 (Planting Obligations Register)** to show the 6 replacement trees under status `planned` with `Excluded from Official Cadastre`, and demonstrate partial field verification (`3 of 5 verified, 2 remaining`) so incomplete planting never hides a shortfall.
+   - Switch to **Tab 3 (Planting Obligations Register)** to show the newly approved 6 replacement trees under status `planned` with `Excluded from Official Cadastre`. Then locate the seeded `executed` 5-tree past-due obligation **`OBL-SEED-CENT-003`** (permit **`SKP-2025-0204`**) and submit partial field verification (`3 of 5 verified, 2 remaining`) so it remains **`overdue`** and never hides a planting shortfall.
 4. **2:05 to 2:40: `EPSG:32634` spatial map and reviewed GENIE.AI chat (`Tab 2`).**
    - Click preset **Karpoš 1 (KP 1234/1)** or click a marker on the interactive SVG map -> radius query displays nearby active trees and the newly approved 6-tree obligation.
-   - Click **Ask GENIE.AI About This Site** -> chat streams a grounded answer citing approved redacted records (`review_status_approved`) with clickable citation drawer showing both English SSOT and Macedonian text.
+   - Click **Ask GENIE.AI About This Site** -> chat streams a grounded answer (`Mode: local-grounded`) citing approved redacted records (`review_status_approved`) with clickable citation drawer showing both English SSOT and Macedonian text.
 5. **2:40 to 3:00: Optional 10-municipality UHI overview (`Tab 4`).**
    - Open **Tab 4** showing all 10 Skopje municipalities ranked by synthetic UHI + low canopy + overdue obligations (`Чаир`/`Çair` and `Центар`/`Qendër` at top), pointing out the explicit `synthetic_demo_layers` badge pending Phase 2 municipal GIS data.

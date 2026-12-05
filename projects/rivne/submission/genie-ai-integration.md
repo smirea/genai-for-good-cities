@@ -40,7 +40,7 @@ While the shared registry carries the full multilingual set for upstream compati
 
 ```text
 Vue 3 SPA (projects/rivne/frontend, port 5102)
-    |  (uk / en, WCAG 2.1 AA, GenieChatPanel + 4 workflow tabs)
+    |  (uk / en, WCAG 2.1 AA target, GenieChatPanel + 4 workflow tabs)
     v
 Shared Bun BFF (packages/genie-bff, port 3102, manifest: projects/rivne/city.manifest.json)
     |-- Fail-closed GENIE_AUTH_MODE + city_scope check on JWTs
@@ -80,6 +80,6 @@ GENIE.AI OPEA Overlay + Rivne Domain Router (projects/rivne/backend/app.py, port
 - **Dual authentication posture.** Production Keycloak (`quay.io/keycloak/keycloak:26.8.2`, `infra/keycloak/realm-cities-template.json`, realm `genie-cities`, PKCE S256 client `gov-chat-frontend`, `city_scope` mapper) validates RS256 JWKS signatures, `iss`, and `exp` with `verify_aud=False` to match upstream `keycloak_token_validator.py`, while enforcing Rivne city scope and explicit roles (`energy_advisor`, `municipal_energy_manager`) on advisor routes. Public residents and SMEs bypass Keycloak via anonymous capability tokens (`X-Capability-Token`).
 - **Observability.** Every request propagates W3C `traceparent` across BFF and OPEA spans (`chatqna.orchestrate`, `retriever.hybrid_search`, `reranker.rerank`, `dataprep.ingest`), exported to `otel-collector` (`infra/observability/otel-collector-config.yaml`) and queryable locally at `/api/traces`.
 
-## 5. Production deployment profile (`PHASE3_PROTOTYPE`, `PHASE4_PILOT`)
+## 5. Production deployment profile (Phase 3 / `PHASE4_PILOT`)
 
-In local development and CI (`GENIE_RUNTIME_MODE=local`), Rivne runs with zero GPUs using SQLite FTS5, deterministic dense hashing, and explicitly badged `local-grounded` synthesis (`PROVEN`). Compose layering (`docker compose config`) and the 45-language upstream patch (`git apply --check`) are verified (`PROVEN`); live GPU vLLM + ArangoDB `3.11.14` + Keycloak `26.8.2` Compose cluster boot requires a GPU host and has NOT been executed locally (`PHASE3_PROTOTYPE` / `PHASE4_PILOT`). For Phase 3 and Phase 4 deployment in Rivne, the container stack mounts persistent city state at `city_domain_data:/var/lib/genie-cities` (`GENIE_DOMAIN_DB_PATH`) and switches via environment variables (`GENIE_RUNTIME_MODE=opea`, `GENIE_AUTH_MODE=keycloak`, `VLLM_LLM_ENDPOINT=http://vllm:8000`) onto either a municipal on-premises GPU server or a sovereign European GPU cloud instance.
+In local development and CI (`GENIE_RUNTIME_MODE=local`), Rivne runs with zero GPUs using SQLite FTS5, deterministic dense hashing, and explicitly badged `local-grounded` synthesis (`PROVEN`). Compose layering (`docker compose config`, attaching city services to `genieai_network` and capping ArangoDB `3.11.14` dense scans at 5,000 chunks) and the 45-language upstream patch (`git apply --check`) are verified (`PROVEN`); live GPU vLLM + ArangoDB `3.11.14` + Keycloak `26.8.2` Compose cluster boot requires a GPU host and has NOT been executed locally (planned for Phase 3 and `PHASE4_PILOT`). For Phase 3 and Phase 4 deployment in Rivne, the container stack mounts persistent city state at `city_domain_data:/var/lib/genie-cities` (`GENIE_DOMAIN_DB_PATH`) and switches via environment variables (`GENIE_RUNTIME_MODE=opea`, `GENIE_AUTH_MODE=keycloak`, `VLLM_LLM_ENDPOINT=http://vllm:8000`) onto either a municipal on-premises GPU server or a sovereign European GPU cloud instance.

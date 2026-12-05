@@ -11,11 +11,11 @@ This document defines the exact interfaces shared by all three city implementati
   - Production target: `infra/genie-ai/docker-compose.override.yaml` layers over upstream `docker-compose.yaml` (verified via `docker compose config`), pinning `arango-vector-db` to `arangodb:3.11.14` (Apache-2.0) alongside `ibm-granite/granite-4.1-8b` (Apache-2.0), `BAAI/bge-large-en-v1.5` (MIT), `BAAI/bge-reranker-v2-m3` (Apache-2.0), Keycloak `26.8.2` (Apache-2.0), OpenTelemetry Collector `0.152.0` (Apache-2.0), VictoriaMetrics `v1.138.0` (Apache-2.0), and VictoriaTraces `v0.9.2` (Apache-2.0). Live GPU Compose and ArangoDB cluster execution are Phase 3/4 targets not yet booted locally.
   - Local dev/CI mode (`GENIE_RUNTIME_MODE=local`): zero-GPU SQLite FTS5 + dense vector + graph + rank-decay retrieval band (`high >= 0.72`, `moderate >= 0.45`, switching to live TEI `BAAI/bge-reranker-v2-m3` when configured) + live `VLLM_LLM_ENDPOINT` when set or explicitly badged `local-grounded` synthesis offline.
 - **Single Shared Bun BFF (`packages/genie-bff`, TypeScript / Bun 1.4.5):**
-  - Started per city via `GENIE_AUTH_MODE=dev bun packages/genie-bff/src/cli.ts --manifest projects/<city>/city.manifest.json` (or `GENIE_AUTH_MODE=keycloak` with `KEYCLOAK_JWKS_URI` in production).
+  - Started per city via `GENIE_AUTH_MODE=dev bun packages/genie-bff/src/cli.ts --manifest projects/<city>/city.manifest.json` (or `GENIE_AUTH_MODE=keycloak` with `KEYCLOAK_INTERNAL_URL`, `KEYCLOAK_ISSUER_URL`, and `KEYCLOAK_REALM` in production).
   - Enforces fail-closed `GENIE_AUTH_MODE`, `city_scope` JWT claim matching, `access_mode` (`staff_only` vs `public_with_staff_mode`), city `supported_languages` on both `/api/chat` and `/api/translate/markdown` (400 on unsupported locale), OKF carrier (`authorized_graph_names`, `exclude_legacy`, `required_chat_labels`), W3C `traceparent`, and proxies `/api/domain/<city>/*` + `/api/chat` + `/api/documents/*`.
 - **Shared Vue 3 UI Kit (`packages/genie-ui`, Vue 3 + Vite + TypeScript):**
   - Exports `@genai-cities/genie-ui/theme.css`, `GenieChatPanel`, `GenieBffClient`, and localized `ChatLabels`.
-  - WCAG 2.1 AA contrast, >=16px body text, keyboard focus outlines, localized chat chrome, and clickable citation drawer showing both English SSOT and original-language text.
+  - Targets WCAG 2.1 AA contrast (pending independent Phase 3 accessibility audit), >=16px body text, keyboard focus outlines, localized chat chrome, and clickable citation drawer showing both English SSOT and original-language text.
 
 ## 2. Port Allocation (Non-Overlapping)
 | City | OPEA FastAPI (`ports.opea`) | Bun BFF (`ports.bff`) | Vite Vue 3 (`ports.frontend`) |

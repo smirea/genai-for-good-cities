@@ -31,7 +31,7 @@ Run all commands below inside the workspace root (or exported repository) and ve
 uv sync --frozen
 bun install --frozen-lockfile
 uv run ruff check projects/pristina
-GENIE_AUTH_MODE=dev uv run pytest projects/pristina/backend/test_pristina.py -v
+GENIE_AUTH_MODE=dev uv run pytest projects/pristina/backend/test_pristina.py -v # 13 tests (24 pytest + 3 Bun BFF in standalone export)
 bun run --cwd projects/pristina/frontend build
 bunx oxlint projects/pristina/frontend/src
 bun run typecheck

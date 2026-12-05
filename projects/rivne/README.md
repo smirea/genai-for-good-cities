@@ -26,8 +26,8 @@ Rivne residents, homeowners association (`OSBB` / `ОСББ`) chairs, small busi
 - `projects/rivne/backend/domain.py`: Deterministic calculations, DBN Zone I heat-balance model, free-text intake parser, `EntityGlossary`, versioned dated catalogue (`draft_pending_energy_efficiency_office_validation`), numeric traceability validator, Markdown and PDF renderers.
 - `projects/rivne/backend/seed.py`: Idempotent synthetic reference corpus and clearly labelled fictional demo profiles.
 - `projects/rivne/backend/app.py`: FastAPI OPEA overlay app exposing `/v1/chatqna` and `/api/domain/rivne/*`.
-- `projects/rivne/backend/test_rivne.py`: In-process pytest suite (9 tests) verifying domain, OPSEC, math, intake, profile-scoped chat, and locale invariants.
-- `projects/rivne/frontend/`: WCAG 2.1 AA responsive Vue 3 SPA (`uk` and `en` UI, persona quick-loaders for Andriy, Iryna, Municipal Kindergarten, and Olena, 4 workflow tabs).
+- `projects/rivne/backend/test_rivne.py`: In-process pytest suite (10 tests; 21 pytest + 3 Bun BFF tests in standalone export) verifying domain, OPSEC, math, intake, profile-scoped chat + source resolution, and locale invariants.
+- `projects/rivne/frontend/`: Responsive Vue 3 SPA targeting WCAG 2.1 AA (`uk` and `en` UI, persona quick-loaders for Andriy, Iryna, Municipal Kindergarten, and Olena, 4 workflow tabs).
 - `projects/rivne/submission/`: Complete 6-document IEEE HT x UNDP submission dossier.
 
 ## Run locally
@@ -67,6 +67,15 @@ bun scripts/export-city.ts rivne --out exports/rivne
 ```
 
 This creates `exports/rivne/` containing only Rivne, the shared Apache-2.0 `packages/` closure (omitting `packages/zindi-assessment` by default to comply with Zindi private code-sharing rules), `infra/`, and legal notices (`LICENSE`, `NOTICE`, `THIRD_PARTY.md`).
+
+## Submission dossier
+
+- [Narrative proposal](submission/narrative-proposal.md)
+- [Responsible AI, wartime OPSEC, and ethics plan](submission/responsible-ai-ethics.md)
+- [GENIE.AI and OPEA integration architecture](submission/genie-ai-integration.md)
+- [Pilot delivery roadmap and budget plan](submission/pilot-and-budget-plan.md)
+- [Phase 3 pitch deck and 3-minute live demo script](submission/pitch-deck.md)
+- [Submission checklist and Rules Section 7 compliance guide](submission/submission-checklist.md)
 
 ## License
 

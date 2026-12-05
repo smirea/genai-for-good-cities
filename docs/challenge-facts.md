@@ -33,9 +33,9 @@ Verified facts extracted directly from the official IEEE HT × UNDP PDFs, Zindi 
 - **Verified HuggingFace Parameter Counts (checked 2026-12-04):**
   - DISQUALIFIED (>3B): `Qwen/Qwen2.5-3B-Instruct` (3,085,938,688, non-Apache), `HuggingFaceTB/SmolLM3-3B` (3,075,098,624), `meta-llama/Llama-3.2-3B-Instruct` (3,212,749,824, gated), `ibm-granite/granite-4.0-micro` (3,402,836,480), `microsoft/Phi-4-mini-instruct` (3,836,021,760).
   - COMPLIANT (≤3B, Apache 2.0, ungated):
-    - **`Qwen/Qwen3.5-2B`**: 2,274,069,824 params, `image-text-to-text` (native multimodal vision + text!), Apache 2.0.
+    - **`Qwen/Qwen3-1.7B`**: 2,031,739,904 params, `text-generation`, Apache 2.0 (Profile A primary).
+    - **`Qwen/Qwen3.5-2B`**: 2,274,069,824 params, `image-text-to-text`, Apache 2.0 (Profile B text-only candidate in `pipeline.py`; requires `transformers>=5.2.0`).
     - **`ibm-granite/granite-3.3-2b-instruct`**: 2,533,539,840 params, `text-generation`, Apache 2.0.
-    - **`Qwen/Qwen3-1.7B`**: 2,031,739,904 params, `text-generation`, Apache 2.0.
 - **Scoring Formula (`llm_judge_proposal_evaluation_ieee`):**
   - Per required answer element: `0.8 * correctness + 0.2 * correctness * evidence_support` (each in `{0, 0.5, 1}`).
   - Citations earn zero credit if correctness is 0. Wrong unit or geographic scope = incorrect.
@@ -83,3 +83,7 @@ Verified facts extracted directly from the official IEEE HT × UNDP PDFs, Zindi 
    - Target users: Internal municipal / PE Parks and Greenery / GIS / planning staff ONLY (**no public-facing app in v1**).
    - MVP: Document Extraction from construction permits, tree-removal approvals, landscaping plans, Bills of Quantities (searchable/scanned PDFs, DOCX, XLSX + experimental CAD/DXF testing flagged for representative file validation) -> structured existing trees, removals, planned/compensatory planting obligations; Location Matching & Proposed GIS Updates to Green Cadastre with explicit uncertainty flags; Plain-Language Query across Green Cadastre + reviewed docs with source links; **Expert Review Workflow** (source snippet + edit/correct + mandatory authorized staff approval before Cadastre commit; NO autonomous permitting/enforcement decisions).
    - Optional: Cumulative Impact Summaries (combining Green Cadastre + Urban Heat Island + Biotope layers to flag concentrated canopy loss / insufficient compensatory planting), Priority Greening Map, Cross-Municipality View (Centar, Karpoš, Aerodrom, Kisela Voda, Čair, Gazi Baba).
+
+---
+
+<sub>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</sub>

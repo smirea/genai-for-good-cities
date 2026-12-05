@@ -1,6 +1,6 @@
 # Pilot Delivery Roadmap and Zero-Profit Budget Plan: Rivne
 
-This plan covers the three challenge delivery stages after Phase 1 selection: the Phase 2 Co-Design Sprint with Rivne stakeholders, the Phase 3 Finalist Prototype ($10,000 USD fixed grant), and the Phase 4 City Pilot (up to $30,000 USD innovation award running through 31 December 2027). In accordance with Official Rules Section 13, all funds cover direct delivery costs (sovereign GPU compute, open data preparation, domain validation, accessibility testing, and municipal collaboration travel) with zero profit margin.
+This plan covers the three challenge delivery stages after Phase 1 selection: the Phase 2 Co-Design Sprint with Rivne stakeholders, the Phase 3 Finalist Prototype ($10,000 USD fixed grant), and the Phase 4 City Pilot (up to $30,000 USD innovation award running through 31 December 2027). In accordance with Official Rules Section 13, all grant funds cover direct delivery costs (sovereign GPU compute, open data preparation, domain validation stipends, independent accessibility/security audits, and municipal collaboration travel) with zero profit margin; core team engineering time beyond itemized direct expenses and stipends is contributed unpaid.
 
 ## 1. Phase 2 Co-Design Sprint (Pre-Prototype Validation, `PHASE2_DATA`)
 

@@ -41,7 +41,7 @@ Milestones from Phase 3 selection through 31 December 2027 (sized to the remaini
 
 ## 2. Non-profit budget breakdown
 
-All figures below allocate 100% of funds to direct implementation, compute, municipal workshops, evaluation, and open-source handover, with $0 profit margin.
+All figures below allocate 100% of grant funds to direct non-profit delivery expenses (sovereign compute, specialist validation stipends, municipal co-design travel/workshops, independent security/accessibility audits, and open-source handover), with $0 profit margin; core team engineering time beyond itemized direct expenses and stipends is contributed unpaid.
 
 ### Phase 3 Prototype Budget ($10,000 USD)
 

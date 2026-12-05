@@ -36,13 +36,14 @@ Run all checks below and confirm zero errors before uploading any dossier file:
 uv sync --frozen
 bun install --frozen-lockfile
 
-# Python lint and Rivne decision-rule tests (9 tests: homoglyph, DBN Zone I heat balance, intake, PATCH 409, 422, numeric traceability, Cyrillic PDF, ru block)
+# Python lint and Rivne decision-rule tests (10 Rivne tests; 21 pytest + 3 Bun BFF in standalone export)
 uv run ruff check projects/rivne
 GENIE_AUTH_MODE=dev uv run pytest projects/rivne/backend/test_rivne.py -v
 
-# Frontend production build and oxlint
+# Frontend production build, typecheck, and oxlint
 bun run --cwd projects/rivne/frontend build
 bunx oxlint projects/rivne/frontend/src
+bun run typecheck
 
 # License and submission compliance audits
 bun scripts/audit-licenses.ts --check

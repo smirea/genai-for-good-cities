@@ -34,9 +34,9 @@ Run these commands inside the repository root (and re-run inside the exported si
 
 - [ ] Frozen lockfile install clean (matches exported CI): `uv sync --frozen && bun install --frozen-lockfile`
 - [ ] Python lint clean: `uv run ruff check projects/skopje` (0 errors)
-- [ ] Skopje domain & governance tests pass: `GENIE_AUTH_MODE=dev uv run pytest projects/skopje/backend/test_skopje.py -v` (13 passed)
+- [ ] Skopje domain & governance tests pass: `GENIE_AUTH_MODE=dev uv run pytest projects/skopje/backend/test_skopje.py -v` (14 Skopje tests; 25 pytest + 3 Bun BFF in standalone export)
 - [ ] Frontend production build clean: `bun run --cwd projects/skopje/frontend build` (0 errors)
-- [ ] Frontend lint clean: `bunx oxlint projects/skopje/frontend/src` (0 errors)
+- [ ] Frontend lint and typecheck clean: `bunx oxlint projects/skopje/frontend/src && bun run typecheck` (0 errors)
 - [ ] License audit clean (Official Rules Section 9, zero GPL/AGPL/LGPL): `bun scripts/audit-licenses.ts --check`
 - [ ] Submission compliance audit clean (Official Rules Sections 7, 16B, 16E automated checks): `bun scripts/audit-submissions.ts --strict-final`
 - [ ] Live end-to-end smoke check passed (`bun scripts/start-city.ts skopje`: 401 unauth, ambiguous `КП 1234/1`, 403/422/409 byte-identical Cadastre, 200 approve -> obligations only + transactional chat outbox, 3 QGIS RFC 7946 GeoJSON layers, `EPSG:32634` `/spatial/near`, reviewed `/api/chat` citation).
