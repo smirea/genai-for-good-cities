@@ -2,10 +2,12 @@
 <script setup lang="ts">
 import { EmptyState, GIcon } from "@genai-cities/genie-ui";
 import { computed } from "vue";
+import { feedbackNeighborhood, socialCaveat, socialItem, underreportingCaveat } from "../content-i18n.ts";
 import { state, t, themeLabel, ui } from "../store.ts";
 import type { FeedbackCell } from "../types.ts";
 
 const fb = computed(() => state.feedback);
+const socialItems = computed(() => (fb.value?.social_media_sentiment.items ?? []).map((item) => socialItem(item, state.locale)));
 
 const matrix = computed(() => {
   const cells = fb.value?.cells ?? [];
@@ -13,7 +15,9 @@ const matrix = computed(() => {
   const cols: Array<{ id: string; cell: FeedbackCell }> = [];
   const map = new Map<string, FeedbackCell>();
   for (const c of cells) {
-    if (!rows.some((r) => r.id === c.neighborhood_id)) rows.push({ id: c.neighborhood_id, label: c.neighborhood_label });
+    if (!rows.some((r) => r.id === c.neighborhood_id)) {
+      rows.push({ id: c.neighborhood_id, label: feedbackNeighborhood(c.neighborhood_id, state.locale, c.neighborhood_label) });
+    }
     if (!cols.some((x) => x.id === c.theme_id)) cols.push({ id: c.theme_id, cell: c });
     map.set(`${c.neighborhood_id}|${c.theme_id}`, c);
   }
@@ -54,8 +58,8 @@ function inkFor(c: FeedbackCell | undefined): string {
       <section class="g-sheet">
         <div class="g-stat-grid">
           <div class="g-stat">
-            <span class="g-stat-label">k</span>
-            <span class="g-stat-value">≥ {{ fb.suppression_k }}</span>
+            <span class="g-stat-label">{{ ui.suppressionFloor }}</span>
+            <span class="g-stat-value">k ≥ {{ fb.suppression_k }}</span>
           </div>
           <div class="g-stat">
             <span class="g-stat-label">{{ ui.cellsTotal }}</span>
@@ -82,6 +86,7 @@ function inkFor(c: FeedbackCell | undefined): string {
             <li><i class="lg-heat" />{{ t.feedback.countCol }}</li>
             <li><i class="lg-primary" />{{ ui.legendPrimary }}</li>
             <li><i class="lg-comp" />{{ ui.legendComplement }}</li>
+            <li><i class="lg-none">·</i>{{ ui.legendNone }}</li>
           </ul>
         </header>
         <div class="g-table-wrap">
@@ -119,7 +124,7 @@ function inkFor(c: FeedbackCell | undefined): string {
           </table>
         </div>
         <footer class="g-sheet-foot">
-          <p class="g-hint fx-caveat"><GIcon name="info" :size="13" />{{ fb.underreporting_caveat }}</p>
+          <p class="g-hint fx-caveat"><GIcon name="info" :size="13" />{{ underreportingCaveat(state.locale, fb.underreporting_caveat) }}</p>
         </footer>
       </section>
 
@@ -133,17 +138,17 @@ function inkFor(c: FeedbackCell | undefined): string {
             </div>
           </div>
           <div class="g-row">
-            <span class="g-tag g-tag--danger g-tag--mono">{{ fb.social_media_sentiment.data_origin }}</span>
+            <span class="g-tag g-tag--danger" :title="fb.social_media_sentiment.data_origin">{{ t.feedback.socialBadge }}</span>
             <span v-if="!fb.social_media_sentiment.scraping_enabled" class="g-tag"><GIcon name="x" :size="12" />{{ ui.scrapingOff }}</span>
           </div>
         </header>
         <div class="g-sheet-body g-stack" style="--gap: 12px">
           <div class="g-callout g-callout--danger">
             <span class="g-callout-icon"><GIcon name="alert" :size="16" /></span>
-            <div class="g-callout-body">{{ fb.social_media_sentiment.caveat }}</div>
+            <div class="g-callout-body">{{ socialCaveat(state.locale, fb.social_media_sentiment.caveat) }}</div>
           </div>
           <ul class="dpia-list">
-            <li v-for="item in fb.social_media_sentiment.items" :key="item.topic">
+            <li v-for="item in socialItems" :key="item.topic">
               <div class="dpia-item-head">
                 <span class="dpia-area">{{ item.corridor_or_area }}</span>
                 <span class="g-tag">{{ ui.mentions }}: {{ item.mention_band }}</span>
@@ -174,6 +179,14 @@ function inkFor(c: FeedbackCell | undefined): string {
   text-align: left;
 }
 
+.fx-corner,
+.fx-row {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--g-sheet);
+}
+
 .fx-corner {
   font-size: 10.5px;
   letter-spacing: 0.075em;
@@ -183,11 +196,10 @@ function inkFor(c: FeedbackCell | undefined): string {
 }
 
 .fx-col {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  min-width: 96px;
   max-width: 150px;
+  overflow-wrap: anywhere;
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--g-ink-2);
@@ -198,10 +210,22 @@ function inkFor(c: FeedbackCell | undefined): string {
 }
 
 .fx-row {
-  min-width: 170px;
+  min-width: 150px;
   font-size: 12.5px;
   color: var(--g-ink);
-  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .fx-row {
+    min-width: 112px;
+    max-width: 128px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .fx-corner,
+  .fx-row {
+    box-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.18);
+  }
 }
 
 .fx td {
@@ -273,6 +297,15 @@ function inkFor(c: FeedbackCell | undefined): string {
 
 .lg-comp {
   background: repeating-linear-gradient(45deg, var(--g-warn-soft) 0 3px, #fff 3px 6px);
+}
+
+.fx-legend .lg-none {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--g-ink-4);
+  box-shadow: none;
 }
 
 .fx-caveat {

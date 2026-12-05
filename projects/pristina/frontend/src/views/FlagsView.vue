@@ -3,6 +3,7 @@
 import { EmptyState, GIcon, SegmentedControl } from "@genai-cities/genie-ui";
 import { computed, nextTick, ref } from "vue";
 import FlagInspector from "../components/FlagInspector.vue";
+import { fill } from "../ui-copy.ts";
 import {
   DEFAULT_THRESHOLDS,
   evaluateFlags,
@@ -35,11 +36,13 @@ const fields = computed(() => [
   { key: "max_peak_delay_min", label: t.value.flags.maxPeakDelay, step: 0.5 },
   { key: "min_route_complaints_30d", label: t.value.flags.minRouteComplaints, step: 1 },
   { key: "max_gps_age_hours", label: t.value.flags.maxGpsAge, step: 1 },
+  { key: "min_gps_coverage_pct", label: ui.value.minGpsCoverage, step: 5 },
   { key: "catchment_walk_radius_m", label: t.value.flags.walkCatchment, step: 50 },
   { key: "min_edge_complaints_30d", label: t.value.flags.minEdgeComplaints, step: 1 },
 ] as const);
 
 const changed = computed(() => fields.value.filter((f) => state.thresholds[f.key] !== DEFAULT_THRESHOLDS[f.key]).length);
+const previewDiffers = computed(() => state.previewCount !== null && state.previewCount !== state.flags.length);
 
 async function select(id: string) {
   state.selectedFlagId = id;
@@ -70,15 +73,27 @@ function resetThresholds() {
         <div class="tb-text">
           <div class="tb-title">
             {{ ui.thresholdProfile }} <code>{{ state.thresholds.threshold_profile_version }}</code>
-            <span class="g-tag g-tag--warn g-tag--mono">placeholder_not_municipal_policy</span>
-            <span v-if="changed" class="g-tag g-tag--accent">{{ changed }} ✎</span>
+            <span class="g-tag g-tag--warn">{{ ui.placeholderTag }}</span>
+            <span v-if="changed" class="g-tag g-tag--accent">{{ fill(ui.modifiedCount, { n: changed }) }}</span>
           </div>
           <p class="tb-sub">{{ t.flags.placeholderWarning }}</p>
+          <p class="tb-count" aria-live="polite">
+            <span class="g-num">{{ fill(ui.flagsNow, { n: state.flags.length }) }}</span>
+            <template v-if="changed && (previewDiffers || state.previewBusy)">
+              <GIcon name="arrow-right" :size="12" />
+              <span class="g-num tb-count-next" :class="{ 'is-busy': state.previewBusy }">
+                {{ fill(ui.flagsPreviewed, { n: state.previewCount ?? "…" }) }}
+              </span>
+            </template>
+          </p>
         </div>
         <div class="tb-actions">
-          <button type="button" class="g-btn g-btn--sm g-btn--ghost" :aria-expanded="showThresholds" :aria-label="showThresholds ? ui.hideThresholds : ui.editThresholds" @click="showThresholds = !showThresholds">
-            <GIcon :name="showThresholds ? 'chevron-up' : 'chevron-down'" :size="14" />
-            <span class="g-hide-sm">{{ showThresholds ? ui.hideThresholds : ui.editThresholds }}</span>
+          <button type="button" class="g-btn g-btn--sm g-btn--ghost" :aria-expanded="showThresholds" @click="showThresholds = !showThresholds">
+            <GIcon :name="showThresholds ? 'chevron-up' : 'sliders'" :size="14" />
+            <span>{{ showThresholds ? ui.hideThresholds : ui.editThresholds }}</span>
+          </button>
+          <button v-if="changed" type="button" class="g-btn g-btn--sm" @click="resetThresholds">
+            <GIcon name="refresh" :size="13" />{{ ui.reset }}
           </button>
           <button type="button" class="g-btn g-btn--primary" :disabled="state.evaluating" @click="evaluateFlags">
             <span v-if="state.evaluating" class="g-spin" /><GIcon v-else :name="isPlanner ? 'refresh' : 'eye'" :size="15" />
@@ -88,16 +103,11 @@ function resetThresholds() {
       </div>
       <Transition name="g-fade">
         <div v-if="showThresholds" class="tb-grid">
-          <label v-for="f in fields" :key="f.key" class="g-field">
+          <label v-for="f in fields" :key="f.key" class="g-field" :class="{ 'is-changed': state.thresholds[f.key] !== DEFAULT_THRESHOLDS[f.key] }">
             <span class="g-label">{{ f.label }}</span>
             <input v-model.number="state.thresholds[f.key]" class="g-input g-num" type="number" :step="f.step" min="0" />
             <span class="g-hint g-mono">{{ ui.defaultLabel }} {{ DEFAULT_THRESHOLDS[f.key] }}</span>
           </label>
-          <div class="tb-reset">
-            <button type="button" class="g-btn g-btn--sm g-btn--ghost" :disabled="!changed" @click="resetThresholds">
-              <GIcon name="refresh" :size="13" />{{ ui.reset }}
-            </button>
-          </div>
         </div>
       </Transition>
     </section>
@@ -203,6 +213,7 @@ function resetThresholds() {
 .tb-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  align-items: end;
   gap: 14px 16px;
   padding: 16px;
   border-top: 1px solid var(--g-line);
@@ -210,9 +221,28 @@ function resetThresholds() {
   border-radius: 0 0 var(--g-r) var(--g-r);
 }
 
-.tb-reset {
+.tb-count {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--g-ink-2);
+}
+
+.tb-count-next {
+  color: var(--g-accent-ink);
+}
+
+.tb-count-next.is-busy {
+  opacity: 0.55;
+}
+
+.g-field.is-changed .g-input {
+  border-color: var(--g-accent-line);
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
 }
 
 .fl {
@@ -348,7 +378,10 @@ function resetThresholds() {
   }
   .tb-actions {
     width: 100%;
-    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .tb-actions .g-btn--primary {
+    margin-left: auto;
   }
 }
 </style>

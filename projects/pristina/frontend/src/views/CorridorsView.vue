@@ -4,7 +4,7 @@ import { GIcon, SegmentedControl } from "@genai-cities/genie-ui";
 import { computed } from "vue";
 import CorridorMap from "../components/CorridorMap.vue";
 import RouteInspector from "../components/RouteInspector.vue";
-import { loadProfile, routeColor, state, t, ui } from "../store.ts";
+import { loadProfile, neighborhoodName, routeColor, state, t, ui } from "../store.ts";
 import type { RouteDelta } from "../types.ts";
 import { fill } from "../ui-copy.ts";
 
@@ -28,6 +28,10 @@ function deltaTone(v: number | null): string {
   return v > 0 ? "up" : "down";
 }
 
+function fmtVal(v: number | null, unit = ""): string {
+  return v === null ? ui.value.withheld : `${v}${unit}`;
+}
+
 function statusChanged(d: RouteDelta): boolean {
   return d.from_data_status !== d.to_data_status;
 }
@@ -37,7 +41,8 @@ function statusLabel(s: string): string {
 }
 
 function flagRefLabel(ref: { location_type: string; location_id: string; flag_type: string }): string {
-  const where = ref.location_type === "route" ? `${t.value.profiles.linePrefix} ${ref.location_id}` : ref.location_id;
+  const nbh = state.spatial?.neighborhoods.find((n) => n.neighborhood_id === ref.location_id);
+  const where = ref.location_type === "route" ? `${t.value.profiles.linePrefix} ${ref.location_id}` : nbh ? neighborhoodName(nbh) : ref.location_id;
   return `${where} · ${t.value.flags.flagTypes[ref.flag_type] ?? ref.flag_type}`;
 }
 </script>
@@ -114,16 +119,18 @@ function flagRefLabel(ref: { location_type: string; location_id: string; flag_ty
                 <span class="delta-line" :style="{ '--line': routeColor(d.route_id) }">{{ d.route_id }}</span>
               </td>
               <td>
-                <span v-if="statusChanged(d)" class="g-tag g-tag--warn">{{ statusLabel(d.from_data_status) }} → {{ statusLabel(d.to_data_status) }}</span>
+                <span v-if="statusChanged(d)" class="g-tag" :class="d.to_data_status === 'insufficient_evidence' ? 'g-tag--danger' : 'g-tag--ok'">
+                  {{ statusLabel(d.from_data_status) }} → {{ statusLabel(d.to_data_status) }}
+                </span>
                 <span v-else-if="d.to_data_status === 'insufficient_evidence'" class="g-tag g-tag--danger">{{ t.profiles.insufficientEvidence }}</span>
-                <span v-else class="g-muted g-text-sm">{{ ui.noChange }}</span>
+                <span v-else class="delta-ok"><GIcon name="check" :size="12" />{{ t.profiles.sufficientData }}</span>
               </td>
               <td class="is-num">
-                <span class="delta-from g-hide-xs">{{ d.from_headway_variance_pct ?? "—" }} → {{ d.to_headway_variance_pct ?? "—" }}%</span>
+                <span class="delta-from g-hide-xs">{{ fmtVal(d.from_headway_variance_pct, "%") }} → {{ fmtVal(d.to_headway_variance_pct, "%") }}</span>
                 <span class="delta-val" :data-dir="deltaTone(d.delta_headway_variance_pct)">{{ fmtDelta(d.delta_headway_variance_pct) }}</span>
               </td>
               <td class="is-num">
-                <span class="delta-from g-hide-xs">{{ d.from_peak_delay_min ?? "—" }} → {{ d.to_peak_delay_min ?? "—" }}</span>
+                <span class="delta-from g-hide-xs">{{ fmtVal(d.from_peak_delay_min) }} → {{ fmtVal(d.to_peak_delay_min) }}</span>
                 <span class="delta-val" :data-dir="deltaTone(d.delta_peak_delay_min)">{{ fmtDelta(d.delta_peak_delay_min) }}</span>
               </td>
               <td class="is-num">
@@ -131,7 +138,7 @@ function flagRefLabel(ref: { location_type: string; location_id: string; flag_ty
                   <span class="g-tag">{{ t.profiles.suppressedShort }}</span>
                 </template>
                 <template v-else>
-                  <span class="delta-from g-hide-xs">{{ d.from_complaints_30d ?? "—" }} → {{ d.to_complaints_30d ?? "—" }}</span>
+                  <span class="delta-from g-hide-xs">{{ fmtVal(d.from_complaints_30d) }} → {{ fmtVal(d.to_complaints_30d) }}</span>
                   <span class="delta-val" :data-dir="deltaTone(d.delta_complaints_30d)">{{ fmtDelta(d.delta_complaints_30d, 0) }}</span>
                 </template>
               </td>
@@ -174,6 +181,14 @@ function flagRefLabel(ref: { location_type: string; location_id: string; flag_ty
   font-weight: 700;
   font-size: 12px;
   box-shadow: inset 0 -2px 0 var(--line);
+}
+
+.delta-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--g-ok);
 }
 
 .delta-from {

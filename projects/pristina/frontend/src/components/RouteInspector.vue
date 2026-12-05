@@ -2,7 +2,8 @@
 <script setup lang="ts">
 import { GIcon, ThresholdMeter } from "@genai-cities/genie-ui";
 import { computed } from "vue";
-import { downloadRoutePacket, focusFlagFor, openEvidence, routeColor, routeName, state, stopName, t, ui } from "../store.ts";
+import { jurisdictionNote, placeName, routeSummary, underreportingCaveat } from "../content-i18n.ts";
+import { docTitle, downloadRoutePacket, focusFlagFor, openEvidence, routeColor, routeName, state, stopName, t, ui } from "../store.ts";
 import { fill } from "../ui-copy.ts";
 
 const p = computed(() => state.profile);
@@ -13,7 +14,7 @@ const complaintRows = computed(() => {
   const entries = Object.entries(p.value?.complaints_by_neighborhood ?? {});
   const max = Math.max(1, ...entries.map(([, v]) => (typeof v === "number" ? v : 0)));
   return entries.map(([name, v]) => ({
-    name,
+    name: placeName(name, state.locale),
     value: v,
     suppressed: typeof v !== "number",
     complement: typeof v === "string" && v.includes("complement"),
@@ -51,7 +52,7 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
         </button>
       </div>
 
-      <p class="ri-summary">{{ p.corridor_summary }}</p>
+      <p class="ri-summary">{{ routeSummary(p.route_id, state.locale, p.corridor_summary) }}</p>
 
       <div v-if="insufficient" class="g-callout g-callout--danger ri-withheld" role="alert">
         <span class="g-callout-icon"><GIcon name="shield-alert" :size="18" /></span>
@@ -139,7 +140,9 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
             <span v-else class="g-tag g-tag--warn ri-scope">{{ ui.outsideShort }}</span>
           </li>
         </ol>
-        <p v-if="p.jurisdiction_note" class="g-hint ri-note"><GIcon name="info" :size="13" />{{ p.jurisdiction_note }}</p>
+        <p v-if="p.jurisdiction_note" class="g-hint ri-note">
+          <GIcon name="info" :size="13" />{{ jurisdictionNote(p.route_id, state.locale, p.jurisdiction_note) }}
+        </p>
       </section>
 
       <section v-if="complaintRows.length" class="ri-section">
@@ -155,14 +158,14 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
             </span>
           </li>
         </ul>
-        <p class="g-hint">{{ p.underreporting_caveat }}</p>
+        <p class="g-hint">{{ underreportingCaveat(state.locale, p.underreporting_caveat) }}</p>
       </section>
 
       <section class="ri-section">
         <h3 class="g-eyebrow ri-h">{{ ui.evidenceDocs }}</h3>
         <div class="ri-docs">
-          <button v-for="doc in p.evidence_doc_ids" :key="doc" type="button" class="g-chip" @click="openEvidence(doc)">
-            <GIcon name="file" :size="13" /><span>{{ doc }}</span>
+          <button v-for="doc in p.evidence_doc_ids" :key="doc" type="button" class="g-chip ri-doc" :title="doc" @click="openEvidence(doc)">
+            <GIcon name="file" :size="13" /><span>{{ docTitle(doc) }}</span>
           </button>
         </div>
       </section>
@@ -285,7 +288,8 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
 
 .ri-meters {
   display: grid;
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px 20px;
 }
 
 .ri-stats {
@@ -439,6 +443,15 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.ri-doc {
+  height: auto;
+  min-height: 30px;
+  padding-block: 5px;
+  border-radius: 10px;
+  text-align: left;
+  white-space: normal;
 }
 
 .ri-foot {

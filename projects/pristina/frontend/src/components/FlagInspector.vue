@@ -2,11 +2,15 @@
 <script setup lang="ts">
 import { EmptyState, GIcon, ThresholdMeter } from "@genai-cities/genie-ui";
 import { computed } from "vue";
+import { underreportingCaveat } from "../content-i18n.ts";
 import {
+  docTitle,
   downloadFlagBrief,
   flagIcon,
+  flagLocationLong,
   flagLocationShort,
   flagMetrics,
+  flagRuleText,
   flagTone,
   isPlanner,
   loadProfile,
@@ -15,6 +19,7 @@ import {
   previewOnly,
   selectedFlag,
   state,
+  stopShortName,
   submitDisposition,
   t,
   ui,
@@ -32,6 +37,15 @@ const history = computed(() => {
 const revisions = computed(() => (flag.value ? state.revisions[flag.value.flag_id] : undefined));
 const statusKeys = computed(() => Object.keys(t.value.flags.statuses));
 const canRecord = computed(() => isPlanner.value && !previewOnly.value);
+const nearestStop = computed(() => {
+  const id = flag.value?.metrics.nearest_stop_id;
+  if (typeof id !== "string") return null;
+  for (const r of state.spatial?.routes ?? []) {
+    const stop = r.stops.find((s) => s.stop_id === id);
+    if (stop) return stopShortName(stop);
+  }
+  return typeof flag.value?.metrics.nearest_stop_name === "string" ? flag.value.metrics.nearest_stop_name : null;
+});
 
 function showOnMap() {
   const f = flag.value;
@@ -55,7 +69,7 @@ function fmtTime(iso: string): string {
         <div class="fi-head-text">
           <div class="g-eyebrow">{{ t.flags.flagTypes[flag.flag_type] ?? flag.flag_type }}</div>
           <h2 class="fi-title">{{ flagLocationShort(flag) }}</h2>
-          <p class="fi-loc">{{ flag.location_label }}</p>
+          <p class="fi-loc">{{ flagLocationLong(flag) }}</p>
         </div>
         <button type="button" class="g-btn g-btn--sm g-btn--ghost fi-map" @click="showOnMap">
           <GIcon name="map" :size="14" /><span class="g-hide-sm">{{ ui.viewOnMap }}</span>
@@ -64,14 +78,14 @@ function fmtTime(iso: string): string {
 
       <div class="fi-tags">
         <span class="g-tag g-tag--warn">{{ t.flags.preparatoryFlagBadge }}</span>
-        <span class="g-tag g-tag--mono">{{ flag.threshold_profile_status }}</span>
+        <span class="g-tag">{{ ui.placeholderTag }}</span>
         <span v-if="flag.revision_id" class="g-tag g-tag--mono">{{ flag.revision_id }}</span>
         <span class="g-tag g-tag--mono">{{ ui.engine }} {{ flag.engine_version.replace(/^.*-(\d)/, "$1") }}</span>
       </div>
 
       <section class="fi-section">
         <h3 class="g-eyebrow fi-h">{{ ui.triggeredRule }}</h3>
-        <blockquote class="fi-rule">{{ flag.triggered_rule }}</blockquote>
+        <blockquote class="fi-rule">{{ flagRuleText(flag) }}</blockquote>
       </section>
 
       <section class="fi-section">
@@ -86,23 +100,24 @@ function fmtTime(iso: string): string {
             :unit="m.unit"
             :direction="m.direction"
             :digits="m.digits"
+            :trigger="m.trigger"
             :max="m.unit === '%' && m.direction === 'min' ? 100 : undefined"
             :threshold-label="ui.threshold"
             :null-label="ui.noData"
           />
         </div>
-        <p v-if="flag.location_type === 'neighborhood' && flag.metrics.nearest_stop_name" class="g-hint fi-near">
+        <p v-if="flag.location_type === 'neighborhood' && nearestStop" class="g-hint fi-near">
           <GIcon name="pin" :size="13" />
-          {{ ui.nearestStop }}: {{ flag.metrics.nearest_stop_name }} · {{ t.profiles.linePrefix }} {{ flag.metrics.nearest_route_id }}
+          {{ ui.nearestStop }}: {{ nearestStop }} · {{ t.profiles.linePrefix }} {{ flag.metrics.nearest_route_id }}
         </p>
-        <p class="g-hint">{{ flag.underreporting_caveat }}</p>
+        <p class="g-hint">{{ underreportingCaveat(state.locale, flag.underreporting_caveat) }}</p>
       </section>
 
       <section class="fi-section">
         <h3 class="g-eyebrow fi-h">{{ ui.evidenceDocs }}</h3>
         <div class="g-row">
-          <button v-for="doc in flag.evidence_doc_ids" :key="doc" type="button" class="g-chip" @click="openEvidence(doc)">
-            <GIcon name="file" :size="13" /><span>{{ doc }}</span>
+          <button v-for="doc in flag.evidence_doc_ids" :key="doc" type="button" class="g-chip fi-doc" :title="doc" @click="openEvidence(doc)">
+            <GIcon name="file" :size="13" /><span>{{ docTitle(doc) }}</span>
           </button>
         </div>
       </section>
@@ -326,8 +341,18 @@ function fmtTime(iso: string): string {
 
 .fi-statuses {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+}
+
+.fi-doc {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding-block: 5px;
+  border-radius: 10px;
+  text-align: left;
+  white-space: normal;
 }
 
 .fi-status {
@@ -462,12 +487,14 @@ function fmtTime(iso: string): string {
 .fi-rev {
   display: flex;
   align-items: center;
+  flex: 1 1 280px;
   gap: 8px;
   min-width: 0;
 }
 
 .fi-rev .g-select {
-  max-width: 300px;
+  flex: 1;
+  min-width: 0;
   font-family: var(--g-mono);
   font-size: 11.5px;
 }

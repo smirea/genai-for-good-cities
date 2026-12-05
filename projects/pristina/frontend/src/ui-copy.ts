@@ -43,7 +43,6 @@ export interface UiCopy {
   newlyTriggered: string;
   resolved: string;
   persisting: string;
-  noChange: string;
   nearestStop: string;
   routeComplaints: string;
   edgeComplaints: string;
@@ -91,10 +90,24 @@ export interface UiCopy {
   hours: string;
   minutes: string;
   meters: string;
+  kilometers: string;
   flagCount: string;
   insideCount: string;
   reset: string;
   defaultLabel: string;
+  permitToggle: string;
+  scopeTransit: string;
+  scopeBoth: string;
+  placeholderTag: string;
+  modifiedCount: string;
+  minGpsCoverage: string;
+  flagsNow: string;
+  flagsPreviewed: string;
+  withheld: string;
+  suppressionFloor: string;
+  legendNone: string;
+  passages: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
+  docTitle: string;
   chatExtra: Partial<ChatLabels>;
 }
 
@@ -142,7 +155,6 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     newlyTriggered: "Newly triggered",
     resolved: "Resolved",
     persisting: "Persisting",
-    noChange: "No change",
     nearestStop: "Nearest stop",
     routeComplaints: "Route complaints (30d)",
     edgeComplaints: "Edge-area complaints (30d)",
@@ -175,7 +187,7 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     scope: "Scope",
     feedbackTitle: "Resident feedback",
     feedbackDesc:
-      "Optional aggregate view of resident reports with k-anonymity suppression. Counts never confirm adequate coverage.",
+      "Aggregate view of resident reports with k-anonymity suppression. Counts never confirm adequate coverage.",
     cellsTotal: "Reporting cells",
     primarySuppressed: "Primary suppression",
     complementSuppressed: "Complementary suppression",
@@ -192,10 +204,24 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     hours: "h",
     minutes: "min",
     meters: "m",
+    kilometers: "km",
     flagCount: "flags",
     insideCount: "{inside} of {total} stops inside Pristina",
     reset: "Reset",
     defaultLabel: "default",
+    permitToggle: "Include permitting docs",
+    scopeTransit: "Transit only",
+    scopeBoth: "Transit + Permitting",
+    placeholderTag: "Placeholder thresholds",
+    modifiedCount: "{n} modified",
+    minGpsCoverage: "Minimum GPS coverage (%)",
+    flagsNow: "{n} flags now",
+    flagsPreviewed: "{n} with these thresholds",
+    withheld: "withheld",
+    suppressionFloor: "Suppression floor",
+    legendNone: "No reports",
+    passages: { one: "passage", other: "passages" },
+    docTitle: "Transit Intelligence Studio · Pristina, Kosovo¹",
     chatExtra: {
       sources: "Sources",
       evidence: "Evidence",
@@ -207,6 +233,7 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
       citedPassage: "Cited passage",
       emptyTitle: "Ask the transit evidence base",
       streaming: "Composing grounded answer",
+      translationNative: "Answered from original-language sources",
     },
   },
   sq: {
@@ -223,7 +250,7 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     preparatoryLabel: "Vetëm përgatitore",
     more: "Më shumë",
     less: "Më pak",
-    snapshot: "Snapshot",
+    snapshot: "Gjendja",
     session: "Sesioni",
     devRole: "Roli (dev)",
     plannerShort: "Planifikues",
@@ -252,7 +279,6 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     newlyTriggered: "Të reja",
     resolved: "Të zgjidhura",
     persisting: "Të vazhdueshme",
-    noChange: "Pa ndryshim",
     nearestStop: "Stacioni më i afërt",
     routeComplaints: "Ankesa për linjë (30d)",
     edgeComplaints: "Ankesa periferike (30d)",
@@ -274,7 +300,7 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     metricsTitle: "Metrikat kundrejt kufijve vendmbajtës",
     auditTrail: "Gjurma e auditimit",
     pending: "Në pritje",
-    noFlagsTitle: "Asnjë sinjalizim për këtë snapshot",
+    noFlagsTitle: "Asnjë sinjalizim për këtë gjendje të dhënash",
     noFlagsBody: "Ekzekutoni vlerësimin deterministik për të krijuar sinjalizime përgatitore.",
     selectFlag: "Zgjidhni një sinjalizim për të parë provat.",
     engine: "Motori",
@@ -285,7 +311,7 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     scope: "Fusha",
     feedbackTitle: "Komentet e banorëve",
     feedbackDesc:
-      "Pamje opsionale e agreguar e raportimeve me shtypje k-anonimiteti. Numrat nuk konfirmojnë kurrë mbulim të mjaftueshëm.",
+      "Pamje e agreguar e raportimeve me shtypje k-anonimiteti. Numrat nuk konfirmojnë kurrë mbulim të mjaftueshëm.",
     cellsTotal: "Qeliza raportimi",
     primarySuppressed: "Shtypje parësore",
     complementSuppressed: "Shtypje plotësuese",
@@ -302,10 +328,24 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     hours: "orë",
     minutes: "min",
     meters: "m",
+    kilometers: "km",
     flagCount: "sinjalizime",
     insideCount: "{inside} nga {total} stacione brenda Prishtinës",
     reset: "Rivendos",
     defaultLabel: "parazgjedhje",
+    permitToggle: "Përfshi dokumentet e lejeve",
+    scopeTransit: "Vetëm transport",
+    scopeBoth: "Transport + Leje",
+    placeholderTag: "Kufij vendmbajtës",
+    modifiedCount: "{n} të ndryshuar",
+    minGpsCoverage: "Mbulimi min. GPS (%)",
+    flagsNow: "{n} sinjalizime tani",
+    flagsPreviewed: "{n} me këta kufij",
+    withheld: "pa shfaqur",
+    suppressionFloor: "Pragu i shtypjes",
+    legendNone: "Asnjë raportim",
+    passages: { one: "pasazh", other: "pasazhe" },
+    docTitle: "Studio i Inteligjencës së Transportit · Prishtinë, Kosovë¹",
     chatExtra: {
       sources: "Burimet",
       evidence: "Provat",
@@ -317,6 +357,10 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
       citedPassage: "Pasazhi i cituar",
       emptyTitle: "Pyetni bazën e provave të transportit",
       streaming: "Duke hartuar përgjigjen e bazuar në prova",
+      translationNative: "Përgjigje nga burimet në gjuhën origjinale",
+      translationOffline: "Shfaqet në anglisht · modeli i përkthimit jashtë linje",
+      translationFailed: "Shfaqet në anglisht · përkthimi nuk është i disponueshëm",
+      translationRefused: "Gjuha nuk është aktivizuar",
     },
   },
   sr: {
@@ -362,7 +406,6 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     newlyTriggered: "Нове",
     resolved: "Решене",
     persisting: "Трајне",
-    noChange: "Без промене",
     nearestStop: "Најближе стајалиште",
     routeComplaints: "Пријаве по линији (30д)",
     edgeComplaints: "Пријаве рубних насеља (30д)",
@@ -395,7 +438,7 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     scope: "Обим",
     feedbackTitle: "Пријаве грађана",
     feedbackDesc:
-      "Опциони збирни преглед пријава уз k-анонимно потискивање. Бројеви никада не потврђују довољну покривеност.",
+      "Збирни преглед пријава уз k-анонимно потискивање. Бројеви никада не потврђују довољну покривеност.",
     cellsTotal: "Ћелије пријава",
     primarySuppressed: "Примарно потискивање",
     complementSuppressed: "Допунско потискивање",
@@ -412,10 +455,24 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     hours: "ч",
     minutes: "мин",
     meters: "м",
+    kilometers: "км",
     flagCount: "ознака",
     insideCount: "{inside} од {total} стајалишта у Приштини",
     reset: "Врати",
     defaultLabel: "подразумевано",
+    permitToggle: "Укључи документе о дозволама",
+    scopeTransit: "Само превоз",
+    scopeBoth: "Превоз + дозволе",
+    placeholderTag: "Привремени прагови",
+    modifiedCount: "Измењено: {n}",
+    minGpsCoverage: "Мин. GPS покривеност (%)",
+    flagsNow: "Тренутно ознака: {n}",
+    flagsPreviewed: "Са овим праговима: {n}",
+    withheld: "ускраћено",
+    suppressionFloor: "Праг потискивања",
+    legendNone: "Нема пријава",
+    passages: { one: "пасус", few: "пасуса", other: "пасуса" },
+    docTitle: "Студио за анализу превоза · Приштина, Косово¹",
     chatExtra: {
       sources: "Извори",
       evidence: "Докази",
@@ -427,6 +484,10 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
       citedPassage: "Цитирани пасус",
       emptyTitle: "Питајте базу доказа о превозу",
       streaming: "Састављање одговора заснованог на доказима",
+      translationNative: "Одговор из извора на изворном језику",
+      translationOffline: "Приказано на енглеском · модел за превод није доступан",
+      translationFailed: "Приказано на енглеском · превод није успео",
+      translationRefused: "Језик није омогућен",
     },
   },
 };

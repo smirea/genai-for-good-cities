@@ -121,11 +121,11 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
     subtitle: "Portali i brendshëm i provave paraprake për planifikuesit e mobilitetit komunal (GENIE.AI)",
     staffBadge: "Vetëm për stafin komunal",
     preparatoryBanner:
-      "Vetëm prova paraprake. Ky asistent nuk rekomandon, nuk autorizon dhe nuk zbaton ndryshime të linjave, orareve apo stacioneve. Vendimet operacionale mbeten ekskluzivisht te planifikuesit e Departamentit të Mobilitetit të Prishtinës.",
+      "Ky asistent nuk rekomandon, nuk autorizon dhe nuk zbaton ndryshime të linjave, orareve apo stacioneve. Vendimet operacionale mbeten ekskluzivisht te planifikuesit e Departamentit të Mobilitetit të Prishtinës.",
     footnote:
       "¹ Referencat ndaj Kosovës duhet të kuptohen në kontekstin e Rezolutës 1244 (1999) të Këshillit të Sigurimit të OKB-së.",
     syntheticNote:
-      "Të dhëna sintetike demonstruese (BUILT_SYNTHETIC) në pritje të integrimit të fazës 2 me Trafiku Urban dhe Prishtina Smart City.",
+      "Të dhëna sintetike demonstruese në pritje të integrimit të fazës 2 me Trafiku Urban dhe Prishtina Smart City.",
     languageLabel: "Gjuha",
     roleLabel: "Roli (Modaliteti Dev)",
     plannerRole: "Planifikues i Mobilitetit (Gent)",
@@ -160,7 +160,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       chat: "Biseda me Prova",
       flags: "Sinjalizimet e Shqyrtimit",
       profiles: "Profilet e Linjave",
-      feedback: "Paneli i Komenteve (Opsional)",
+      feedback: "Komentet e banorëve",
     },
     chat: {
       placeholder: "Bëni një pyetje mbi linjat e Trafikut Urban, vonesat ose lagjet...",
@@ -169,22 +169,22 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       scopeTransitOnly: "Fusha aktive: vetëm të dhënat e miratuara të transportit",
       scopeWithPermitting: "Fusha aktive: transport + leje ndërtimore (ndër-departamentale)",
       suggestedPrompts: [
-        "Cilat janë provat e vonesës për linja 3?",
+        "Cilat janë provat e vonesës për linjën 3?",
         "Çfarë tregojnë të dhënat për Bregu i Diellit?",
         "Qasja e transportit publik në Mati",
-        "Kufiri komunal për Fushë Kosovë në linja 1",
+        "Kufiri komunal për Fushë Kosovë në linjën 1",
         "Distanca e stacioneve në Veternik",
       ],
     },
     flags: {
       heading: "Motori Deterministik i Sinjalizimeve për Shqyrtim",
-      snapshotLabel: "Gjendja e të dhënave (Snapshot)",
+      snapshotLabel: "Gjendja e të dhënave",
       placeholderWarning:
-        "Kufijtë e mëposhtëm janë vlera vendmbajtëse të redaktueshme (placeholder_not_municipal_policy), jo politikë zyrtare komunale.",
+        "Kufijtë e mëposhtëm janë vlera vendmbajtëse të redaktueshme, jo politikë zyrtare komunale.",
       previewBanner:
-        "Parapamje vetëm për lexim (/flags/preview): rezultatet nuk ruhen në tabelën e përbashkët të sinjalizimeve.",
+        "Parapamje vetëm për lexim: rezultatet nuk ruhen në tabelën e përbashkët të sinjalizimeve.",
       preparatoryFlagBadge: "Vetëm sinjalizim përgatitor (pa veprim të propozuar për linjën)",
-      previewActionDisabledHint: "I çaktivizuar në modalitetin e parapamjes (/flags/preview)",
+      previewActionDisabledHint: "I çaktivizuar në modalitetin e parapamjes",
       evaluateBtn: "Ekzekuto vlerësimin deterministik",
       evaluating: "Duke vlerësuar...",
       maxHeadwayVar: "Varianca maks. e intervalit (%)",
@@ -208,7 +208,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       notePlaceholder: "Shënoni arsyetimin e planifikuesit për regjistrin e auditimit...",
       saveDisposition: "Regjistro vendimin",
       analystReadOnlyNote:
-        "Roli mobility_analyst ka qasje vetëm për lexim. Ruajtja e vendimit kërkon rolin mobility_planner (kthen 403).",
+        "Analisti i mobilitetit ka qasje vetëm për lexim. Regjistrimi i vendimit kërkon rolin e planifikuesit të mobilitetit (API kthen HTTP 403).",
       noDisposition: "Në pritje të shqyrtimit nga planifikuesi.",
       statuses: {
         acknowledged: "E konfirmuar",
@@ -221,7 +221,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
         peak_delay: "Vonesë në orët e pikut",
         complaint_surge: "Rritje e ankesave",
         insufficient_evidence: "Prova të pamjaftueshme (GPS)",
-        demand_mismatch: "Hendek i mbulimit (demand_mismatch)",
+        demand_mismatch: "Hendek i mbulimit",
         coverage_concern_demand_unknown: "Mbulim periferik (kërkesa e pasigurt)",
       },
     },
@@ -249,10 +249,10 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       scopeCol: "Juridiksioni",
       snapshotDeltaHeading: "Ndryshimi ndërmjet gjendjeve të të dhënave",
       colLine: "Linja",
-      colStatusChange: "Ndryshimi i statusit",
-      colDeltaHeadway: "Ndryshimi i variancës",
-      colDeltaDelay: "Ndryshimi i vonesës",
-      colDeltaComplaints: "Ndryshimi i ankesave (30d)",
+      colStatusChange: "Statusi i provave",
+      colDeltaHeadway: "Varianca e intervalit",
+      colDeltaDelay: "Vonesa në pik (min)",
+      colDeltaComplaints: "Ankesat (30d)",
       suppressedShort: "<5 (e shtypur)",
       complaintsHeading: "Ankesat sipas lagjeve",
       inJurisdiction: "Brenda Prishtinës",
@@ -261,8 +261,8 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       sufficientData: "Të dhëna të mjaftueshme",
     },
     feedback: {
-      heading: "Paneli i Komenteve të Banorëve (Funksion Opsional)",
-      optionalBadge: "Funksion opsional • Shtypja k >= 5 aktive",
+      heading: "Raportimet sipas lagjes dhe temës",
+      optionalBadge: "Funksion opsional · shtypje k ≥ 5",
       suppressionNotice:
         "Qelizat lagje-temë me më pak se 5 raportime shtypen automatikisht (<5) për të parandaluar rrezikun e ri-identifikimit.",
       suppressedCellsLabel: "Qeliza të shtypura",
@@ -270,7 +270,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       themeCol: "Tema e raportuar",
       countCol: "Numri (30 ditë)",
       socialHeading: "Sinjalet e komenteve publike (vetëm demonstruese sintetike)",
-      socialBadge: "synthetic_demo_only_requires_municipal_export_and_dpia",
+      socialBadge: "Vetëm demo sintetike · kërkohet eksport komunal dhe DPIA",
     },
   },
   sr: {
@@ -278,11 +278,11 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
     subtitle: "Интерни портал припремних доказа за општинске планере мобилности (GENIE.AI)",
     staffBadge: "Само за општинско особље",
     preparatoryBanner:
-      "Само припремни докази. Овај асистент не препоручује, не одобрава и не спроводи промене линија, реда вожње или стајалишта. Све оперативне одлуке остају искључиво у надлежности планера Одељења за мобилност Приштине.",
+      "Овај асистент не препоручује, не одобрава и не спроводи промене линија, реда вожње или стајалишта. Све оперативне одлуке остају искључиво у надлежности планера Одељења за мобилност Приштине.",
     footnote:
       "¹ Упућивања на Косово треба разумети у контексту Резолуције Савета безбедности УН 1244 (1999).",
     syntheticNote:
-      "Синтетички демо подаци (BUILT_SYNTHETIC) до интеграције података Trafiku Urban и Prishtina Smart City у фази 2.",
+      "Синтетички демо подаци до интеграције података Trafiku Urban и Prishtina Smart City у фази 2.",
     languageLabel: "Језик",
     roleLabel: "Улога (Dev режим)",
     plannerRole: "Планер мобилности (Gent)",
@@ -317,7 +317,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       chat: "Разговор са доказима",
       flags: "Ознаке за преглед линија",
       profiles: "Профили линија",
-      feedback: "Пријаве грађана (опционо)",
+      feedback: "Пријаве грађана",
     },
     chat: {
       placeholder: "Поставите питање о линијама Trafiku Urban, кашњењима или насељима...",
@@ -326,22 +326,22 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       scopeTransitOnly: "Активни обим: само одобрени подаци о превозу",
       scopeWithPermitting: "Активни обим: превоз + грађевинске дозволе",
       suggestedPrompts: [
-        "Какви су докази о кашњењу за линија 3?",
+        "Какви су докази о кашњењу на линији 3?",
         "Шта показују подаци за Сунчани Брег?",
         "Приступ јавном превозу у Мати",
-        "Општинска граница за Косово Поље на линија 1",
+        "Општинска граница за Косово Поље на линији 1",
         "Удаљеност стајалишта у Ветернику",
       ],
     },
     flags: {
       heading: "Детерминистички мотор ознака за преглед линија",
-      snapshotLabel: "Снимак података (Snapshot)",
+      snapshotLabel: "Снимак података",
       placeholderWarning:
-        "Приказани прагови су привремене вредности које планер може мењати (placeholder_not_municipal_policy), не званична политика.",
+        "Приказани прагови су привремене вредности које планер може мењати, а не званична општинска политика.",
       previewBanner:
-        "Преглед само за читање (/flags/preview): резултати се не уписују у заједничку табелу ознака.",
+        "Преглед само за читање: резултати се не уписују у заједничку табелу ознака.",
       preparatoryFlagBadge: "Само припремна ознака (без предложене акције за линију)",
-      previewActionDisabledHint: "Онемогућено у режиму прегледа (/flags/preview)",
+      previewActionDisabledHint: "Онемогућено у режиму прегледа",
       evaluateBtn: "Покрени детерминистичку процену",
       evaluating: "Процена у току...",
       maxHeadwayVar: "Макс. одступање интервала (%)",
@@ -365,7 +365,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       notePlaceholder: "Унесите образложење планера за ревизиони траг...",
       saveDisposition: "Сачувај одлуку",
       analystReadOnlyNote:
-        "Улога mobility_analyst има само право читања. Упис одлуке захтева улогу mobility_planner (враћа 403).",
+        "Аналитичар мобилности има само право читања. Упис одлуке захтева улогу планера мобилности (API враћа HTTP 403).",
       noDisposition: "Чека преглед планера мобилности.",
       statuses: {
         acknowledged: "Потврђено",
@@ -378,7 +378,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
         peak_delay: "Кашњење у шпицу",
         complaint_surge: "Пораст пријава",
         insufficient_evidence: "Недовољно доказа (GPS)",
-        demand_mismatch: "Недостатак покривености (demand_mismatch)",
+        demand_mismatch: "Недостатак покривености",
         coverage_concern_demand_unknown: "Рубна покривеност (непозната потражња)",
       },
     },
@@ -406,10 +406,10 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       scopeCol: "Надлежност",
       snapshotDeltaHeading: "Поређење снимака података по периодима",
       colLine: "Линија",
-      colStatusChange: "Промена статуса",
-      colDeltaHeadway: "Промена одступања",
-      colDeltaDelay: "Промена кашњења",
-      colDeltaComplaints: "Промена пријава (30д)",
+      colStatusChange: "Статус доказа",
+      colDeltaHeadway: "Одступање интервала",
+      colDeltaDelay: "Кашњење у шпицу (мин)",
+      colDeltaComplaints: "Пријаве (30д)",
       suppressedShort: "<5 (потиснуто)",
       complaintsHeading: "Пријаве по насељима",
       inJurisdiction: "Унутар Приштине",
@@ -418,8 +418,8 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       sufficientData: "Довољни подаци",
     },
     feedback: {
-      heading: "Преглед пријава грађана (опциона функционалност)",
-      optionalBadge: "Опционо • Потискивање малих бројева k >= 5",
+      heading: "Пријаве по насељу и теми",
+      optionalBadge: "Опциона функција · потискивање k ≥ 5",
       suppressionNotice:
         "Ћелије насеље-тема са мање од 5 пријава аутоматски су потиснуте (<5) ради заштите приватности.",
       suppressedCellsLabel: "Потиснуте ћелије",
@@ -427,7 +427,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       themeCol: "Тема пријаве",
       countCol: "Број (30 дана)",
       socialHeading: "Синтетички сигнали јавног мњења (само за демо)",
-      socialBadge: "synthetic_demo_only_requires_municipal_export_and_dpia",
+      socialBadge: "Само синтетички демо · потребан општински извоз и DPIA",
     },
   },
   en: {
@@ -435,11 +435,11 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
     subtitle: "Internal preparatory evidence workspace for municipal mobility planners (GENIE.AI)",
     staffBadge: "Municipal Staff Only",
     preparatoryBanner:
-      "Preparatory evidence only. This assistant never recommends, authorizes, or executes bus route, schedule, or stop changes. All operational transit decisions remain solely with Pristina Mobility Department planners.",
+      "This assistant never recommends, authorizes, or executes bus route, schedule, or stop changes. All operational transit decisions remain solely with Pristina Mobility Department planners.",
     footnote:
       "¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).",
     syntheticNote:
-      "Synthetic municipal fixtures (BUILT_SYNTHETIC) pending Phase 2 Trafiku Urban and Prishtina Smart City data onboarding.",
+      "Synthetic municipal fixtures pending Phase 2 Trafiku Urban and Prishtina Smart City data onboarding.",
     languageLabel: "Language",
     roleLabel: "Role (Dev Mode)",
     plannerRole: "Mobility Planner (Gent)",
@@ -474,7 +474,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       chat: "Evidence Chat",
       flags: "Route Review Flags",
       profiles: "Route Profiles",
-      feedback: "Resident Feedback (Optional)",
+      feedback: "Resident Feedback",
     },
     chat: {
       placeholder: "Ask about Trafiku Urban routes, delays, or Pristina neighborhoods...",
@@ -494,11 +494,11 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       heading: "Deterministic Route Review Flagging Engine",
       snapshotLabel: "Data Snapshot",
       placeholderWarning:
-        "Thresholds below are editable demonstration placeholders (placeholder_not_municipal_policy), not official municipal policy.",
+        "Thresholds below are editable demonstration placeholders, not official municipal policy.",
       previewBanner:
-        "Read-only analyst preview (/flags/preview): results are not persisted to the shared flag table.",
+        "Read-only analyst preview: results are not saved to the shared flag table.",
       preparatoryFlagBadge: "Preparatory flag only (no proposed route action)",
-      previewActionDisabledHint: "Disabled in read-only preview mode (/flags/preview)",
+      previewActionDisabledHint: "Disabled in read-only preview mode",
       evaluateBtn: "Run Deterministic Evaluation",
       evaluating: "Evaluating...",
       maxHeadwayVar: "Max Headway Variance (%)",
@@ -522,7 +522,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       notePlaceholder: "Record planner rationale for the append-only audit trail...",
       saveDisposition: "Record Disposition",
       analystReadOnlyNote:
-        "Signed in as mobility_analyst (read-only). Submitting a disposition requires mobility_planner and returns HTTP 403.",
+        "Signed in as a Mobility Analyst (read-only). Recording a disposition requires the Mobility Planner role (the API returns HTTP 403).",
       noDisposition: "Pending Mobility Planner review.",
       statuses: {
         acknowledged: "Acknowledged",
@@ -535,7 +535,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
         peak_delay: "Peak Delay",
         complaint_surge: "Complaint Surge",
         insufficient_evidence: "Insufficient Evidence (GPS)",
-        demand_mismatch: "Coverage Gap (demand_mismatch)",
+        demand_mismatch: "Coverage Gap",
         coverage_concern_demand_unknown: "Edge Coverage Gap (Demand Unknown)",
       },
     },
@@ -563,10 +563,10 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       scopeCol: "Scope",
       snapshotDeltaHeading: "Period-over-Period Snapshot Delta",
       colLine: "Line",
-      colStatusChange: "Status Change",
-      colDeltaHeadway: "Delta Headway Var",
-      colDeltaDelay: "Delta Peak Delay",
-      colDeltaComplaints: "Delta 30d Complaints",
+      colStatusChange: "Evidence status",
+      colDeltaHeadway: "Headway variance",
+      colDeltaDelay: "Peak delay (min)",
+      colDeltaComplaints: "Complaints (30d)",
       suppressedShort: "<5 (suppressed)",
       complaintsHeading: "Complaints by Neighborhood",
       inJurisdiction: "Inside Pristina",
@@ -575,8 +575,8 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       sufficientData: "Sufficient Data",
     },
     feedback: {
-      heading: "Resident Feedback Dashboard (Optional Feature)",
-      optionalBadge: "Optional Feature • k >= 5 Small-Count Suppression",
+      heading: "Reports by neighborhood and theme",
+      optionalBadge: "Optional feature · k ≥ 5 suppression",
       suppressionNotice:
         "Neighborhood-theme cells with fewer than 5 reports are suppressed (<5) to protect resident privacy.",
       suppressedCellsLabel: "Suppressed cells",
@@ -584,7 +584,7 @@ export const LOCALES: Record<PristinaLocale, LocaleStrings> = {
       themeCol: "Feedback Theme",
       countCol: "Count (30d)",
       socialHeading: "Public Social-Media Sentiment (Synthetic Demo Only)",
-      socialBadge: "synthetic_demo_only_requires_municipal_export_and_dpia",
+      socialBadge: "Synthetic demo only · municipal export and DPIA required",
     },
   },
 };

@@ -133,6 +133,7 @@ export interface LabelRequest {
   id: string;
   x: number;
   y: number;
+  w: number;
   text: string;
   priority: number;
   gap: number;
@@ -161,29 +162,37 @@ export function placeLabels(
   obstacles: Point[],
   width: number,
   height: number,
-  charWidth = 6.3,
   labelHeight = 20,
+  edge = 6,
 ): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
   const blockers: Rect[] = obstacles.map((p) => ({ x: p.x - 5, y: p.y - 5, w: 10, h: 10 }));
   const sorted = [...requests].sort((a, b) => b.priority - a.priority);
   for (const req of sorted) {
-    const w = Math.round(req.text.length * charWidth + 18);
+    const w = Math.ceil(req.w);
     const h = labelHeight;
-    const g = req.gap;
-    const candidates: Array<[number, number]> = [
-      [req.x + g, req.y - h / 2],
-      [req.x - g - w, req.y - h / 2],
-      [req.x - w / 2, req.y - g - h],
-      [req.x - w / 2, req.y + g],
-      [req.x + g * 0.7, req.y - g * 0.7 - h],
-      [req.x - g * 0.7 - w, req.y - g * 0.7 - h],
-      [req.x + g * 0.7, req.y + g * 0.7],
-      [req.x - g * 0.7 - w, req.y + g * 0.7],
-    ];
-    for (const [cx, cy] of candidates) {
+    const candidates: Array<[number, number]> = [];
+    // Second ring lets crowded hubs push a label one step further out instead of dropping it.
+    for (const g of [req.gap, req.gap * 2.2]) {
+      candidates.push(
+        [req.x + g, req.y - h / 2],
+        [req.x - g - w, req.y - h / 2],
+        [req.x - w / 2, req.y - g - h],
+        [req.x - w / 2, req.y + g],
+        [req.x + g * 0.7, req.y - g * 0.7 - h],
+        [req.x - g * 0.7 - w, req.y - g * 0.7 - h],
+        [req.x + g * 0.7, req.y + g * 0.7],
+        [req.x - g * 0.7 - w, req.y + g * 0.7],
+      );
+    }
+    for (const [rawX, rawY] of candidates) {
+      // Near the frame edge, slide the label back inside rather than dropping it, as long as it stays
+      // within half its width of the spot it was aimed at.
+      const cx = Math.min(Math.max(rawX, edge), width - edge - w);
+      const cy = Math.min(Math.max(rawY, edge), height - edge - h);
+      if (Math.abs(cx - rawX) > w / 2 || Math.abs(cy - rawY) > h / 2) continue;
       const rect = { x: cx, y: cy, w, h };
-      if (rect.x < 6 || rect.y < 6 || rect.x + w > width - 6 || rect.y + h > height - 6) continue;
+      if (overlaps(rect, { x: req.x - 4, y: req.y - 4, w: 8, h: 8 })) continue;
       if (placed.some((p) => overlaps(rect, { x: p.x - 3, y: p.y - 3, w: p.w + 6, h: p.h + 6 }))) continue;
       if (blockers.some((b) => overlaps(rect, b))) continue;
       placed.push({ id: req.id, x: cx, y: cy, w, h, text: req.text });

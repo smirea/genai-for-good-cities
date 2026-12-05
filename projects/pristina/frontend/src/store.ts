@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createToaster, errorText, GenieBffClient } from "@genai-cities/genie-ui";
 import { computed, reactive, watch } from "vue";
+import { triggeredRule as localizedRule } from "./content-i18n.ts";
 import { LOCALES, type PristinaLocale } from "./locales.ts";
 import type {
   BusStop,
@@ -51,8 +52,20 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
 export const client = new GenieBffClient("");
 export const toaster = createToaster();
 
+const LOCALE_KEY = "pristina.locale";
+
+function storedLocale(): PristinaLocale {
+  try {
+    const saved = localStorage.getItem(LOCALE_KEY);
+    if (saved && saved in LOCALES) return saved as PristinaLocale;
+  } catch {
+    // Storage can be unavailable (private mode); the default stays English.
+  }
+  return "en";
+}
+
 export const state = reactive({
-  locale: "en" as PristinaLocale,
+  locale: storedLocale(),
   view: "corridors" as ViewId,
   role: "mobility_planner" as Role,
   actor: null as { name: string; roles: string[] } | null,
@@ -76,7 +89,10 @@ export const state = reactive({
   drafts: {} as Record<string, { status: string; note: string; busy: boolean; error: string }>,
   revisions: {} as Record<string, FlagRevision[]>,
   selectedRevision: {} as Record<string, string>,
-  evidence: { open: false, docId: "", name: "", loading: false, chunks: [] as EvidenceChunk[], error: "" },
+  evidence: { open: false, docId: "", name: "", loading: false, chunks: [] as EvidenceChunk[], error: "", view: "both" as "both" | "en" | "orig" },
+  docTitles: {} as Record<string, string>,
+  previewCount: null as number | null,
+  previewBusy: false,
   feedback: null as FeedbackDashboard | null,
   includePermitting: false,
 });
@@ -124,6 +140,34 @@ export function themeLabel(cell: FeedbackCell): string {
   return cell.theme_label_en;
 }
 
+export function flagLocationLong(flag: RouteFlag): string {
+  if (flag.location_type === "route") {
+    const route = state.routes.find((r) => r.route_id === flag.location_id);
+    return route ? routeName(route) : flag.location_label;
+  }
+  const n = state.spatial?.neighborhoods.find((x) => x.neighborhood_id === flag.location_id);
+  if (!n) return flag.location_label;
+  if (state.locale === "sr") return n.name_sr_cyrl;
+  if (state.locale === "en") return n.name_en ?? n.name_sq;
+  return n.name_sq;
+}
+
+export function flagRuleText(flag: RouteFlag): string {
+  const u = ui.value;
+  return localizedRule(flag, state.locale, { h: u.hours, min: u.minutes, m: u.meters });
+}
+
+export function docTitle(docId: string): string {
+  const name = state.docTitles[docId];
+  return name ? name.replace(/\s*\(Synthetic[^)]*\)\s*$/, "") : docId;
+}
+
+export function roleName(role: string): string {
+  if (role === "mobility_planner") return ui.value.plannerShort;
+  if (role === "mobility_analyst") return ui.value.analystShort;
+  return role;
+}
+
 export function flagLocationShort(flag: RouteFlag): string {
   if (flag.location_type === "route") return `${t.value.profiles.linePrefix} ${flag.location_id}`;
   const n = state.spatial?.neighborhoods.find((x) => x.neighborhood_id === flag.location_id);
@@ -159,6 +203,7 @@ export interface FlagMetric {
   unit: string;
   direction: "max" | "min";
   digits: number;
+  trigger?: boolean;
 }
 
 function num(v: unknown): number | null {
@@ -186,7 +231,7 @@ export function flagMetrics(flag: RouteFlag): FlagMetric[] {
       ];
     case "complaint_surge":
       return [
-        { label: u.routeComplaints, value: num(m.complaints_30d_total), threshold: num(m.threshold_min_route_complaints_30d), unit: "", direction: "min", digits: 0 },
+        { label: u.routeComplaints, value: num(m.complaints_30d_total), threshold: num(m.threshold_min_route_complaints_30d), unit: "", direction: "min", digits: 0, trigger: true },
       ];
     case "insufficient_evidence":
       return [
@@ -195,7 +240,7 @@ export function flagMetrics(flag: RouteFlag): FlagMetric[] {
       ];
     default:
       return [
-        { label: u.edgeComplaints, value: num(m.complaints_30d), threshold: num(m.threshold_min_edge_complaints_30d), unit: "", direction: "min", digits: 0 },
+        { label: u.edgeComplaints, value: num(m.complaints_30d), threshold: num(m.threshold_min_edge_complaints_30d), unit: "", direction: "min", digits: 0, trigger: true },
         { label: u.distanceToStop, value: num(m.nearest_stop_distance_m), threshold: num(m.catchment_walk_radius_m), unit: meters, direction: "max", digits: 0 },
       ];
   }
@@ -255,7 +300,33 @@ export async function signInWithBearer(token: string): Promise<boolean> {
 }
 
 export async function loadAll() {
-  await Promise.all([loadRoutes(), loadFlags(), loadFeedback(), loadSpatial(), loadDiff()]);
+  await Promise.all([loadRoutes(), loadFlags(), loadFeedback(), loadSpatial(), loadDiff(), loadDocTitles()]);
+}
+
+async function loadDocTitles() {
+  try {
+    const res = await client.getJson<{ documents: Array<{ document_id: string; document_name: string }> }>("/api/documents");
+    state.docTitles = Object.fromEntries(res.documents.map((d) => [d.document_id, d.document_name]));
+  } catch {
+    state.docTitles = {};
+  }
+}
+
+let previewSeq = 0;
+export async function previewFlagCount() {
+  const seq = ++previewSeq;
+  state.previewBusy = true;
+  try {
+    const res = await client.postJson<{ flags: RouteFlag[] }>(`${API}/flags/preview`, {
+      snapshot_id: state.snapshotId,
+      thresholds: { ...state.thresholds },
+    });
+    if (seq === previewSeq) state.previewCount = res.flags.length;
+  } catch {
+    if (seq === previewSeq) state.previewCount = null;
+  } finally {
+    if (seq === previewSeq) state.previewBusy = false;
+  }
 }
 
 export async function loadRoutes() {
@@ -435,14 +506,15 @@ export async function downloadRoutePacket(format: "md" | "pdf") {
 }
 
 export async function openEvidence(docId: string) {
-  Object.assign(state.evidence, { open: true, docId, name: docId, loading: true, chunks: [], error: "" });
+  Object.assign(state.evidence, { open: true, docId, name: docTitle(docId), loading: true, chunks: [], error: "" });
   try {
     const res = await client.getJson<{ document_id: string; chunks: EvidenceChunk[] }>(
       `${API}/documents/${encodeURIComponent(docId)}/chunks`,
     );
     if (state.evidence.docId !== docId) return;
     state.evidence.chunks = res.chunks;
-    state.evidence.name = res.chunks[0]?.document_name ?? docId;
+    if (!state.docTitles[docId] && res.chunks[0]) state.docTitles[docId] = res.chunks[0].document_name;
+    state.evidence.name = docTitle(docId);
   } catch (err) {
     if (state.evidence.docId === docId) state.evidence.error = errorText(err);
   } finally {
@@ -465,14 +537,29 @@ export function focusFlagFor(locationType: "route" | "neighborhood", locationId:
 }
 
 let catchmentTimer: ReturnType<typeof setTimeout> | undefined;
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function initStore() {
   watch(
     () => state.locale,
     (val) => {
       document.documentElement.lang = val;
+      document.title = ui.value.docTitle;
+      try {
+        localStorage.setItem(LOCALE_KEY, val);
+      } catch {
+        // Persisting the choice is a convenience only.
+      }
     },
     { immediate: true },
+  );
+  watch(
+    () => [state.snapshotId, ...Object.values(state.thresholds)],
+    () => {
+      if (!state.actor) return;
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => void previewFlagCount(), 260);
+    },
   );
   watch(
     () => state.snapshotId,

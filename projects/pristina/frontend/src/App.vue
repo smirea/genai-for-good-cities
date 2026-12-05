@@ -5,11 +5,9 @@ import { computed, onMounted, ref } from "vue";
 import Emblem from "./components/Emblem.vue";
 import type { PristinaLocale } from "./locales.ts";
 import {
-  downloadFlagBrief,
-  downloadRoutePacket,
   initStore,
   isPlanner,
-  selectedFlag,
+  roleName,
   signInAs,
   signInWithBearer,
   state,
@@ -73,6 +71,21 @@ async function useBearer() {
   if (await signInWithBearer(bearer.value)) bearer.value = "";
 }
 
+const plural = computed(() => new Intl.PluralRules(state.locale));
+const evidenceSubtitle = computed(() => {
+  if (state.evidence.loading) return "";
+  const n = state.evidence.chunks.length;
+  const forms = ui.value.passages;
+  return `${n} ${forms[plural.value.select(n)] ?? forms.other}`;
+});
+const hasOriginal = computed(() => state.evidence.chunks.some((ch) => ch.original_text || ch.original_excerpt));
+const readerOptions = computed(() => [
+  { value: "both", label: ui.value.chatExtra.readerBoth ?? "Both" },
+  { value: "en", label: t.value.chatLabels.englishSsot },
+  { value: "orig", label: t.value.chatLabels.original },
+]);
+const notice = computed(() => [t.value.syntheticNote, ui.value.noBorders]);
+
 onMounted(initStore);
 </script>
 
@@ -92,38 +105,18 @@ onMounted(initStore);
     <template #emblem><Emblem /></template>
 
     <template #status>
-      <span class="g-status-pill" :title="state.snapshots.find((s) => s.snapshot_id === state.snapshotId)?.period_label">
-        <span class="g-live" />{{ ui.snapshot }} <code>{{ state.snapshotId }}</code>
-      </span>
+      <span class="g-tag g-tag--ok g-tag--lg g-hide-sm"><GIcon name="shield-check" :size="12" />{{ t.staffBadge }}</span>
       <span v-if="!isPlanner && state.actor" class="g-tag g-tag--lg"><GIcon name="lock" :size="12" />{{ ui.readOnly }}</span>
     </template>
 
-    <template #actions>
-      <button
-        v-if="state.view === 'corridors'"
-        type="button"
-        class="g-btn g-btn--primary g-btn--sm"
-        :disabled="!state.profile"
-        :title="t.profiles.committeePacketPdf"
-        @click="downloadRoutePacket('pdf')"
-      >
-        <GIcon name="download" :size="14" /><span class="g-hide-sm">{{ t.profiles.committeePacketPdf }}</span>
-      </button>
-      <button
-        v-else-if="state.view === 'flags' && selectedFlag"
-        type="button"
-        class="g-btn g-btn--primary g-btn--sm"
-        :title="t.flags.downloadPdf"
-        @click="downloadFlagBrief(selectedFlag.flag_id, 'pdf')"
-      >
-        <GIcon name="download" :size="14" /><span class="g-hide-sm">{{ t.flags.downloadPdf }}</span>
-      </button>
-    </template>
-
     <template #notice>
-      <GovernanceNotice :label="ui.preparatoryLabel" :text="t.preparatoryBanner" :more-label="ui.more" :less-label="ui.less">
-        <span class="g-tag g-tag--ok g-hide-sm"><GIcon name="shield-check" :size="12" />{{ t.staffBadge }}</span>
-      </GovernanceNotice>
+      <GovernanceNotice
+        :label="ui.preparatoryLabel"
+        :text="t.preparatoryBanner"
+        :details="notice"
+        :more-label="ui.more"
+        :less-label="ui.less"
+      />
     </template>
 
     <template #sidebar-footer>
@@ -132,8 +125,8 @@ onMounted(initStore);
         <div class="g-identity">
           <span class="g-avatar">{{ initials }}</span>
           <div class="g-truncate">
-            <div class="g-identity-name g-truncate">{{ state.actor?.name ?? "—" }}</div>
-            <div class="g-identity-role g-mono">{{ state.actor?.roles.join(", ") ?? t.signInPrompt }}</div>
+            <div class="g-identity-name g-truncate">{{ state.actor?.name.replace(/\s*\(.*\)$/, "") ?? "—" }}</div>
+            <div class="g-identity-role">{{ state.actor ? state.actor.roles.map(roleName).join(", ") : t.signInPrompt }}</div>
           </div>
         </div>
         <div class="g-field">
@@ -159,9 +152,7 @@ onMounted(initStore);
         </details>
         <p v-if="state.authError" class="auth-error" role="alert">{{ state.authError }}</p>
       </div>
-      <p class="g-side-note">
-        <span class="g-tag g-tag--ok"><GIcon name="shield-check" :size="12" />{{ t.staffBadge }}</span>
-      </p>
+      <p class="g-side-note">{{ t.footnote }}</p>
     </template>
 
     <Transition name="g-view" mode="out-in">
@@ -181,7 +172,7 @@ onMounted(initStore);
     v-model:open="state.evidence.open"
     :eyebrow="t.flags.evidenceDrawerTitle"
     :title="state.evidence.name"
-    :subtitle="state.evidence.loading ? '' : `${state.evidence.docId} · ${state.evidence.chunks.length} ${t.flags.chunksLabel}`"
+    :subtitle="evidenceSubtitle"
     :close-label="t.close"
     width="560px"
   >
@@ -194,22 +185,37 @@ onMounted(initStore);
       <span class="g-callout-icon"><GIcon name="alert" :size="16" /></span>
       <div class="g-callout-body">{{ state.evidence.error }}</div>
     </div>
-    <ol v-else class="ev-list">
-      <li v-for="ch in state.evidence.chunks" :key="ch.locator" class="ev-chunk">
-        <div class="ev-head">
-          <code>{{ ch.locator }}</code>
-          <span class="g-tag g-tag--mono">{{ ch.original_language }}</span>
-        </div>
-        <div class="ev-pane">
-          <div class="ev-label">{{ t.chatLabels.englishSsot }}</div>
-          <p>{{ ch.snippet }}</p>
-        </div>
-        <div v-if="ch.original_excerpt" class="ev-pane ev-pane--orig">
-          <div class="ev-label">{{ t.flags.originalLabel }} · {{ ch.original_language }}</div>
-          <p>{{ ch.original_excerpt }}</p>
-        </div>
-      </li>
-    </ol>
+    <template v-else>
+      <SegmentedControl
+        v-if="hasOriginal"
+        v-model="state.evidence.view"
+        class="ev-reader"
+        :options="readerOptions"
+        size="sm"
+        block
+        :aria-label="t.chatLabels.sourceViewerLabel"
+      />
+      <ol class="ev-list">
+        <li v-for="ch in state.evidence.chunks" :key="ch.locator" class="ev-chunk">
+          <div class="ev-head">
+            <code>{{ ch.locator }}</code>
+            <span class="g-tag g-tag--mono" :title="t.chatLabels.originalLanguage">{{ ch.original_language.toUpperCase() }}</span>
+          </div>
+          <div v-if="state.evidence.view !== 'orig' || !(ch.original_text || ch.original_excerpt)" class="ev-pane">
+            <div class="ev-label">{{ t.chatLabels.englishSsot }}</div>
+            <p>{{ ch.snippet }}</p>
+          </div>
+          <div
+            v-if="state.evidence.view !== 'en' && (ch.original_text || ch.original_excerpt)"
+            class="ev-pane ev-pane--orig"
+            :lang="ch.original_language"
+          >
+            <div class="ev-label">{{ t.chatLabels.original }} · {{ ch.original_language.toUpperCase() }}</div>
+            <p>{{ ch.original_text || ch.original_excerpt }}</p>
+          </div>
+        </li>
+      </ol>
+    </template>
   </SlideOver>
 
   <ToastStack :items="toaster.items" :close-label="t.close" @dismiss="toaster.dismiss" />
@@ -250,6 +256,10 @@ onMounted(initStore);
 
 .foot-1244 strong {
   font-weight: 600;
+}
+
+.ev-reader {
+  margin-bottom: 14px;
 }
 
 .ev-loading {

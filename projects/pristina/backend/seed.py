@@ -336,7 +336,7 @@ def build_snapshot_routes() -> dict[str, list[RouteSnapshotMetrics]]:
             route_name_sr_latn="Matičane / Germija — Centar — Dragodan / Arbëria",
             route_name_sr_cyrl="Матичане / Гермија — Центар — Драгодан / Арберија",
             route_name_en="Matiqan / Gërmia to Arbëria / Dragodan",
-            corridor_summary="Hillside corridor serving Matiqan, Gërmia Park Gate, Qendra, and Arbëria / Dragodan; GPS feed stale in active synthetic snapshot.",
+            corridor_summary="Hillside corridor serving Matiqan, Gërmia Park Gate, Qendra, and Arbëria / Dragodan.",
             snapshot_id="2026-11-w4",
             snapshot_captured_at="2026-11-28T08:00:00Z",
             scheduled_headway_min=12.0,

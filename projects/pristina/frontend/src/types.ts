@@ -157,6 +157,7 @@ export interface EvidenceChunk {
   locator: string;
   original_language: string;
   snippet: string;
+  original_text?: string;
   original_excerpt?: string;
 }
 

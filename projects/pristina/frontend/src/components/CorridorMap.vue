@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { GIcon } from "@genai-cities/genie-ui";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { growthNote } from "../content-i18n.ts";
 import {
   bundleOffsets,
   clampToFrame,
@@ -19,8 +20,38 @@ const wrap = ref<HTMLElement | null>(null);
 const size = ref({ w: 860, h: 560 });
 const hover = ref<{ x: number; y: number; title: string; lines: string[] } | null>(null);
 
+const measureLabel = ref<SVGTextElement | null>(null);
+const measureSelected = ref<SVGTextElement | null>(null);
+const measureEpoch = ref(0);
+const widthCache = new Map<string, number>();
+const LABEL_PAD = 9;
+const SELECTED_INSET = 16;
+
+function labelWidth(text: string, selected: boolean): number {
+  void measureEpoch.value;
+  const key = `${selected ? "s" : "n"}|${text}`;
+  let textW = widthCache.get(key);
+  if (textW === undefined) {
+    const el = selected ? measureSelected.value : measureLabel.value;
+    textW = text.length * 6.3;
+    if (el) {
+      el.textContent = text;
+      textW = el.getComputedTextLength();
+      widthCache.set(key, textW);
+    }
+  }
+  return textW + (selected ? SELECTED_INSET : LABEL_PAD) + LABEL_PAD;
+}
+
+function remeasure() {
+  widthCache.clear();
+  measureEpoch.value++;
+}
+
 let observer: ResizeObserver | null = null;
 onMounted(() => {
+  void nextTick(remeasure);
+  void document.fonts?.ready.then(remeasure);
   const el = wrap.value;
   if (!el) return;
   const measure = () => {
@@ -139,6 +170,7 @@ const labels = computed(() => {
       id: node.exit ? `${node.stop.stop_id}@${node.routes[0]}` : node.stop.stop_id,
       x: node.p.x,
       y: node.p.y,
+      w: labelWidth(text, onSelected),
       text,
       priority: (onSelected ? 100 : 0) + node.routes.length * 4 + (node.exit ? 2 : 0),
       gap: 9,
@@ -146,17 +178,19 @@ const labels = computed(() => {
   }
   for (const { n, p } of neighborhoods.value) {
     if (!n.outside_catchment) continue;
+    const text = `${neighborhoodName(n)} · ${Math.round(n.nearest_stop_distance_m)} ${ui.value.meters}`;
     reqs.push({
       id: `nb:${n.neighborhood_id}`,
       x: p.x,
       y: p.y,
-      text: `${neighborhoodName(n)} · ${Math.round(n.nearest_stop_distance_m)} ${ui.value.meters}`,
+      w: labelWidth(text, false),
+      text,
       priority: 60,
       gap: 11,
     });
   }
   const obstacles = [...interiorStops.value.map((s) => s.p), ...neighborhoods.value.map((x) => x.p)];
-  return placeLabels(reqs, obstacles, size.value.w, size.value.h, compact.value ? 5.9 : 6.3);
+  return placeLabels(reqs, obstacles, size.value.w, size.value.h, 20, compact.value ? 3 : 6);
 });
 
 const labelMeta = computed(() => {
@@ -223,7 +257,7 @@ function hoverNeighborhood(event: PointerEvent, n: CorridorNeighborhood) {
     lines: [
       `${ui.value.nearestStop}: ${Math.round(n.nearest_stop_distance_m)} ${ui.value.meters}`,
       `${t.value.profiles.complaints30d}: ${n.complaints_30d_display}`,
-      n.growth_note,
+      growthNote(n.neighborhood_id, state.locale, n.growth_note),
     ],
   };
 }
@@ -377,15 +411,19 @@ const tooltipStyle = computed(() => {
           >
             <rect :width="label.w" :height="label.h" rx="10" />
             <circle v-if="labelMeta.get(label.id)?.selected" cx="9" :cy="label.h / 2" r="3" :fill="routeColor(state.selectedRouteId)" />
-            <text :x="labelMeta.get(label.id)?.selected ? 16 : 9" :y="label.h / 2 + 3.8">{{ label.text }}</text>
+            <text :x="labelMeta.get(label.id)?.selected ? SELECTED_INSET : LABEL_PAD" :y="label.h / 2 + 3.8">{{ label.text }}</text>
           </g>
+        </g>
+        <g aria-hidden="true" visibility="hidden">
+          <g class="cmap-label"><text ref="measureLabel" /></g>
+          <g class="cmap-label is-sel"><text ref="measureSelected" /></g>
         </g>
 
         <rect :width="size.w" :height="size.h" fill="url(#cmap-vignette)" pointer-events="none" />
 
         <g class="cmap-scale" :transform="`translate(18 ${size.h - 26})`" aria-hidden="true">
           <rect :width="scaleBar.px" height="4" rx="2" />
-          <text x="0" y="-6">{{ scaleBar.meters >= 1000 ? "1 km" : `500 ${ui.meters}` }}</text>
+          <text x="0" y="-6">{{ scaleBar.meters >= 1000 ? `1 ${ui.kilometers}` : `500 ${ui.meters}` }}</text>
         </g>
         <g class="cmap-north" :transform="`translate(${size.w - 26} 26)`" aria-hidden="true">
           <circle r="13" />
@@ -444,10 +482,9 @@ const tooltipStyle = computed(() => {
 
 .cmap-routes {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .cmap-line {

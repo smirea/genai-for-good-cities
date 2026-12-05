@@ -453,14 +453,19 @@ def build_app(
                     continue
                 seen_keys.add(key)
                 meta = chunk.get("metadata") or {}
+                english = str(chunk.get("text") or "")
+                original = str(chunk.get("original_text") or "").strip()
+                original_language = chunk.get("original_language") or chunk.get("language") or "en"
+                has_distinct_original = original_language != "en" and bool(original) and original != english.strip()
                 evidence_docs.append(
                     {
                         "document_id": chunk["document_id"],
                         "document_name": chunk["document_name"],
                         "locator": chunk.get("locator", "sec-1"),
-                        "original_language": chunk.get("original_language") or chunk.get("language") or "en",
-                        "snippet": chunk.get("text", ""),
-                        "original_excerpt": meta.get("original_excerpt", ""),
+                        "original_language": original_language,
+                        "snippet": english,
+                        "original_text": original if has_distinct_original else "",
+                        "original_excerpt": meta.get("original_excerpt") or (original if has_distinct_original else ""),
                     }
                 )
         return evidence_docs
