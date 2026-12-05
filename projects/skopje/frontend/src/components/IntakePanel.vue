@@ -191,7 +191,7 @@ function sizeLabel(bytes: number) {
 }
 
 .chip-run :deep(.g-icon) {
-  color: #c27a0e;
+  color: var(--g-warn);
 }
 
 .form-toggle {
@@ -237,7 +237,7 @@ function sizeLabel(bytes: number) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #a2620d;
+  color: var(--g-warn);
   font-weight: 600;
 }
 

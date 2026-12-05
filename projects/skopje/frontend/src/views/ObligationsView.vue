@@ -80,10 +80,20 @@ function pct(o: Obligation) {
 
     <section class="g-sheet">
       <div class="g-stat-grid obl-stats" style="--stat-min: 130px">
-        <div v-for="s in stats" :key="s.key" class="g-stat" :class="`is-${s.tone}`">
-          <span class="g-stat-label">{{ s.label }}</span>
-          <span class="g-stat-value">{{ s.value }}</span>
-        </div>
+        <button
+          v-for="s in stats"
+          :key="s.key"
+          type="button"
+          class="g-stat g-stat--btn"
+          :class="`is-${s.tone}`"
+          :aria-pressed="s.key !== 'excluded' && state.oblFilter === s.key"
+          @click="setFilter(s.key === 'excluded' ? 'all' : state.oblFilter === s.key ? 'all' : s.key)"
+        >
+          <span class="g-stat-inner">
+            <span class="g-stat-label">{{ s.label }}</span>
+            <span class="g-stat-value">{{ s.value }}</span>
+          </span>
+        </button>
       </div>
     </section>
 
@@ -225,7 +235,7 @@ function pct(o: Obligation) {
 }
 
 .g-stat.is-warn .g-stat-value {
-  color: #a2620d;
+  color: var(--g-warn);
 }
 
 .g-stat.is-info .g-stat-value {
@@ -269,7 +279,7 @@ function pct(o: Obligation) {
 }
 
 .obl {
-  --tone: #a2620d;
+  --tone: var(--g-warn);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 252px;
@@ -281,7 +291,7 @@ function pct(o: Obligation) {
 
 .obl.is-danger {
   --tone: var(--g-danger);
-  background: linear-gradient(90deg, rgba(217, 45, 32, 0.035), transparent 40%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--g-danger) 7%, transparent), transparent 44%);
 }
 
 .obl.is-ok {
@@ -382,7 +392,8 @@ function pct(o: Obligation) {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #12a39a, var(--g-ok));
+  background: var(--g-ok);
+  transition: width 0.35s var(--g-ease);
 }
 
 .obl-prog-text {

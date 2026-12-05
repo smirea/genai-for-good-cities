@@ -147,14 +147,14 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
 
       <section v-if="complaintRows.length" class="ri-section">
         <h3 class="g-eyebrow ri-h">{{ t.profiles.complaintsHeading }}</h3>
-        <ul class="ri-bars">
-          <li v-for="row in complaintRows" :key="row.name">
+        <ul class="g-share-list ri-bars">
+          <li v-for="row in complaintRows" :key="row.name" class="g-share-row">
             <span class="ri-bar-name g-truncate">{{ row.name }}</span>
-            <span class="ri-bar-track" :class="{ 'is-supp': row.suppressed }">
-              <i :style="{ width: `${row.pct}%` }" />
-            </span>
             <span class="ri-bar-val g-num" :class="{ 'is-supp': row.suppressed }">
               {{ row.suppressed ? (row.complement ? `— ${ui.complementShort}` : "<5") : row.value }}
+            </span>
+            <span class="g-share-track" :class="{ 'is-supp': row.suppressed }">
+              <i :style="{ width: `${row.pct}%` }" />
             </span>
           </li>
         </ul>
@@ -230,13 +230,16 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
   height: 42px;
   padding: 0 8px;
   border-radius: 11px;
-  background: #0b1220;
-  color: #fff;
+  background: var(--g-night);
+  color: #f8fafc;
   font-family: var(--g-font-display);
   font-size: 17px;
   font-weight: 720;
   letter-spacing: -0.02em;
-  box-shadow: inset 0 -3px 0 var(--line), 0 6px 16px -6px var(--line);
+  box-shadow:
+    inset 0 0 0 1px var(--g-line-2),
+    inset 0 -3px 0 var(--line),
+    0 6px 16px -6px var(--line);
 }
 
 .ri-head-text {
@@ -392,45 +395,23 @@ const insideCount = computed(() => p.value?.stops.filter((s) => s.inside_pristin
 }
 
 .ri-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
+  margin-bottom: 10px;
 }
 
-.ri-bars li {
-  display: grid;
-  grid-template-columns: minmax(0, 132px) minmax(0, 1fr) 92px;
-  align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
+.ri-bar-name {
+  font-weight: 520;
+  color: var(--g-ink);
 }
 
-.ri-bar-track {
-  position: relative;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--g-inset-2);
-  overflow: hidden;
-}
-
-.ri-bar-track i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--g-accent);
-  transition: width 0.5s var(--g-ease);
-}
-
-.ri-bar-track.is-supp i {
-  background: repeating-linear-gradient(-45deg, rgba(15, 23, 42, 0.16) 0 4px, transparent 4px 8px);
+.ri-bars .g-share-track.is-supp > i {
+  background: repeating-linear-gradient(-45deg, var(--g-line-3) 0 4px, transparent 4px 8px);
 }
 
 .ri-bar-val {
+  flex: none;
   text-align: right;
   font-weight: 650;
+  color: var(--g-ink);
 }
 
 .ri-bar-val.is-supp {

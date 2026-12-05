@@ -160,13 +160,13 @@ async function pick(id: LayerId) {
 }
 
 .xm-icon.is-obligations {
-  background: #fdf6e8;
-  color: #a2620d;
+  background: var(--g-warn-soft);
+  color: var(--g-warn);
 }
 
 .xm-icon.is-priority {
-  background: #fff1e6;
-  color: #c2410c;
+  background: var(--g-heat-soft);
+  color: var(--g-heat-strong);
 }
 
 .xm-text {

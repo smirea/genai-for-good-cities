@@ -347,11 +347,11 @@ function exportTitle(format: ReportFormat): string {
 }
 
 .kpi-hero[data-track="sme_premises"] {
-  --hero: #0e7490;
+  --hero: var(--g-series-teal);
 }
 
 .kpi-hero[data-track="municipal_building"] {
-  --hero: #059669;
+  --hero: var(--g-ok);
 }
 
 .kpi-hero-label {
@@ -407,11 +407,11 @@ function exportTitle(format: ReportFormat): string {
 }
 
 .kpi-blue {
-  color: #2563eb;
+  color: var(--g-series-b);
 }
 
 .kpi-green {
-  color: #059669;
+  color: var(--g-ok);
 }
 
 .viz {

@@ -15,6 +15,8 @@ export interface UiCopy {
   closeNav: string;
   skip: string;
   language: string;
+  themeToDark: string;
+  themeToLight: string;
   portalTag: string;
   noticeLabel: string;
   more: string;
@@ -201,6 +203,8 @@ export const UI_COPY: Record<SkopjeLang, UiCopy> = {
     closeNav: "Close navigation",
     skip: "Skip to content",
     language: "Language",
+    themeToDark: "Switch to dark mode",
+    themeToLight: "Switch to light mode",
     portalTag: "Internal staff portal · v1",
     noticeLabel: "Staff only",
     more: "More",
@@ -513,6 +517,8 @@ export const UI_COPY: Record<SkopjeLang, UiCopy> = {
     closeNav: "Затвори навигација",
     skip: "Прескокни до содржина",
     language: "Јазик",
+    themeToDark: "Префрли на темен режим",
+    themeToLight: "Префрли на светол режим",
     portalTag: "Интерен портал за персонал · v1",
     noticeLabel: "Само за персонал",
     more: "Повеќе",
@@ -825,6 +831,8 @@ export const UI_COPY: Record<SkopjeLang, UiCopy> = {
     closeNav: "Mbyll navigimin",
     skip: "Kalo te përmbajtja",
     language: "Gjuha",
+    themeToDark: "Kalo në pamjen e errët",
+    themeToLight: "Kalo në pamjen e ndritshme",
     portalTag: "Portal i brendshëm i stafit · v1",
     noticeLabel: "Vetëm për stafin",
     more: "Më shumë",

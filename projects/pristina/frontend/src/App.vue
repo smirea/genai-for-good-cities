@@ -99,7 +99,15 @@ onMounted(initStore);
     :nav="nav"
     :languages="languages"
     :language="state.locale"
-    :labels="{ menu: ui.menu, close: ui.closeNav, language: ui.language, navigation: ui.navLabel, skip: ui.skip }"
+    :labels="{
+      menu: ui.menu,
+      close: ui.closeNav,
+      language: ui.language,
+      navigation: ui.navLabel,
+      skip: ui.skip,
+      themeToDark: ui.themeToDark,
+      themeToLight: ui.themeToLight,
+    }"
     @update:language="setLanguage"
   >
     <template #emblem><Emblem /></template>

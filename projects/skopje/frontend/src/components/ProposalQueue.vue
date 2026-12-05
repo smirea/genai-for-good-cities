@@ -181,7 +181,7 @@ function pick(id: string) {
 }
 
 .q-status.is-warn {
-  color: #a2620d;
+  color: var(--g-warn);
 }
 
 .q-place {

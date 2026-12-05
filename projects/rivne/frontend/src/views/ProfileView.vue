@@ -425,7 +425,7 @@ function parsed(key: string): boolean {
 
 .track.is-on .track-icon {
   background: var(--g-accent);
-  color: #fff;
+  color: var(--g-on-accent);
 }
 
 .track-text {
@@ -455,7 +455,7 @@ function parsed(key: string): boolean {
   height: 18px;
   border-radius: 50%;
   background: var(--g-accent);
-  color: #fff;
+  color: var(--g-on-accent);
 }
 
 .track.is-on .track-check {

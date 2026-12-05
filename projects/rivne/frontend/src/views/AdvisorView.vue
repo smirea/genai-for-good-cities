@@ -385,7 +385,7 @@ async function openScenarios() {
   gap: 14px;
   padding: 22px 22px 18px;
   background:
-    radial-gradient(120% 160% at 0% 0%, rgba(109, 40, 217, 0.08), transparent 55%),
+    radial-gradient(120% 160% at 0% 0%, var(--g-violet-soft), transparent 55%),
     var(--g-inset);
   border-bottom: 1px solid var(--g-line);
 }
@@ -397,9 +397,9 @@ async function openScenarios() {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: #6d28d9;
-  color: #fff;
-  box-shadow: 0 10px 24px -12px #6d28d9;
+  background: var(--g-violet);
+  color: var(--g-on-accent);
+  box-shadow: 0 10px 24px -12px var(--g-violet);
 }
 
 .signin-intro {
@@ -444,8 +444,8 @@ async function openScenarios() {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: #ede9fe;
-  color: #6d28d9;
+  background: var(--g-violet-soft);
+  color: var(--g-violet);
   font-weight: 700;
 }
 
@@ -644,7 +644,7 @@ async function openScenarios() {
 }
 
 .cmp-eff[data-tone="warn"] {
-  --dot: #c77a12;
+  --dot: var(--g-warn-bar);
 }
 
 .cmp-user {
@@ -723,7 +723,7 @@ async function openScenarios() {
   height: 24px;
   border-radius: 7px;
   background: var(--g-accent-2);
-  color: #fff;
+  color: var(--g-on-accent);
   font-family: var(--g-mono);
   font-size: 11px;
   font-weight: 700;

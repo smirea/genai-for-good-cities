@@ -73,7 +73,15 @@ onMounted(initStore);
     :nav="nav"
     :languages="languages"
     :language="state.locale"
-    :labels="{ menu: ui.menu, close: ui.closeNav, language: ui.language, navigation: ui.navLabel, skip: ui.skip }"
+    :labels="{
+      menu: ui.menu,
+      close: ui.closeNav,
+      language: ui.language,
+      navigation: ui.navLabel,
+      skip: ui.skip,
+      themeToDark: ui.themeToDark,
+      themeToLight: ui.themeToLight,
+    }"
     @update:language="setLanguage"
   >
     <template #emblem><Emblem /></template>
@@ -173,7 +181,7 @@ onMounted(initStore);
 
 <style scoped>
 .g-live.is-advisor {
-  background: #6d28d9;
+  background: var(--g-violet);
 }
 
 @media (max-width: 1320px) {

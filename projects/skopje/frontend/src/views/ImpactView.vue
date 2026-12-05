@@ -81,7 +81,7 @@ function tierLabel(tier: string) {
                   <span class="tier" :class="`is-${tierTone(m.priority_tier)}`">{{ tierLabel(m.priority_tier) }}</span>
                 </span>
                 <span class="bar-cell">
-                  <span class="bar bar--heat"><span :style="{ width: `${(m.uhi_delta_c / UHI_MAX) * 100}%` }" /></span>
+                  <span class="bar bar--heat" :class="`is-${tierTone(m.priority_tier)}`"><span :style="{ width: `${(m.uhi_delta_c / UHI_MAX) * 100}%` }" /></span>
                   <span class="bar-v">+{{ fmt(m.uhi_delta_c, 1) }}°</span>
                 </span>
                 <span class="bar-cell">
@@ -282,7 +282,7 @@ function tierLabel(tier: string) {
 
 .tier.is-warn {
   background: var(--g-warn-soft);
-  color: #a2620d;
+  color: var(--g-warn);
 }
 
 .tier--lg {
@@ -299,8 +299,8 @@ function tierLabel(tier: string) {
 
 .bar {
   flex: 1;
-  height: 6px;
-  border-radius: 6px;
+  height: 5px;
+  border-radius: 99px;
   background: var(--g-inset-2);
   overflow: hidden;
 }
@@ -311,20 +311,29 @@ function tierLabel(tier: string) {
   border-radius: inherit;
 }
 
+/* Quiet-until-problem salience: moderate heat stays calm grey-warm; high/critical municipalities light up. */
 .bar--heat span {
-  background: linear-gradient(90deg, #fbbf24, #ea580c);
+  background: var(--g-ink-4);
+}
+
+.bar--heat.is-warn span {
+  background: var(--g-warn-bar);
+}
+
+.bar--heat.is-danger span {
+  background: var(--g-heat);
 }
 
 .bar--canopy span {
-  background: linear-gradient(90deg, #6fcf97, #17784a);
+  background: color-mix(in srgb, var(--g-ok) 68%, transparent);
 }
 
 .bar--canopy.is-warn span {
-  background: linear-gradient(90deg, #f6c453, #c98512);
+  background: var(--g-warn-bar);
 }
 
 .bar--canopy.is-danger span {
-  background: linear-gradient(90deg, #f59a8b, #d92d20);
+  background: var(--g-danger);
 }
 
 .bar-v {
@@ -391,8 +400,10 @@ function tierLabel(tier: string) {
   margin: 10px 18px;
   padding: 14px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #fff7ed, #fef2e8 55%, #ecf7f0);
-  box-shadow: inset 0 0 0 1px rgba(234, 88, 12, 0.14);
+  background:
+    linear-gradient(135deg, var(--g-heat-soft), transparent 60%),
+    var(--g-inset);
+  box-shadow: inset 0 0 0 1px var(--g-heat-line);
 }
 
 .d-heat {
@@ -418,7 +429,7 @@ function tierLabel(tier: string) {
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: #c2410c;
+  color: var(--g-heat-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -431,7 +442,7 @@ function tierLabel(tier: string) {
 .d-heat-scale {
   height: 6px;
   border-radius: 6px;
-  background: rgba(234, 88, 12, 0.12);
+  background: var(--g-heat-soft);
   overflow: hidden;
 }
 
@@ -439,7 +450,7 @@ function tierLabel(tier: string) {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #fbbf24, #ea580c);
+  background: var(--g-heat);
 }
 
 .d-canopy {
@@ -466,7 +477,7 @@ function tierLabel(tier: string) {
 }
 
 .d-ring-v.is-warn {
-  color: #a2620d;
+  color: var(--g-warn);
 }
 
 .d-target {

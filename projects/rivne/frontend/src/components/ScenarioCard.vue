@@ -201,11 +201,13 @@ const letter = computed(() => String.fromCharCode(65 + props.index));
   height: 30px;
   border-radius: 9px;
   background: var(--g-night);
-  color: #fff;
+  color: #f8fafc;
   font-family: var(--g-font-display);
   font-size: 14px;
   font-weight: 700;
-  box-shadow: inset 0 -2px 0 var(--g-accent);
+  box-shadow:
+    inset 0 0 0 1px var(--g-line-2),
+    inset 0 -2px 0 var(--g-accent);
 }
 
 .sc-title-wrap {

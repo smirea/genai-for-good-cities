@@ -1,17 +1,36 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { SegmentedControl } from "@genai-cities/genie-ui";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { actualHeatTariff, fmt, GRANT_STEPS, isHeatTariffRun, localized, scenarioTitle, setGrant, state, t, ui } from "../store.ts";
 import type { PaybackRange, ScenarioItem } from "../types.ts";
 
 type SeriesKey = "owner_payback_years" | "owner_payback_after_grant_years" | "municipal_fiscal_payback_years";
 
 const SERIES: Array<{ key: SeriesKey; color: string }> = [
-  { key: "owner_payback_years", color: "#e11d48" },
-  { key: "owner_payback_after_grant_years", color: "#2563eb" },
-  { key: "municipal_fiscal_payback_years", color: "#059669" },
+  { key: "owner_payback_years", color: "var(--g-series-a)" },
+  { key: "owner_payback_after_grant_years", color: "var(--g-series-b)" },
+  { key: "municipal_fiscal_payback_years", color: "var(--g-series-c)" },
 ];
+
+const activeTip = ref<{ id: string; label: string; range: string; basis: string } | null>(null);
+
+function formatBand(r: PaybackRange): string {
+  if (r.mid_years === null) return ui.value.notRecovered;
+  const lo = r.low_years !== null ? fmt(r.low_years, 1) : "—";
+  const hi = r.high_years !== null ? fmt(r.high_years, 1) : `${fmt(r.mid_years, 1)}+`;
+  return `${fmt(r.mid_years, 1)} ${ui.value.yr} (${lo}–${hi})`;
+}
+
+function showTip(sc: ScenarioItem, key: SeriesKey) {
+  const r = sc[key];
+  activeTip.value = {
+    id: `${sc.scenario_id}:${key}`,
+    label: `${title(sc)} · ${seriesLabels.value[key]}`,
+    range: formatBand(r),
+    basis: localized(r.basis, r.basis_uk),
+  };
+}
 
 const seriesLabels = computed<Record<SeriesKey, string>>(() => ({
   owner_payback_years: t.value.scenarios.barOwnerGross,
@@ -90,17 +109,33 @@ function onGrant(v: unknown) {
       </div>
     </header>
 
-    <div class="g-sheet-body pb-body" :style="{ '--ticks': domain / 5 }">
-      <ul class="pb-legend">
-        <li v-for="s in SERIES" :key="s.key" :style="{ '--c': s.color }"><span class="pb-sw" />{{ seriesLabels[s.key] }}</li>
-        <li class="pb-legend-life"><span class="pb-sw pb-sw--life" />{{ ui.lifetime }}</li>
-      </ul>
+    <div class="g-sheet-body pb-body" :style="{ '--ticks': domain / 5 }" @pointerleave="activeTip = null">
+      <div class="pb-top">
+        <ul class="pb-legend">
+          <li v-for="s in SERIES" :key="s.key" :style="{ '--c': s.color }"><span class="pb-sw" />{{ seriesLabels[s.key] }}</li>
+          <li class="pb-legend-life"><span class="pb-sw pb-sw--life" />{{ ui.lifetime }}</li>
+        </ul>
+        <div v-if="activeTip" class="g-tip pb-tip" role="status" aria-live="polite">
+          <div class="g-tip-val">{{ activeTip.range }}</div>
+          <div class="g-tip-sub">{{ activeTip.label }}</div>
+        </div>
+      </div>
       <div v-for="sc in state.run.scenarios" :key="sc.scenario_id" class="pb-group">
         <div class="pb-group-head">
           <span class="pb-group-title">{{ title(sc) }}</span>
           <span class="g-tag g-tag--outline">{{ ui.lifetime }} {{ sc.measure_lifetime_years }} {{ ui.yr }}</span>
         </div>
-        <div v-for="s in SERIES" :key="s.key" class="pb-row" :style="{ '--c': s.color }">
+        <div
+          v-for="s in SERIES"
+          :key="s.key"
+          class="pb-row"
+          :class="{ 'is-active': activeTip?.id === `${sc.scenario_id}:${s.key}` }"
+          :style="{ '--c': s.color }"
+          tabindex="0"
+          @pointerenter="showTip(sc, s.key)"
+          @focus="showTip(sc, s.key)"
+          @blur="activeTip = null"
+        >
           <span class="pb-label">{{ seriesLabels[s.key] }}</span>
           <div class="pb-track">
             <span class="pb-life" :style="{ left: `${pct(sc.measure_lifetime_years)}%` }" />
@@ -151,6 +186,34 @@ function onGrant(v: unknown) {
   align-items: flex-end;
   gap: 5px;
   margin-left: auto;
+}
+
+.pb-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-height: 28px;
+}
+
+.pb-tip {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 10px;
+}
+
+.pb-row {
+  border-radius: 7px;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  transition: background 0.14s var(--g-ease);
+}
+
+.pb-row.is-active,
+.pb-row:hover {
+  background: var(--g-hover);
 }
 
 .pb-legend {

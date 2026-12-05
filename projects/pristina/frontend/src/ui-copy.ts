@@ -13,6 +13,13 @@ export interface UiCopy {
   closeNav: string;
   skip: string;
   language: string;
+  themeToDark: string;
+  themeToLight: string;
+  kpiLinesSub: string;
+  kpiFlagsSub: string;
+  kpiStaleSub: string;
+  kpiGapsSub: string;
+  legendHot: string;
   preparatoryLabel: string;
   more: string;
   less: string;
@@ -123,6 +130,13 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     closeNav: "Close navigation",
     skip: "Skip to content",
     language: "Language",
+    themeToDark: "Switch to dark mode",
+    themeToLight: "Switch to light mode",
+    kpiLinesSub: "{n} sufficient",
+    kpiFlagsSub: "{n} pending review",
+    kpiStaleSub: "GPS > {h} h",
+    kpiGapsSub: "at {m} m walk",
+    legendHot: "Top hotspot (≥75%)",
     preparatoryLabel: "Preparatory only",
     more: "More",
     less: "Less",
@@ -247,6 +261,13 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     closeNav: "Mbyll navigimin",
     skip: "Kalo te përmbajtja",
     language: "Gjuha",
+    themeToDark: "Kalo në pamjen e errët",
+    themeToLight: "Kalo në pamjen e ndritshme",
+    kpiLinesSub: "{n} me prova",
+    kpiFlagsSub: "{n} në pritje",
+    kpiStaleSub: "GPS > {h} orë",
+    kpiGapsSub: "në {m} m ecje",
+    legendHot: "Pikë kryesore (≥75%)",
     preparatoryLabel: "Vetëm përgatitore",
     more: "Më shumë",
     less: "Më pak",
@@ -374,6 +395,13 @@ export const UI_COPY: Record<PristinaLocale, UiCopy> = {
     closeNav: "Затвори навигацију",
     skip: "Пређи на садржај",
     language: "Језик",
+    themeToDark: "Пребаци на тамни режим",
+    themeToLight: "Пребаци на светли режим",
+    kpiLinesSub: "{n} довољно",
+    kpiFlagsSub: "{n} чека преглед",
+    kpiStaleSub: "GPS > {h} ч",
+    kpiGapsSub: "на {m} м хода",
+    legendHot: "Врх жаришта (≥75%)",
     preparatoryLabel: "Само припремно",
     more: "Више",
     less: "Мање",

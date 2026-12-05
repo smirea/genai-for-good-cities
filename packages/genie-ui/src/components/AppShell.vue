@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { initTheme, useTheme } from "../theme.ts";
 import type { SegValue, ShellLabels, ShellLanguage, ShellNavItem } from "../ui-types.ts";
 import GIcon from "./Icon.vue";
 import SegmentedControl from "./SegmentedControl.vue";
@@ -22,6 +23,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{ "update:active": [id: string]; "update:language": [code: string] }>();
 
+const { resolved: colorScheme, toggle: toggleColorScheme } = useTheme();
+const isDark = computed(() => colorScheme.value === "dark");
 const drawerOpen = ref(false);
 const compact = ref(false);
 const menuBtn = ref<HTMLButtonElement | null>(null);
@@ -34,8 +37,12 @@ const ui = computed<ShellLabels>(() => ({
   language: "Language",
   navigation: "Workspace",
   skip: "Skip to content",
+  themeToDark: "Switch to dark mode",
+  themeToLight: "Switch to light mode",
+  themeLabel: "Appearance",
   ...props.labels,
 }));
+const themeToggleTitle = computed(() => (isDark.value ? ui.value.themeToLight : ui.value.themeToDark));
 const langOptions = computed(() => props.languages.map((l) => ({ value: l.code, label: l.label, title: l.title })));
 
 function openDrawer() {
@@ -75,6 +82,7 @@ watch(
   (next, prev) => {
     if (prev) document.documentElement.classList.remove(prev);
     document.documentElement.classList.add(next);
+    initTheme();
   },
   { immediate: true },
 );
@@ -161,6 +169,16 @@ onBeforeUnmount(() => {
         <div class="g-topbar-status g-hide-sm"><slot name="status" /></div>
         <div class="g-topbar-spacer" />
         <div class="g-topbar-actions"><slot name="actions" /></div>
+        <button
+          type="button"
+          class="g-btn g-btn--ghost g-btn--icon g-btn--sm g-theme-btn"
+          :aria-label="themeToggleTitle"
+          :aria-pressed="isDark"
+          :title="themeToggleTitle"
+          @click="toggleColorScheme"
+        >
+          <GIcon :name="isDark ? 'sun' : 'moon'" :size="15" />
+        </button>
         <SegmentedControl
           :model-value="language"
           :options="langOptions"

@@ -129,7 +129,7 @@ function details(e: AuditEntry): Array<{ key: string; label: string; value: stri
 }
 
 .tl-item.is-warn {
-  --tone: #a2620d;
+  --tone: var(--g-warn);
   --soft: var(--g-warn-soft);
 }
 

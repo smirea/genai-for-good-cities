@@ -133,15 +133,19 @@ const gap = computed(() => {
 }
 
 .cs-gap-reg {
-  background: #2563eb;
-  color: #fff;
+  background: var(--g-series-b);
+  color: var(--g-on-accent);
 }
 
 .cs-gap-sub {
   flex: 1;
   justify-content: flex-end;
-  background: repeating-linear-gradient(-45deg, #d1fae5 0 6px, #a7f3d0 6px 12px);
-  color: #065f46;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--g-ok-soft) 0 6px,
+    color-mix(in srgb, var(--g-ok) 22%, var(--g-sheet)) 6px 12px
+  );
+  color: var(--g-ok);
 }
 
 .cs-gap-legend {
@@ -166,11 +170,11 @@ const gap = computed(() => {
 }
 
 .cs-dot--reg {
-  background: #2563eb;
+  background: var(--g-series-b);
 }
 
 .cs-dot--act {
-  background: #34d399;
+  background: var(--g-ok);
 }
 
 .cs-gap-note {

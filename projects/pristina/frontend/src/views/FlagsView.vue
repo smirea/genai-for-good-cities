@@ -302,20 +302,9 @@ function resetThresholds() {
 }
 
 .fl-item[aria-selected="true"] {
-  background: var(--g-sheet);
-  border-color: var(--g-line-2);
-  box-shadow: var(--g-shadow-sm);
-}
-
-.fl-item[aria-selected="true"]::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--tone);
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  border-color: color-mix(in srgb, var(--tone) 28%, transparent);
+  box-shadow: var(--g-shadow-xs);
 }
 
 .fl-icon {

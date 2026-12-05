@@ -4,6 +4,7 @@ export type { ChatLabels, ChatMetadata, ChatTurnResult, SourceDocumentChip } fro
 export { ICONS, type IconName } from "./icons.ts";
 export { parseRichText, type RichBlock, type RichInline } from "./markdown.ts";
 export type { SegOption, SegValue, ShellLabels, ShellLanguage, ShellNavItem, Tone } from "./ui-types.ts";
+export { initTheme, resolvedTheme, setThemePreference, toggleTheme, useTheme, type ResolvedTheme, type ThemePreference } from "./theme.ts";
 export { createToaster, describeError, errorText, formatNumber, type ErrorInfo, type ToastItem, type ToastTone } from "./utils.ts";
 export { default as AppShell } from "./components/AppShell.vue";
 export { default as EmptyState } from "./components/EmptyState.vue";

@@ -404,11 +404,11 @@ function onClick(e: MouseEvent) {
     >
       <defs>
         <pattern id="sk-hatch" width="6" height="6" patternUnits="userSpaceOnUse" :patternTransform="`rotate(45) scale(${k})`">
-          <rect width="6" height="6" fill="rgba(31, 157, 95, 0.16)" />
-          <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(23, 120, 74, 0.35)" stroke-width="2" />
+          <rect width="6" height="6" style="fill: var(--g-map-zone-fill)" />
+          <line x1="0" y1="0" x2="0" y2="6" style="stroke: var(--g-map-zone-hatch)" stroke-width="2" />
         </pattern>
         <radialGradient id="sk-heat">
-          <stop offset="0" stop-color="#f97316" stop-opacity="0.42" />
+          <stop offset="0" stop-color="#f97316" stop-opacity="0.38" />
           <stop offset="1" stop-color="#f97316" stop-opacity="0" />
         </radialGradient>
       </defs>
@@ -560,7 +560,7 @@ function onClick(e: MouseEvent) {
   max-height: 340px;
   border-radius: 12px;
   overflow: hidden;
-  background: #f3f1e9;
+  background: var(--g-map-bg);
   box-shadow: inset 0 0 0 1px var(--g-line);
 }
 
@@ -570,19 +570,20 @@ function onClick(e: MouseEvent) {
   height: 100%;
   cursor: crosshair;
   user-select: none;
+  touch-action: pan-y;
 }
 
 .map-bg {
-  fill: #f1efe6;
+  fill: var(--g-map-bg);
 }
 
 .valley-floor {
-  fill: #f7f5ee;
+  fill: var(--g-map-floor);
 }
 
 .valley-rim {
   fill: none;
-  stroke: rgba(150, 120, 80, 0.32);
+  stroke: var(--g-map-rim);
   stroke-width: 1.2;
   stroke-dasharray: 5 4;
   vector-effect: non-scaling-stroke;
@@ -590,13 +591,13 @@ function onClick(e: MouseEvent) {
 
 .contour {
   fill: none;
-  stroke: rgba(150, 120, 80, 0.28);
+  stroke: var(--g-map-contour);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
 
 .grid line {
-  stroke: rgba(56, 74, 64, 0.08);
+  stroke: var(--g-map-grid);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
@@ -609,15 +610,15 @@ function onClick(e: MouseEvent) {
 }
 
 .river-bank {
-  stroke: rgba(80, 140, 190, 0.22);
+  stroke: var(--g-map-river-bank);
 }
 
 .river-water {
-  stroke: #9cc7e6;
+  stroke: var(--g-map-river);
 }
 
 .zone {
-  stroke: #1f8a55;
+  stroke: var(--g-map-zone-stroke);
   stroke-width: 1.4;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
@@ -625,34 +626,34 @@ function onClick(e: MouseEvent) {
 
 .labels text {
   paint-order: stroke;
-  stroke: #f7f5ee;
+  stroke: var(--g-map-halo);
   stroke-linejoin: round;
   text-anchor: middle;
   pointer-events: none;
 }
 
 .muni-label {
-  fill: rgba(32, 46, 39, 0.78);
+  fill: var(--g-map-label);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .river-label {
-  fill: #3f7fb0;
+  fill: var(--g-map-river-label);
   font-style: italic;
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
 .terrain-label {
-  fill: rgba(120, 92, 55, 0.75);
+  fill: var(--g-map-terrain-label);
   font-style: italic;
   font-weight: 600;
 }
 
 .radius-fill {
-  fill: rgba(23, 120, 74, 0.07);
+  fill: color-mix(in srgb, var(--g-accent) 9%, transparent);
   pointer-events: none;
 }
 
@@ -666,13 +667,13 @@ function onClick(e: MouseEvent) {
 }
 
 .leader {
-  stroke: rgba(36, 51, 43, 0.45);
+  stroke: var(--g-map-leader);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
 
 .leader-dot {
-  fill: rgba(36, 51, 43, 0.55);
+  fill: var(--g-map-leader);
 }
 
 .tree,
@@ -682,87 +683,69 @@ function onClick(e: MouseEvent) {
 }
 
 .tree circle {
-  fill: #18a058;
-  stroke: #fff;
+  fill: var(--g-map-tree);
+  stroke: var(--g-map-marker-stroke);
   stroke-width: 1.5;
 }
 
 .tree.is-hit circle {
-  stroke: #0b4f33;
+  stroke: var(--g-map-hit-stroke);
   stroke-width: 1.8;
 }
 
 .tree.is-removed circle {
-  fill: #8e9a93;
+  fill: var(--g-map-removed);
 }
 
 .tree.is-active circle,
 .tree:focus-visible circle {
-  stroke: #0b2f20;
+  stroke: var(--g-map-active-stroke);
   stroke-width: 2.4;
 }
 
 .tree-x {
-  stroke: #fff;
+  stroke: var(--g-map-marker-stroke);
   stroke-width: 1.4;
   stroke-linecap: round;
   pointer-events: none;
 }
 
 .obl rect {
-  fill: #e09a2d;
-  stroke: #fff;
+  fill: var(--g-map-obl);
+  stroke: var(--g-map-marker-stroke);
   stroke-width: 1.6;
 }
 
 .obl.is-counted rect {
-  fill: #12a39a;
+  fill: var(--g-map-counted);
 }
 
 .obl.is-hit rect {
-  stroke: #5b3a07;
+  stroke: var(--g-map-obl-hit);
   stroke-width: 1.8;
 }
 
 .obl.is-active rect,
 .obl:focus-visible rect {
-  stroke: #3d2604;
+  stroke: var(--g-map-obl-active);
   stroke-width: 2.4;
 }
 
 .obl-pulse {
   fill: none;
   stroke: var(--g-danger);
-  stroke-width: 1.6;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: pulse 2s var(--g-ease) infinite;
-}
-
-@keyframes pulse {
-  0% {
-    transform: scale(0.6);
-    opacity: 0.9;
-  }
-  100% {
-    transform: scale(1.5);
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .obl-pulse {
-    animation: none;
-  }
+  stroke-width: 1.8;
+  stroke-dasharray: 3 2;
+  opacity: 0.9;
 }
 
 .query-halo {
-  fill: rgba(23, 120, 74, 0.18);
+  fill: color-mix(in srgb, var(--g-accent) 18%, transparent);
 }
 
 .query-dot {
   fill: var(--g-accent);
-  stroke: #fff;
+  stroke: var(--g-map-marker-stroke);
   stroke-width: 2;
 }
 
@@ -780,10 +763,10 @@ function onClick(e: MouseEvent) {
   gap: 4px;
   padding: 10px 11px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.97);
+  background: var(--g-sheet);
   box-shadow:
-    0 0 0 1px rgba(40, 56, 48, 0.12),
-    0 8px 24px rgba(16, 24, 20, 0.16);
+    0 0 0 1px var(--g-line-2),
+    var(--g-shadow-md);
   font-size: 12px;
   color: var(--g-ink-2);
   pointer-events: none;
@@ -817,21 +800,21 @@ function onClick(e: MouseEvent) {
 }
 
 .card-dot.is-tree {
-  background: #18a058;
+  background: var(--g-map-tree);
 }
 
 .card-dot.is-removed {
-  background: #8e9a93;
+  background: var(--g-map-removed);
 }
 
 .card-dot.is-obl {
   border-radius: 2px;
-  background: #e09a2d;
+  background: var(--g-map-obl);
   transform: rotate(45deg) scale(0.9);
 }
 
 .card-dot.is-obl.is-counted {
-  background: #12a39a;
+  background: var(--g-map-counted);
 }
 
 .card-x {
@@ -881,11 +864,11 @@ function onClick(e: MouseEvent) {
   gap: 6px;
   padding: 4px 8px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 0 0 1px rgba(40, 56, 48, 0.12);
+  background: var(--g-map-overlay-bg);
+  box-shadow: 0 0 0 1px var(--g-map-overlay-line);
   font-size: 10.5px;
   font-weight: 700;
-  color: #24332b;
+  color: var(--g-map-overlay-ink);
   pointer-events: none;
 }
 
@@ -902,7 +885,7 @@ function onClick(e: MouseEvent) {
 .scale-bar {
   flex: 1;
   height: 6px;
-  border: 1.5px solid #24332b;
+  border: 1.5px solid var(--g-map-overlay-ink);
   border-top: 0;
 }
 
@@ -916,7 +899,7 @@ function onClick(e: MouseEvent) {
 }
 
 .ov-north path {
-  fill: #24332b;
+  fill: var(--g-map-overlay-ink);
 }
 
 .ov-crs {
@@ -924,7 +907,7 @@ function onClick(e: MouseEvent) {
   right: 10px;
   bottom: 10px;
   font-size: 9.5px;
-  color: rgba(40, 56, 48, 0.6);
+  color: var(--g-map-overlay-muted);
   pointer-events: none;
 }
 

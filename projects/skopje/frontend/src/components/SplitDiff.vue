@@ -133,9 +133,9 @@ const heldRemovals = computed(() => {
 }
 
 .sd-col {
-  --tone: #b42318;
-  --soft: #fdf1f0;
-  --line: rgba(180, 35, 24, 0.22);
+  --tone: var(--g-danger);
+  --soft: var(--g-danger-soft);
+  --line: var(--g-danger-line);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -146,9 +146,9 @@ const heldRemovals = computed(() => {
 }
 
 .sd-col--obl {
-  --tone: #a2620d;
-  --soft: #fdf6e8;
-  --line: rgba(183, 121, 31, 0.28);
+  --tone: var(--g-warn);
+  --soft: var(--g-warn-soft);
+  --line: var(--g-warn-line);
 }
 
 .sd-col-head {
@@ -198,10 +198,10 @@ const heldRemovals = computed(() => {
   gap: 8px;
   margin: 10px;
   padding: 10px 12px;
-  border: 1px dashed rgba(162, 98, 13, 0.45);
+  border: 1px dashed var(--g-warn-line);
   border-radius: 10px;
-  background: rgba(255, 247, 230, 0.7);
-  color: #a2620d;
+  background: var(--g-warn-soft);
+  color: var(--g-warn);
 }
 
 .sd-held .g-icon {
@@ -359,8 +359,8 @@ const heldRemovals = computed(() => {
   height: 22px;
   margin: 4px 0;
   border-radius: 50%;
-  background: var(--g-ink);
-  color: #fff;
+  background: var(--g-btn-dark-bg);
+  color: var(--g-btn-dark-ink);
 }
 
 @media (max-width: 900px) {

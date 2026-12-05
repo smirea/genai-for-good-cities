@@ -101,7 +101,15 @@ onMounted(initStore);
     :nav="nav"
     :languages="languages"
     :language="state.locale"
-    :labels="{ menu: ui.menu, close: ui.closeNav, language: ui.language, navigation: ui.navLabel, skip: ui.skip }"
+    :labels="{
+      menu: ui.menu,
+      close: ui.closeNav,
+      language: ui.language,
+      navigation: ui.navLabel,
+      skip: ui.skip,
+      themeToDark: ui.themeToDark,
+      themeToLight: ui.themeToLight,
+    }"
     @update:language="setLanguage"
   >
     <template #emblem><Emblem /></template>
@@ -244,11 +252,11 @@ onMounted(initStore);
 
 <style scoped>
 .g-live.is-cadastre_reviewer {
-  background: #0e7490;
+  background: var(--g-info);
 }
 
 .g-live.is-gis_planner {
-  background: #6b7280;
+  background: var(--g-ink-3);
 }
 
 .portal-short {
@@ -329,7 +337,7 @@ onMounted(initStore);
 }
 
 .side-v.is-pending {
-  color: #a2620d;
+  color: var(--g-warn);
 }
 
 .side-l {

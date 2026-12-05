@@ -195,7 +195,7 @@ const tiers = computed(() => {
 }
 
 .tier[data-tone="warn"] {
-  --tier: #c77a12;
+  --tier: var(--g-warn-bar);
 }
 
 .tier-head {

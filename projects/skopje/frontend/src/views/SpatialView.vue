@@ -301,8 +301,8 @@ onMounted(() => {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1px 3px rgba(16, 24, 20, 0.12);
+  background: var(--g-map-overlay-bg);
+  box-shadow: 0 0 0 1px var(--g-map-overlay-line), var(--g-shadow-xs);
 }
 
 .map-hint {
@@ -314,10 +314,10 @@ onMounted(() => {
   gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 1px 3px rgba(16, 24, 20, 0.1);
+  background: var(--g-map-overlay-bg);
+  box-shadow: 0 0 0 1px var(--g-map-overlay-line), var(--g-shadow-xs);
   font-size: 11.5px;
-  color: var(--g-ink-2);
+  color: var(--g-map-overlay-ink);
   transform: translateX(-50%);
   pointer-events: none;
   white-space: nowrap;
@@ -357,17 +357,17 @@ onMounted(() => {
 }
 
 .lg-tree {
-  background: #18a058;
+  background: var(--g-map-tree);
 }
 
 .lg-removed {
-  background: #8e9a93;
+  background: var(--g-map-removed);
 }
 
 .lg-zone {
   border-radius: 3px;
-  background: repeating-linear-gradient(45deg, rgba(23, 120, 74, 0.45) 0 2px, rgba(31, 157, 95, 0.16) 2px 5px);
-  box-shadow: inset 0 0 0 1px #1f8a55;
+  background: repeating-linear-gradient(45deg, var(--g-map-zone-hatch) 0 2px, var(--g-map-zone-fill) 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--g-map-zone-stroke);
 }
 
 .lg-obl,
@@ -375,17 +375,17 @@ onMounted(() => {
   width: 9px;
   height: 9px;
   border-radius: 2px;
-  background: #e09a2d;
+  background: var(--g-map-obl);
   transform: rotate(45deg);
 }
 
 .lg-counted {
-  background: #12a39a;
+  background: var(--g-map-counted);
 }
 
 .lg-radius {
   border: 1.5px dashed var(--g-accent);
-  background: rgba(23, 120, 74, 0.08);
+  background: color-mix(in srgb, var(--g-accent) 10%, transparent);
 }
 
 .coords {
@@ -424,11 +424,11 @@ onMounted(() => {
 }
 
 .g-stat.is-ok .g-stat-value {
-  color: #12804a;
+  color: var(--g-ok);
 }
 
 .g-stat.is-warn .g-stat-value {
-  color: #a2620d;
+  color: var(--g-warn);
 }
 
 .g-stat.is-muted .g-stat-value {
@@ -500,27 +500,27 @@ onMounted(() => {
 }
 
 .res-dot.is-tree {
-  background: #18a058;
+  background: var(--g-map-tree);
 }
 
 .res-dot.is-removed {
-  background: #8e9a93;
+  background: var(--g-map-removed);
 }
 
 .res-dot.is-zone {
   border-radius: 3px;
-  background: rgba(31, 157, 95, 0.35);
-  box-shadow: inset 0 0 0 1px #1f8a55;
+  background: var(--g-map-zone-fill);
+  box-shadow: inset 0 0 0 1px var(--g-map-zone-stroke);
 }
 
 .res-dot.is-obl {
   border-radius: 2px;
-  background: #e09a2d;
+  background: var(--g-map-obl);
   transform: rotate(45deg) scale(0.9);
 }
 
 .res-dot.is-obl.is-counted {
-  background: #12a39a;
+  background: var(--g-map-counted);
 }
 
 .res-main {

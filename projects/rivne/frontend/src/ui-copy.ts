@@ -19,6 +19,8 @@ export interface UiCopy {
   closeNav: string;
   skip: string;
   language: string;
+  themeToDark: string;
+  themeToLight: string;
   noticeLabel: string;
   more: string;
   less: string;
@@ -231,6 +233,8 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     closeNav: "Close navigation",
     skip: "Skip to content",
     language: "Language",
+    themeToDark: "Switch to dark mode",
+    themeToLight: "Switch to light mode",
     noticeLabel: "Not an energy audit",
     more: "More",
     less: "Less",
@@ -512,6 +516,8 @@ export const UI_COPY: Record<RivneLocale, UiCopy> = {
     closeNav: "Закрити навігацію",
     skip: "Перейти до вмісту",
     language: "Мова",
+    themeToDark: "Перемкнути на темну тему",
+    themeToLight: "Перемкнути на світлу тему",
     noticeLabel: "Не є енергоаудитом",
     more: "Більше",
     less: "Менше",

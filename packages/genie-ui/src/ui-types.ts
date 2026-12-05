@@ -22,6 +22,9 @@ export interface ShellLabels {
   language: string;
   navigation: string;
   skip: string;
+  themeToDark?: string;
+  themeToLight?: string;
+  themeLabel?: string;
 }
 
 export type SegValue = string | number | boolean | null;

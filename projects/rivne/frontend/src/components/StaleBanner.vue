@@ -68,7 +68,7 @@ const busy = computed(() => state.running || state.exporting !== null);
   height: 42px;
   border-radius: 12px;
   background: var(--g-danger);
-  color: #fff;
+  color: var(--g-on-accent);
   box-shadow: 0 8px 20px -10px var(--g-danger);
 }
 

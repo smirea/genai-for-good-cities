@@ -64,6 +64,36 @@ const tickAlign = computed(() => {
   const p = tickPct.value ?? 50;
   return p < 18 ? "start" : p > 82 ? "end" : "center";
 });
+
+// Qualitative bullet-graph bands (Stephen Few): darker band marks the risk/breach side of the threshold.
+const bulletBands = computed(() => {
+  if (tickPct.value === null) return null;
+  const t = tickPct.value;
+  const highIsBad = props.trigger || props.direction === "max";
+  if (highIsBad) {
+    const warnStart = Math.max(0, t * 0.82);
+    return {
+      cautionLeft: warnStart,
+      cautionWidth: Math.max(0, t - warnStart),
+      riskLeft: t,
+      riskWidth: Math.max(0, 100 - t),
+    };
+  }
+  const warnEnd = Math.min(100, t * 1.18);
+  return {
+    cautionLeft: t,
+    cautionWidth: Math.max(0, warnEnd - t),
+    riskLeft: 0,
+    riskWidth: t,
+  };
+});
+
+const statusGlyph = computed(() => {
+  if (tone.value === "danger") return "▲";
+  if (tone.value === "warn") return "◆";
+  if (tone.value === "ok") return "✓";
+  return "";
+});
 </script>
 
 <template>
@@ -71,12 +101,23 @@ const tickAlign = computed(() => {
     <div class="g-meter-head">
       <span class="g-meter-label">{{ label }}</span>
       <span class="g-meter-value">
+        <span v-if="statusGlyph" class="g-meter-glyph" aria-hidden="true">{{ statusGlyph }}</span>
         <template v-if="value !== null && valueText">{{ valueText }}</template>
         <template v-else-if="value !== null">{{ fmt(value) }}<small v-if="unit">{{ unit }}</small></template>
         <template v-else>{{ nullLabel }}</template>
       </span>
     </div>
     <div class="g-meter-track" role="img" :aria-label="`${label}: ${value === null ? nullLabel : fmt(value) + unit}`">
+      <template v-if="bulletBands && value !== null">
+        <div
+          class="g-meter-band g-meter-band--caution"
+          :style="{ left: `${bulletBands.cautionLeft}%`, width: `${bulletBands.cautionWidth}%` }"
+        />
+        <div
+          class="g-meter-band g-meter-band--risk"
+          :style="{ left: `${bulletBands.riskLeft}%`, width: `${bulletBands.riskWidth}%` }"
+        />
+      </template>
       <div class="g-meter-fill" :style="{ width: `${value === null ? 100 : pct(value)}%` }" />
       <div v-if="tickPct !== null" class="g-meter-tick" :style="{ left: `${tickPct}%` }" />
     </div>

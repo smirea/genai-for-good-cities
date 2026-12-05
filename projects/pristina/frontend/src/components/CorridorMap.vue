@@ -538,6 +538,7 @@ const tooltipStyle = computed(() => {
   width: 100%;
   height: auto;
   user-select: none;
+  touch-action: pan-y;
 }
 
 .cmap-grid line {
@@ -559,8 +560,7 @@ const tooltipStyle = computed(() => {
   fill: none;
   stroke-width: 1.2;
   stroke-dasharray: 3 4;
-  opacity: 0.75;
-  animation: cmap-dash 14s linear infinite;
+  opacity: 0.72;
 }
 
 @keyframes cmap-dash {

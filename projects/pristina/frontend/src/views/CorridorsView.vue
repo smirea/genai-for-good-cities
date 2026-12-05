@@ -10,17 +10,28 @@ import { fill } from "../ui-copy.ts";
 
 const snapshotOptions = computed(() => state.snapshots.map((s) => ({ value: s.snapshot_id, label: s.snapshot_id, title: s.period_label })));
 
-const stats = computed(() => ({
-  lines: state.routes.length,
-  flags: state.flags.length,
-  stale: state.routes.filter((r) => r.data_status === "insufficient_evidence").length,
-  gaps: state.spatial?.neighborhoods.filter((n) => n.outside_catchment).length ?? 0,
-}));
+const stats = computed(() => {
+  const staleRoute = state.routes.find((r) => r.data_status === "insufficient_evidence") ?? null;
+  return {
+    lines: state.routes.length,
+    sufficient: state.routes.filter((r) => r.data_status !== "insufficient_evidence").length,
+    flags: state.flags.length,
+    pendingFlags: state.flags.filter((f) => !f.disposition).length,
+    stale: state.routes.filter((r) => r.data_status === "insufficient_evidence").length,
+    staleRouteId: staleRoute?.route_id ?? null,
+    gaps: state.spatial?.neighborhoods.filter((n) => n.outside_catchment).length ?? 0,
+  };
+});
+
+function focusStale() {
+  if (stats.value.staleRouteId) void loadProfile(stats.value.staleRouteId);
+}
 
 function fmtDelta(v: number | null, digits = 1): string {
   if (v === null) return "—";
   if (v === 0) return "0";
-  return `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(digits).replace(/\.0$/, "")}`;
+  const glyph = v > 0 ? "▲" : "▼";
+  return `${glyph} ${Math.abs(v).toFixed(digits).replace(/\.0$/, "")}`;
 }
 
 function deltaTone(v: number | null): string {
@@ -60,20 +71,46 @@ function flagRefLabel(ref: { location_type: string; location_id: string; flag_ty
     <div class="g-sheet">
       <div class="g-stat-grid">
         <div class="g-stat">
-          <span class="g-stat-label">{{ ui.lines }}</span>
+          <div class="g-stat-head">
+            <span class="g-stat-label">{{ ui.lines }}</span>
+            <span class="g-stat-icon" aria-hidden="true"><GIcon name="route" :size="14" /></span>
+          </div>
           <span class="g-stat-value">{{ stats.lines }}</span>
+          <span class="g-stat-sub">{{ fill(ui.kpiLinesSub, { n: stats.sufficient }) }}</span>
         </div>
+        <button type="button" class="g-stat g-stat--btn" @click="state.view = 'flags'">
+          <span class="g-stat-inner">
+            <span class="g-stat-head">
+              <span class="g-stat-label">{{ t.tabs.flags }}</span>
+              <span class="g-stat-icon" aria-hidden="true"><GIcon name="flag" :size="14" /></span>
+            </span>
+            <span class="g-stat-value">{{ stats.flags }}</span>
+            <span class="g-stat-sub">{{ fill(ui.kpiFlagsSub, { n: stats.pendingFlags }) }}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="g-stat g-stat--btn"
+          :disabled="!stats.staleRouteId"
+          :aria-pressed="stats.staleRouteId !== null && state.selectedRouteId === stats.staleRouteId"
+          @click="focusStale"
+        >
+          <span class="g-stat-inner">
+            <span class="g-stat-head">
+              <span class="g-stat-label">{{ t.profiles.insufficientEvidence }}</span>
+              <span class="g-stat-icon" aria-hidden="true"><GIcon name="alert" :size="14" /></span>
+            </span>
+            <span class="g-stat-value" :class="{ 'is-danger': stats.stale > 0 }">{{ stats.stale }}</span>
+            <span class="g-stat-sub">{{ fill(ui.kpiStaleSub, { h: state.thresholds.max_gps_age_hours }) }}</span>
+          </span>
+        </button>
         <div class="g-stat">
-          <span class="g-stat-label">{{ t.tabs.flags }}</span>
-          <span class="g-stat-value">{{ stats.flags }}</span>
-        </div>
-        <div class="g-stat">
-          <span class="g-stat-label">{{ t.profiles.insufficientEvidence }}</span>
-          <span class="g-stat-value" :class="{ 'is-danger': stats.stale > 0 }">{{ stats.stale }}</span>
-        </div>
-        <div class="g-stat">
-          <span class="g-stat-label">{{ ui.legendGap }}</span>
+          <div class="g-stat-head">
+            <span class="g-stat-label">{{ ui.legendGap }}</span>
+            <span class="g-stat-icon" aria-hidden="true"><GIcon name="pin" :size="14" /></span>
+          </div>
           <span class="g-stat-value" :class="{ 'is-warn': stats.gaps > 0 }">{{ stats.gaps }}</span>
+          <span class="g-stat-sub">{{ fill(ui.kpiGapsSub, { m: state.catchmentM }) }}</span>
         </div>
       </div>
     </div>
@@ -176,11 +213,13 @@ function flagRefLabel(ref: { location_type: string; location_id: string; flag_ty
   height: 24px;
   padding: 0 7px;
   border-radius: 7px;
-  background: #0b1220;
-  color: #fff;
+  background: var(--g-night);
+  color: #f8fafc;
   font-weight: 700;
   font-size: 12px;
-  box-shadow: inset 0 -2px 0 var(--line);
+  box-shadow:
+    inset 0 0 0 1px var(--g-line-2),
+    inset 0 -2px 0 var(--line);
 }
 
 .delta-ok {

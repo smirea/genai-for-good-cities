@@ -72,8 +72,6 @@ const busy = computed(() => state.creating || state.running || state.authBusy);
 }
 
 .ps-card {
-  --tone: #b45309;
-  --tone-soft: #fdf1e2;
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -91,30 +89,21 @@ const busy = computed(() => state.creating || state.running || state.authBusy);
   cursor: pointer;
   overflow: hidden;
   transition:
-    box-shadow 0.18s var(--g-ease),
-    transform 0.18s var(--g-ease);
-}
-
-.ps-card::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3px;
-  background: var(--tone);
-  opacity: 0.85;
+    background 0.16s var(--g-ease),
+    box-shadow 0.16s var(--g-ease);
 }
 
 .ps-card:hover:not(:disabled) {
-  transform: translateY(-1px);
+  background: var(--g-inset);
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--tone) 40%, transparent),
+    inset 0 0 0 1px var(--g-accent-line),
     var(--g-shadow-sm);
 }
 
 .ps-card:focus-visible {
   outline: none;
   box-shadow:
-    inset 0 0 0 1px var(--tone),
+    inset 0 0 0 1px var(--g-accent),
     var(--g-ring);
 }
 
@@ -123,29 +112,20 @@ const busy = computed(() => state.creating || state.running || state.authBusy);
   opacity: 0.72;
 }
 
-.ps-card[data-tone="teal"] {
-  --tone: #0e7490;
-  --tone-soft: #e3f4f7;
-}
-
-.ps-card[data-tone="green"] {
-  --tone: #15803d;
-  --tone-soft: #e6f6eb;
-}
-
-.ps-card[data-tone="violet"] {
-  --tone: #6d28d9;
-  --tone-soft: #f0eafd;
-}
-
 .ps-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--tone-soft);
-  color: var(--tone);
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--g-inset-2);
+  color: var(--g-ink-2);
+  transition: background 0.16s, color 0.16s;
+}
+
+.ps-card:hover:not(:disabled) .ps-icon {
+  background: var(--g-accent-soft);
+  color: var(--g-accent-ink);
 }
 
 .ps-text {
@@ -156,7 +136,7 @@ const busy = computed(() => state.creating || state.running || state.authBusy);
 
 .ps-name {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 640;
   color: var(--g-ink);
 }
 
@@ -173,8 +153,8 @@ const busy = computed(() => state.creating || state.running || state.authBusy);
   gap: 4px;
   min-height: 18px;
   font-size: 12px;
-  font-weight: 620;
-  color: var(--tone);
+  font-weight: 600;
+  color: var(--g-accent-ink);
 }
 
 @media (max-width: 1180px) {

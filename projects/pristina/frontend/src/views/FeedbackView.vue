@@ -31,15 +31,14 @@ function cellKind(c: FeedbackCell | undefined): "none" | "value" | "primary" | "
   return (c.suppression_reason ?? c.display_value).includes("complement") ? "complement" : "primary";
 }
 
-function heat(c: FeedbackCell | undefined): string {
-  if (!c || c.suppressed || c.count === null) return "transparent";
-  const share = 12 + (c.count / matrix.value.max) * 70;
-  return `color-mix(in srgb, var(--g-accent) ${share.toFixed(0)}%, var(--g-sheet))`;
-}
-
-function inkFor(c: FeedbackCell | undefined): string {
-  if (!c || c.suppressed || c.count === null) return "var(--g-ink-3)";
-  return c.count / matrix.value.max > 0.55 ? "#fff" : "var(--g-ink)";
+// Classed tiers growing toward problem hotspots (dashboard-design-skill: token+alpha, warm top tier with non-colour cue, ink text always >=4.5:1).
+function cellTier(c: FeedbackCell | undefined): "0" | "1" | "2" | "3" | "hot" {
+  if (!c || c.suppressed || c.count === null) return "0";
+  const r = c.count / matrix.value.max;
+  if (r >= 0.75) return "hot";
+  if (r >= 0.5) return "3";
+  if (r >= 0.25) return "2";
+  return "1";
 }
 </script>
 
@@ -84,6 +83,7 @@ function inkFor(c: FeedbackCell | undefined): string {
           </div>
           <ul class="fx-legend">
             <li><i class="lg-heat" />{{ t.feedback.countCol }}</li>
+            <li><i class="lg-hot" />{{ ui.legendHot }}</li>
             <li><i class="lg-primary" />{{ ui.legendPrimary }}</li>
             <li><i class="lg-comp" />{{ ui.legendComplement }}</li>
             <li><i class="lg-none">·</i>{{ ui.legendNone }}</li>
@@ -106,11 +106,12 @@ function inkFor(c: FeedbackCell | undefined): string {
                   <div
                     class="fx-cell"
                     :data-kind="cellKind(matrix.map.get(`${row.id}|${col.id}`))"
-                    :style="{ background: heat(matrix.map.get(`${row.id}|${col.id}`)), color: inkFor(matrix.map.get(`${row.id}|${col.id}`)) }"
+                    :data-tier="cellTier(matrix.map.get(`${row.id}|${col.id}`))"
                     :title="matrix.map.get(`${row.id}|${col.id}`)?.display_value"
                   >
                     <template v-if="cellKind(matrix.map.get(`${row.id}|${col.id}`)) === 'value'">
-                      {{ matrix.map.get(`${row.id}|${col.id}`)?.count }}
+                      <span class="fx-val">{{ matrix.map.get(`${row.id}|${col.id}`)?.count }}</span>
+                      <span v-if="cellTier(matrix.map.get(`${row.id}|${col.id}`)) === 'hot'" class="fx-hot-cue" aria-hidden="true">▲</span>
                     </template>
                     <template v-else-if="cellKind(matrix.map.get(`${row.id}|${col.id}`)) === 'primary'">&lt;{{ fb.suppression_k }}</template>
                     <template v-else-if="cellKind(matrix.map.get(`${row.id}|${col.id}`)) === 'complement'">
@@ -233,34 +234,69 @@ function inkFor(c: FeedbackCell | undefined): string {
 }
 
 .fx-cell {
-  display: grid;
-  place-items: center;
-  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 38px;
   min-width: 64px;
-  border-radius: 8px;
-  font-weight: 660;
+  border-radius: 9px;
+  color: var(--g-ink);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   box-shadow: inset 0 0 0 1px var(--g-line);
-  transition: background 0.3s;
+  transition: background 0.2s;
+}
+
+.fx-cell[data-tier="1"] {
+  background: color-mix(in srgb, var(--g-accent) 8%, var(--g-sheet));
+}
+
+.fx-cell[data-tier="2"] {
+  background: color-mix(in srgb, var(--g-accent) 16%, var(--g-sheet));
+}
+
+.fx-cell[data-tier="3"] {
+  background: color-mix(in srgb, var(--g-accent) 26%, var(--g-sheet));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-accent) 30%, transparent);
+}
+
+.fx-cell[data-tier="hot"] {
+  background: color-mix(in srgb, var(--g-warn-bar) 26%, var(--g-sheet));
+  box-shadow: inset 0 0 0 1px var(--g-warn-line);
+  font-weight: 700;
+}
+
+.fx-cell[data-tier="hot"] .fx-val {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fx-hot-cue {
+  font-size: 8.5px;
+  color: var(--g-warn);
 }
 
 .fx-cell[data-kind="primary"],
 .fx-cell[data-kind="complement"] {
-  background: repeating-linear-gradient(-45deg, var(--g-inset-2) 0 5px, var(--g-sheet) 5px 10px) !important;
+  background: repeating-linear-gradient(-45deg, var(--g-inset-2) 0 5px, var(--g-sheet) 5px 10px);
+  color: var(--g-ink-3);
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: 620;
   box-shadow: inset 0 0 0 1px var(--g-line-2);
 }
 
 .fx-cell[data-kind="complement"] {
-  background: repeating-linear-gradient(45deg, var(--g-warn-soft) 0 5px, var(--g-sheet) 5px 10px) !important;
-  color: var(--g-warn) !important;
+  background: repeating-linear-gradient(45deg, var(--g-warn-soft) 0 5px, var(--g-sheet) 5px 10px);
+  color: var(--g-warn);
   box-shadow: inset 0 0 0 1px var(--g-warn-line);
 }
 
 .fx-cell[data-kind="none"] {
+  border: 1px dashed var(--g-line-2);
   box-shadow: none;
-  color: var(--g-ink-4) !important;
+  color: var(--g-ink-4);
 }
 
 .fx-legend {
@@ -288,15 +324,20 @@ function inkFor(c: FeedbackCell | undefined): string {
 }
 
 .lg-heat {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--g-accent) 15%, #fff), var(--g-accent));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--g-accent) 10%, var(--g-sheet)), color-mix(in srgb, var(--g-accent) 30%, var(--g-sheet)));
+}
+
+.lg-hot {
+  background: color-mix(in srgb, var(--g-warn-bar) 30%, var(--g-sheet));
+  box-shadow: inset 0 0 0 1px var(--g-warn-line);
 }
 
 .lg-primary {
-  background: repeating-linear-gradient(-45deg, var(--g-inset-2) 0 3px, #fff 3px 6px);
+  background: repeating-linear-gradient(-45deg, var(--g-inset-2) 0 3px, var(--g-sheet) 3px 6px);
 }
 
 .lg-comp {
-  background: repeating-linear-gradient(45deg, var(--g-warn-soft) 0 3px, #fff 3px 6px);
+  background: repeating-linear-gradient(45deg, var(--g-warn-soft) 0 3px, var(--g-sheet) 3px 6px);
 }
 
 .fx-legend .lg-none {

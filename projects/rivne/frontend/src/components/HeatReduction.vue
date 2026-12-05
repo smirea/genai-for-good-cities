@@ -36,6 +36,7 @@ const candidates = computed(() =>
 );
 
 const selectedId = ref<string | null>(null);
+const hoveredKey = ref<string | null>(null);
 
 function deepest(list: typeof candidates.value): string | null {
   let best: string | null = null;
@@ -72,15 +73,17 @@ const parts = computed<Part[]>(() => {
   if (!h) return [];
   const s = t.value.scenarios;
   const raw = [
-    { key: "wall", label: s.heatBalanceWall, kwh: h.wall_delta_kwh ?? 0, color: "#b45309" },
-    { key: "roof", label: s.heatBalanceRoof, kwh: h.roof_delta_kwh ?? 0, color: "#d97706" },
-    { key: "windows", label: s.heatBalanceWindows, kwh: h.windows_delta_kwh ?? 0, color: "#f59e0b" },
-    { key: "itp", label: s.heatBalanceItp, kwh: h.itp_delta_kwh ?? 0, color: "#0e7490" },
+    { key: "wall", label: s.heatBalanceWall, kwh: h.wall_delta_kwh ?? 0, color: "var(--g-accent)" },
+    { key: "roof", label: s.heatBalanceRoof, kwh: h.roof_delta_kwh ?? 0, color: "var(--g-warn-bar)" },
+    { key: "windows", label: s.heatBalanceWindows, kwh: h.windows_delta_kwh ?? 0, color: "var(--g-heat)" },
+    { key: "itp", label: s.heatBalanceItp, kwh: h.itp_delta_kwh ?? 0, color: "var(--g-accent-2)" },
   ].filter((p) => p.kwh > 0);
   const sum = raw.reduce((acc, p) => acc + p.kwh, 0);
   const drop = h.specific_heat_before_kwh_m2 - h.specific_heat_after_kwh_m2;
   return raw.map((p) => ({ ...p, perM2: sum > 0 ? (p.kwh / sum) * drop : 0 }));
 });
+
+const hoveredPart = computed(() => parts.value.find((p) => p.key === hoveredKey.value) ?? null);
 
 const scale = computed(() => hb.value?.specific_heat_before_kwh_m2 || 1);
 
@@ -127,31 +130,47 @@ function shortTitle(s: ScenarioItem): string {
       </div>
     </header>
 
-    <div class="g-sheet-body hr-body">
-      <div class="hr-hero">
-        <div class="hr-num">
-          <span class="hr-num-label">{{ ui.before }}</span>
-          <span class="hr-num-val">{{ fmt(hb.specific_heat_before_kwh_m2, 1) }}</span>
-        </div>
-        <GIcon name="arrow-right" :size="20" class="hr-arrow" />
-        <div class="hr-num hr-num--after">
-          <span class="hr-num-label">{{ ui.after }}</span>
-          <span class="hr-num-val">{{ fmt(hb.specific_heat_after_kwh_m2, 1) }}</span>
-        </div>
-        <span class="hr-unit">kWh/m²·{{ ui.yr }}</span>
-        <span class="hr-delta">{{ reductionPct < 0 ? "−" : "+" }}{{ fmt(Math.abs(reductionPct), 1) }}%</span>
+    <div class="g-sheet-body hr-body" @pointerleave="hoveredKey = null">
+      <div class="hr-hero" aria-live="polite">
+        <template v-if="hoveredPart">
+          <div class="hr-num hr-num--after">
+            <span class="hr-num-label">{{ hoveredPart.label }}</span>
+            <span class="hr-num-val">−{{ fmt(hoveredPart.perM2, 1) }}</span>
+          </div>
+          <span class="hr-unit">kWh/m²·{{ ui.yr }}</span>
+          <span class="hr-delta">▼ {{ fmt(hoveredPart.kwh) }} kWh/{{ ui.yr }}</span>
+        </template>
+        <template v-else>
+          <div class="hr-num">
+            <span class="hr-num-label">{{ ui.before }}</span>
+            <span class="hr-num-val">{{ fmt(hb.specific_heat_before_kwh_m2, 1) }}</span>
+          </div>
+          <GIcon name="arrow-right" :size="20" class="hr-arrow" />
+          <div class="hr-num hr-num--after">
+            <span class="hr-num-label">{{ ui.after }}</span>
+            <span class="hr-num-val">{{ fmt(hb.specific_heat_after_kwh_m2, 1) }}</span>
+          </div>
+          <span class="hr-unit">kWh/m²·{{ ui.yr }}</span>
+          <span class="hr-delta">{{ reductionPct < 0 ? "▼" : "▲" }} {{ fmt(Math.abs(reductionPct), 1) }}%</span>
+        </template>
       </div>
 
       <div class="hr-bar" role="img" :aria-label="`${fmt(hb.specific_heat_before_kwh_m2, 1)} → ${fmt(hb.specific_heat_after_kwh_m2, 1)} kWh/m²`">
-        <span class="hr-seg hr-seg--remain" :style="{ width: `${(hb.specific_heat_after_kwh_m2 / scale) * 100}%` }">
+        <span
+          class="hr-seg hr-seg--remain"
+          :class="{ 'is-dim': hoveredKey !== null }"
+          :style="{ width: `${(hb.specific_heat_after_kwh_m2 / scale) * 100}%` }"
+        >
           <span class="hr-seg-label">{{ ui.remaining }}</span>
         </span>
         <span
           v-for="p in parts"
           :key="p.key"
           class="hr-seg"
+          :class="{ 'is-lit': hoveredKey === p.key, 'is-dim': hoveredKey !== null && hoveredKey !== p.key }"
           :style="{ width: `${(p.perM2 / scale) * 100}%`, '--seg': p.color }"
           :title="`${p.label}: −${fmt(p.perM2, 1)} kWh/m² · ${fmt(p.kwh)} kWh`"
+          @pointerenter="hoveredKey = p.key"
         />
       </div>
       <div class="hr-axis">
@@ -161,7 +180,16 @@ function shortTitle(s: ScenarioItem): string {
       </div>
 
       <ul class="hr-legend">
-        <li v-for="p in parts" :key="p.key" :style="{ '--seg': p.color }">
+        <li
+          v-for="p in parts"
+          :key="p.key"
+          :class="{ 'is-lit': hoveredKey === p.key, 'is-dim': hoveredKey !== null && hoveredKey !== p.key }"
+          :style="{ '--seg': p.color }"
+          tabindex="0"
+          @pointerenter="hoveredKey = p.key"
+          @focus="hoveredKey = p.key"
+          @blur="hoveredKey = null"
+        >
           <span class="hr-sw" />
           <span class="hr-leg-label">{{ p.label }}</span>
           <span class="hr-leg-val">−{{ fmt(p.perM2, 1) }}<small> kWh/m²</small></span>
@@ -277,25 +305,29 @@ function shortTitle(s: ScenarioItem): string {
   position: relative;
   min-width: 2px;
   height: 100%;
-  background: repeating-linear-gradient(-45deg, var(--seg) 0 6px, color-mix(in srgb, var(--seg) 72%, #fff) 6px 9px);
-  transition: width 0.6s var(--g-ease);
+  background: repeating-linear-gradient(-45deg, var(--seg) 0 5px, color-mix(in srgb, var(--seg) 68%, var(--g-sheet)) 5px 8px);
+  transition: width 0.35s var(--g-ease), opacity 0.14s var(--g-ease);
+}
+
+.hr-seg.is-dim {
+  opacity: 0.36;
 }
 
 .hr-seg + .hr-seg {
-  box-shadow: inset 1.5px 0 0 rgba(255, 255, 255, 0.85);
+  box-shadow: inset 1.5px 0 0 var(--g-sheet);
 }
 
 .hr-seg--remain {
   display: flex;
   align-items: center;
-  background: linear-gradient(180deg, #2a2118, #17120d);
+  background: var(--g-bar-remain);
 }
 
 .hr-seg-label {
   padding: 0 11px;
   font-size: 11.5px;
   font-weight: 620;
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--g-bar-remain-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -331,6 +363,17 @@ function shortTitle(s: ScenarioItem): string {
   border-radius: 10px;
   background: var(--g-inset);
   box-shadow: inset 0 0 0 1px var(--g-line);
+  cursor: pointer;
+  transition: opacity 0.14s var(--g-ease), box-shadow 0.14s var(--g-ease), background 0.14s var(--g-ease);
+}
+
+.hr-legend li.is-lit {
+  background: color-mix(in srgb, var(--seg) 10%, var(--g-sheet));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seg) 35%, transparent);
+}
+
+.hr-legend li.is-dim {
+  opacity: 0.48;
 }
 
 .hr-sw {

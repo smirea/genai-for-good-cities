@@ -278,7 +278,7 @@ function provValue(f: FieldProvenance): string {
 }
 
 .insp-status {
-  --tone: #a2620d;
+  --tone: var(--g-warn);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -365,7 +365,7 @@ function provValue(f: FieldProvenance): string {
 }
 
 .insp-kv dd.is-ambiguous {
-  color: #a2620d;
+  color: var(--g-warn);
 }
 
 .nowrap {
