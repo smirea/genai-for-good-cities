@@ -6,9 +6,11 @@ Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DA
 
 ---
 
-## 1. Phase-by-phase execution roadmap
+## 1. Phase-by-phase execution roadmap (Official Slide 15 schedule)
 
-### Phase 2: Collaborative Sprint with Municipality of Pristina (`PHASE2_DATA`)
+![Pristina Delivery Roadmap & Zero-Profit Budget ($40K)](assets/roadmap-budget-chart.svg)
+
+### Phase 2: Use Case Sprint with Municipality of Pristina (February – March 2027, `PHASE2_DATA`)
 
 Objective: Replace all `BUILT_SYNTHETIC` fixtures in `projects/pristina/backend/seed.py` with verified municipal schemas, official review thresholds, and signed governance gates.
 
@@ -17,7 +19,7 @@ Objective: Replace all `BUILT_SYNTHETIC` fixtures in `projects/pristina/backend/
 3. **Entity glossary and terminology validation:** Have Albanian-speaking and Serbian-speaking municipal staff verify all neighborhood aliases, stop names, and directive-validator phrase lists across Albanian (`sq`) and Serbian Cyrillic and Latin (`sr`).
 4. **DPIA and privacy sign-off:** Complete the municipal Data Protection Impact Assessment, validate GENIE.AI `pii-service` redaction on sample resident feedback records, and confirm whether optional cross-department permitting documents or approved social-media exports remain deferred beyond MVP.
 
-### Phase 3: Functional Prototype ($10,000 USD fixed grant, `PHASE2_DATA` -> `PHASE4_PILOT` readiness)
+### Phase 3: Functional Prototype (April – July 2027 · $10,000 USD fixed grant, `PHASE2_DATA` -> `PHASE4_PILOT` readiness)
 
 Objective: Deploy the containerized GENIE.AI + OPEA stack (`infra/genie-ai/docker-compose.override.yaml`) on a sovereign GPU-capable server, ingest approved Pristina municipal datasets into ArangoDB `3.11.14`, and run structured planner acceptance testing.
 
@@ -27,7 +29,7 @@ Deliverables:
 - Live vLLM inference and translation using Apache 2.0 `ibm-granite/granite-4.1-8b` evaluated on a trilingual (`sq`/`sr`/`en`) ground-truth test set with automated directive-guardrail verification and adversarial paraphrase red-teaming.
 - Planner usability validation with Mobility Department staff on desktop and tablet form factors, producing signed Monday Committee Packets and Evidence Briefs for at least three priority corridors.
 
-### Phase 4: Municipal Pilot through 31 December 2027 (up to $30,000 USD innovation award, `PHASE4_PILOT`)
+### Phase 4: Municipal Pilot & Solution Transfer (July – December 2027 · 6 months · up to $30,000 USD, `PHASE4_PILOT`)
 
 Objective: Operate a supervised pilot inside the Pristina Mobility Department from Phase 3 selection through 31 December 2027, measure real operational outcomes against pre-pilot baselines, and hand over sustainable municipal operations.
 
@@ -58,7 +60,7 @@ All figures below allocate 100% of grant funds to direct non-profit delivery exp
 
 | Category | Allocation (USD) | Specific purpose |
 | --- | ---: | --- |
-| Sovereign production hosting & encrypted backups (billed monthly at $1,200/month across up to 8 remaining pilot months through 31 Dec 2027) | $9,600 | Dedicated GPU inference node, ArangoDB/SQLite backup storage, staging environment, and TLS/monitoring operations sized to the post-Phase 3 pilot window |
+| Sovereign production hosting & encrypted backups ($1,200/mo × 6 pilot months Jul–Dec 2027 = $7,200 prod GPU + $2,400 staging, failover & backups) | $9,600 | Dedicated GPU inference node, ArangoDB/SQLite backup storage, staging environment, and TLS/monitoring operations across the 6-month Phase 4 pilot window |
 | Iterative engineering & municipal connector maintenance | $8,400 | Feed reliability updates, schema drift handling, `EntityGlossary` maintenance, and upstream GENIE.AI alignment |
 | Field validation, equity outreach & planner training | $5,500 | Non-digital rider outreach sessions to counter digital-divide underreporting, field verification support, and staff training materials in `sq` and `sr` |
 | Independent responsible AI, privacy & evaluation audit | $4,000 | Mid-pilot and end-of-pilot audits aligned with IEEE AIS Standards and NIST AI RMF covering citation faithfulness, directive-guardrail red-teaming, and DPIA compliance |

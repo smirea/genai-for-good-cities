@@ -784,7 +784,7 @@ def _draw_skopje_uhi_chart(c: Canvas, impact: list[dict[str, Any]]) -> None:
 
 def _draw_skopje_anti_greenwash_slide(c: Canvas) -> None:
     stages = [
-        ("1. Permit / DXF Intake", COL_NAVY, "mk/sq/en PDF, text, or experimental ASCII DXF (DWG → HTTP 422). Fail-closed investor PII & EMBG redaction BEFORE SQLite save."),
+        ("1. Permit / DXF Intake", COL_NAVY, "mk/sq/en PDF, text, or experimental ASCII DXF (DWG -> HTTP 415). Fail-closed investor PII & EMBG redaction BEFORE SQLite save."),
         ("2. Parcel Match & Flags", COL_BLUE, "Detects (КО, КП) ambiguity, OCR <0.75, & permit duplicates. Official Green Cadastre stays byte-identical (vN unchanged)."),
         ("3. 3-Role Approval Gate", COL_VIOLET, "Only cadastre_approver commits (403 others, 409 stale, 422 unresolved flags). Mandatory human review of ambiguity/OCR/PII."),
     ]
@@ -886,7 +886,7 @@ def _draw_skopje_crs_botany_slide(c: Canvas) -> None:
     c.setFillColor(COL_NAVY)
     c.drawString(52 + cw + 16, 244, "CAD Format Guardrails & 3-Layer QGIS Export")
     for i, (lbl, badge, bg, fg) in enumerate([
-        ("Proprietary .DWG Upload", "HTTP 422 Rejected", HexColor("#FEE2E2"), HexColor("#991B1B")),
+        ("Proprietary .DWG Upload", "HTTP 415 Rejected", HexColor("#FEE2E2"), HexColor("#991B1B")),
         ("Open ASCII .DXF Upload", "Experimental + CRS Flag", HexColor("#FEF3C7"), HexColor("#92400E")),
         ("Layer 1: Official Cadastre", "/cadastre/export.geojson", HexColor("#CCFBF1"), HexColor("#115E59")),
         ("Layers 2 & 3: Obligations + UHI", "/obligations & /priority-greening", HexColor("#E0F2FE"), HexColor("#075985")),
@@ -949,7 +949,7 @@ def generate_city_pdf_deck(city: str, out_path: Path, metrics: LiveCityMetrics, 
         _draw_metric_row(c, 226, 178, [
             (COL_BLUE, "One-Command Boot", "bun run pristina", "Starts OPEA :8101, BFF :3101 & Vue 3 UI :5101 (auto-opens browser)."),
             (COL_GREEN, "Default + Local UI", "EN | SQ | SR", "Opens in English (en) with instant Albanian & Serbian switch."),
-            (COL_VIOLET, "Automated Proof", "12 Pytest + 3 BFF", "Zero lint errors, standalone export verified, Apache-2.0 clean."),
+            (COL_VIOLET, "Automated Proof", "24 Pytest + 3 BFF", "13 Pristina + 11 overlay + 3 BFF tests, zero lint, Apache-2.0."),
             (COL_AMBER, "Committee Packet", "Trilingual PDF", "Apache-2.0 Roboto TTF renders Albanian & Serbian Cyrillic cleanly."),
         ])
         _card(c, 36, 152, PAGE_W - 72, 46, fill=HexColor("#DCFCE7"), stroke=COL_GREEN)
@@ -1030,17 +1030,17 @@ def generate_city_pdf_deck(city: str, out_path: Path, metrics: LiveCityMetrics, 
         # 10. Official Slide 15 Roadmap & Budget
         _slide_frame(c, slide_num=10, total=total, kicker="DELIVERY PLAN & ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15", title="Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover", subtitle="Phase 2 Sprint (Feb–Mar), Phase 3 Prototype ($10K, Apr–Jul), and 6-Month Phase 4 Pilot & Transfer ($30K, Jul–Dec 2027)", footer_left=foot, accent=acc, hero_bg=hero)
         _draw_roadmap_budget_slide(c, [
-            ("Core Engineering & Trilingual NLP", 4000, COL_NAVY),
-            ("EU/Municipal GPU Prototype Hosting", 2500, COL_BLUE),
-            ("Field Validation & Trilingual QA", 1500, COL_VIOLET),
-            ("Security / Pen-Test / Accessibility", 1000, COL_TEAL),
-            ("Contingency & Open-Source Packaging", 1000, COL_AMBER),
+            ("Self-Hosted GPU & App Compute (4 mo)", 3200, COL_NAVY),
+            ("Data Engineering & Trilingual QA", 2800, COL_BLUE),
+            ("Municipal Co-Design Workshops", 2200, COL_VIOLET),
+            ("Security, WCAG AA & DPIA Prep", 1200, COL_TEAL),
+            ("Contingency & Open-Source Packaging", 600, COL_AMBER),
         ], [
-            ("6-Mo Sovereign GPU + Staging ($1,200/mo+HA)", 9600, COL_NAVY),
-            ("Live Trafiku Urban GTFS/AVL Integration", 9600, COL_BLUE),
-            ("Planner Training & Committee Workshops", 4800, COL_VIOLET),
-            ("External Security & Privacy DPIA Audit", 3000, COL_TEAL),
-            ("Handover Runbooks & Solution Transfer", 3000, COL_MAGENTA),
+            ("6-Mo Sovereign GPU ($7.2K) + Staging ($2.4K)", 9600, COL_NAVY),
+            ("Iterative Eng. & Connector Maintenance", 8400, COL_BLUE),
+            ("Field Validation, Equity & Staff Training", 5500, COL_VIOLET),
+            ("Independent RAI, Privacy & Eval Audit", 4000, COL_TEAL),
+            ("Municipal IT Handover & Solution Transfer", 2500, COL_MAGENTA),
         ], "Apache-2.0 repo, Docker Compose + Keycloak realm & Mobility Dept. handover by Dec 2027.")
         c.showPage()
 
@@ -1175,17 +1175,17 @@ def generate_city_pdf_deck(city: str, out_path: Path, metrics: LiveCityMetrics, 
         # 10. Roadmap & Budget
         _slide_frame(c, slide_num=10, total=total, kicker="DELIVERY PLAN & ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15", title="Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover", subtitle="Phase 2 Sprint (Feb–Mar), Phase 3 Prototype ($10K, Apr–Jul), and 6-Month Phase 4 Pilot & Transfer ($30K, Jul–Dec 2027)", footer_left=foot, accent=acc, hero_bg=hero)
         _draw_roadmap_budget_slide(c, [
-            ("Core Engineering & DBN Calibration", 4000, COL_NAVY),
-            ("EU/Municipal GPU Prototype Hosting", 2500, COL_BLUE),
-            ("Ukrainian QA & Advisor Usability", 1500, COL_VIOLET),
-            ("OPSEC / Security / Accessibility Audit", 1000, COL_TEAL),
-            ("Contingency & Open-Source Packaging", 1000, COL_AMBER),
+            ("Engineering & Ukrainian Localization", 3600, COL_NAVY),
+            ("Sovereign GPU Cloud & Staging", 2800, COL_BLUE),
+            ("Certified Energy-Auditor Validation", 1600, COL_VIOLET),
+            ("OSBB, SME & Advisor Usability Testing", 1200, COL_TEAL),
+            ("Security, OPSEC Review & OTel Setup", 800, COL_AMBER),
         ], [
-            ("6-Mo Sovereign GPU + HA ($1,200/mo+HA)", 9600, COL_NAVY),
-            ("Rivne Office Integration & Catalogue Sync", 9600, COL_BLUE),
-            ("OSBB / SME / Advisor Training Clinics", 4800, COL_VIOLET),
-            ("Independent Security & OPSEC Review", 3000, COL_TEAL),
-            ("Handover Runbooks & Solution Transfer", 3000, COL_MAGENTA),
+            ("6-Mo Sovereign GPU ($7.2K) + HA ($2.4K)", 9600, COL_NAVY),
+            ("Pilot Ops, Quarterly Catalogue & Fixes", 8400, COL_BLUE),
+            ("Staff Training, SOPs & Co-Design Travel", 8000, COL_VIOLET),
+            ("Independent WCAG AA & OPSEC Audit", 2400, COL_TEAL),
+            ("Upstream GENIE.AI PR & Replication Kit", 1600, COL_MAGENTA),
         ], "Apache-2.0 stack, dated UAH tariff/programme catalogue & Rivne office handover by Dec 2027.")
         c.showPage()
 
@@ -1241,7 +1241,7 @@ def generate_city_pdf_deck(city: str, out_path: Path, metrics: LiveCityMetrics, 
             "SDG 11.7 & 13.1 (Urban Cooling & Green Equity): ranks 10 Skopje municipalities by UHI, canopy deficit & overdue trees.",
             "SDG 15 & 16.6 (Transparent Governance): mandatory human approval gate + immutable versioned audit ledger.",
             "Strict v1 Boundary: internal municipal staff portal only (staff_only, public_portal=false).",
-            "Open GIS Standards: rejects proprietary .DWG (HTTP 422), parses ASCII .DXF experimentally, exports RFC 7946 GeoJSON.",
+            "Open GIS Standards: rejects proprietary .DWG (HTTP 415), parses ASCII .DXF experimentally, exports RFC 7946 GeoJSON.",
         ], COL_GREEN, COL_TEAL)
         c.showPage()
 
@@ -1251,7 +1251,7 @@ def generate_city_pdf_deck(city: str, out_path: Path, metrics: LiveCityMetrics, 
             (COL_GREEN, "One-Command Boot", "bun run skopje", "Starts OPEA :8103, BFF :3103 & Vue 3 UI :5103 (auto-opens browser)."),
             (COL_BLUE, "Default + Local UI", "EN | MK | SQ", "Opens in English (en) with instant Macedonian & Albanian switch."),
             (COL_AMBER, "Approved-Only Chat", "review_status_approved", "OKF_skopje_v1 strictly blocks unreviewed permits & PII."),
-            (COL_VIOLET, "Automated Proof", "13 Pytest + 3 BFF", "Zero lint errors, standalone export verified, Apache-2.0 clean."),
+            (COL_VIOLET, "Automated Proof", "25 Pytest + 3 BFF", "14 Skopje + 11 overlay + 3 BFF tests, zero lint, Apache-2.0."),
         ])
         _card(c, 36, 152, PAGE_W - 72, 46, fill=HexColor("#DCFCE7"), stroke=COL_GREEN)
         c.setFont("Roboto-Bold", 10.0)
@@ -1320,24 +1320,24 @@ def generate_city_pdf_deck(city: str, out_path: Path, metrics: LiveCityMetrics, 
         # 10. Roadmap & Budget
         _slide_frame(c, slide_num=10, total=total, kicker="DELIVERY PLAN & ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15", title="Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover", subtitle="Phase 2 Sprint (Feb–Mar), Phase 3 Prototype ($10K, Apr–Jul), and 6-Month Phase 4 Pilot & Transfer ($30K, Jul–Dec 2027)", footer_left=foot, accent=acc, hero_bg=hero)
         _draw_roadmap_budget_slide(c, [
-            ("Core Engineering & GIS/DXF Calibration", 4000, COL_NAVY),
-            ("Municipal/EU GPU Prototype Hosting", 2500, COL_BLUE),
-            ("mk/sq Botanist & Reviewer QA", 1500, COL_VIOLET),
-            ("PII Redaction & RBAC Security Audit", 1000, COL_TEAL),
-            ("Contingency & Open-Source Packaging", 1000, COL_AMBER),
+            ("On-Site Skopje Co-Design & Usability", 3200, COL_NAVY),
+            ("Sovereign GPU Cloud & Staging (4 mo)", 2600, COL_BLUE),
+            ("OCR & GIS/CRS Validation Tooling", 2400, COL_VIOLET),
+            ("Security, OIDC Hardening & WCAG AA", 1200, COL_TEAL),
+            ("Contingency & Open-Source Packaging", 600, COL_AMBER),
         ], [
-            ("6-Mo Sovereign GPU + GIS Mirror ($1,400/mo+HA)", 11400, COL_NAVY),
-            ("Live Cadastre & QGIS Pipeline Integration", 8800, COL_BLUE),
-            ("PE Parks & GIS Staff Training Clinics", 4400, COL_VIOLET),
-            ("External Data Protection & Security Audit", 2800, COL_TEAL),
-            ("Handover Runbooks & Solution Transfer", 2600, COL_MAGENTA),
+            ("6-Mo Sovereign GPU ($8.4K) + Failover ($3K)", 11400, COL_NAVY),
+            ("Municipal IT, GIS Sync & Handover Eng.", 6800, COL_BLUE),
+            ("Bilingual Training (10 Municipalities)", 5400, COL_VIOLET),
+            ("Pilot Eval, Citation & OCR Quality Audits", 3400, COL_TEAL),
+            ("LPDP Privacy Review & Audited Reserve", 3000, COL_MAGENTA),
         ], "Apache-2.0 stack, QGIS GeoJSON connector, Keycloak realm & PE Parks handover by Dec 2027.")
         c.showPage()
 
         # 11. Team & Verification
         _slide_frame(c, slide_num=11, total=total, kicker="TEAM CAPABILITY (20%) & VERIFICATION PROOF", title="Verified Engineering Discipline & Portal-Ready Team Structure", subtitle="Automated verification proves fail-closed PII, RBAC gates, anti-greenwashing math, and standalone isolation", footer_left=foot, accent=acc, hero_bg=hero)
         _draw_two_columns(c, "Automated Quality & License Gates (PROVEN)", [
-            "13 Skopje pytest tests + 11 overlay tests + Bun BFF tests + oxlint + bun check + Vite build all green.",
+            "14 Skopje pytest tests + 11 overlay tests + 3 Bun BFF tests + oxlint + bun check + Vite build all green.",
             "Automated submission audit enforces staff_only v1, review_status_approved chat label, zero commercial vendors.",
             "Automated license audit proves 100% OSI-permissive dependencies (Apache-2.0, MIT, BSD-3-Clause).",
             "Standalone single-city export ships fresh uv.lock + bun.lock passing CI frozen installs cleanly.",

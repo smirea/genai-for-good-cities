@@ -8,9 +8,15 @@ Preparatory evidence workspace for Pristina Mobility Department planners, built 
 
 - **Primary user (staff only):** Gent, Mobility Planner at the Municipality of Pristina (`mobility_planner`), alongside read-only Mobility Analysts (`mobility_analyst`). Access mode is `staff_only`; there is no public resident application in v1.
 - **Indirect beneficiary:** Fatlume, a resident in a fast-growing edge neighborhood such as Veternik, Mati 2, or Kalabria whose walking distance to the nearest bus stop exceeds typical municipal catchment limits.
-- **Languages:** Albanian (`sq`, default), Serbian (`sr`, both Cyrillic and Latin scripts), and English (`en`).
+- **Languages:** English (`en`, default), Albanian (`sq`), and Serbian (`sr`, both Cyrillic and Latin scripts).
 - **MVP scope:** Grounded natural-language evidence retrieval over approved transit sources, clickable English single-source-of-truth and original-language source inspection, deterministic Route Review Flagging across 6 flag families (`headway_variance`, `peak_delay`, `complaint_surge`, `insufficient_evidence`, `demand_mismatch`, and `coverage_concern_demand_unknown`), immutable flag revisions with HTTP 409 optimistic concurrency, role-gated human dispositions with an append-only audit log, zero-border stop-catchment schematic, and reproducible Markdown/PDF Route Review Evidence Briefs and Monday Committee Packets.
 - **Out of initial MVP scope:** Full municipal GIS polygon layers, walking-network routing graphs, unstructured urban planning document archives, and automated passenger-counting hardware. Optional cross-department permitting retrieval is gated behind an off-by-default chat scope toggle, and unified `k >= 5` small-count suppression applies across the Resident Feedback Dashboard, route complaint totals, snapshot diffs, and edge-neighborhood flags.
+
+## Visual overview
+
+![Pristina Sovereign GENIE.AI + OPEA Architecture](submission/assets/architecture-genie-dag.svg)
+
+![Pristina Live Corridor Diagnostics & Stale-GPS Abstention](submission/assets/route-diagnostics-chart.svg)
 
 ## Architecture and ports
 
@@ -29,10 +35,11 @@ Preparatory evidence workspace for Pristina Mobility Department planners, built 
 
 ## Local quickstart
 
-Start all three local processes with one command from the repository root (`scripts/start-city.ts` sets `GENIE_AUTH_MODE=dev` automatically):
+Start all three local processes with one command from the repository root (`bun run pristina` sets `GENIE_AUTH_MODE=dev` and automatically opens `http://127.0.0.1:5101` once ready; pass `--no-open` to skip opening the browser):
 
 ```bash
-bun scripts/start-city.ts pristina
+bun run pristina            # Auto-opens http://127.0.0.1:5101 (EN default | SQ | SR)
+bun run pristina --no-open  # Start stack without opening a browser tab
 ```
 
 Or run each process explicitly in separate terminals:
@@ -62,8 +69,9 @@ If submitting Pristina to the IEEE HT and UNDP GenAI for Good Challenge, export 
 bun scripts/export-city.ts pristina --out exports/pristina
 ```
 
-## Submission dossier
+## Submission dossier & pitch deck
 
+- **12-Slide Presentation:** [Interactive HTML Deck](submission/presentation.html) · [Pure-Vector 16:9 PDF](submission/presentation.pdf)
 - [Narrative proposal](submission/narrative-proposal.md)
 - [Responsible AI and ethics framework](submission/responsible-ai-ethics.md)
 - [GENIE.AI and OPEA integration architecture](submission/genie-ai-integration.md)

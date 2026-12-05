@@ -14,7 +14,13 @@ Internal municipal staff workspace for PE Parks and Greenery (`ЈП Парков
 
 ## Languages and domain glossary
 
-The portal and `EntityGlossary` (`projects/skopje/backend/domain.py`) support Macedonian (`mk`, primary default), Albanian (`sq`, co-official first-class), and English (`en`, technical terminology).
+The portal and `EntityGlossary` (`projects/skopje/backend/domain.py`) support English (`en`, default UI language), Macedonian (`mk`, co-official), and Albanian (`sq`, co-official first-class).
+
+## Visual overview
+
+![Skopje Sovereign GENIE.AI + OPEA Architecture](submission/assets/architecture-genie-dag.svg)
+
+![Skopje Anti-Greenwashing & Human Approval Workflow](submission/assets/anti-greenwashing-workflow.svg)
 
 - All 10 constituent municipalities of the City of Skopje resolve across Macedonian Cyrillic, Macedonian Latin, and Albanian (`Центар`/`Centar`/`Qendër`, `Карпош`/`Karpoš`/`Karposh`, `Аеродром`/`Aerodrom`, `Кисела Вода`/`Kisela Voda`/`Kisella Vodë`, `Чаир`/`Čair`/`Çair`, `Гази Баба`/`Gazi Baba`/`Gazi Babë`, `Бутел`/`Butel`, `Ѓорче Петров`/`Gjorče Petrov`/`Gjorçe Petrov`, `Сарај`/`Saraj`, `Шуто Оризари`/`Šuto Orizari`/`Shuto Orizarë`), with Roman-numeral KO normalization (`Карпош I` -> `karpos 1`).
 - Botanical discipline keeps generic vernacular terms at genus rank (`липа` -> `Tilia spp.`, `платан`/`rrapi` -> `Platanus spp.`, `топола` -> `Populus spp.`), preserves explicit Latin binomials (`Tilia cordata` stays species; `чинар` -> `Platanus orientalis`), and flags ambiguous bare `костен` (`Aesculus` vs `Castanea`).
@@ -23,10 +29,11 @@ The portal and `EntityGlossary` (`projects/skopje/backend/domain.py`) support Ma
 
 ## Local ports and commands
 
-Start all three local processes with one command from the repository root (`scripts/start-city.ts` sets `GENIE_AUTH_MODE=dev` automatically):
+Start all three local processes with one command from the repository root (`bun run skopje` sets `GENIE_AUTH_MODE=dev` and automatically opens `http://127.0.0.1:5103` once ready; pass `--no-open` to skip opening the browser):
 
 ```bash
-bun scripts/start-city.ts skopje
+bun run skopje            # Auto-opens http://127.0.0.1:5103 (EN default | MK | SQ)
+bun run skopje --no-open  # Start stack without opening a browser tab
 ```
 
 Or run each service explicitly in separate terminals:
@@ -52,10 +59,11 @@ bunx oxlint projects/skopje/frontend/src
 
 The seeded Green Cadastre trees (`SKP-TREE-0001` through `SKP-TREE-0024`), green zones (`SKP-ZONE-01` through `SKP-ZONE-06`), cadastral parcels (including the collision test pair `КО Карпош 1 / КП 1234/1` and `КО Центар 1 / КП 1234/1`), obligations, and 10-municipality Urban Heat Island and Biotope layers are synthetic demonstration fixtures. Tree ID prefixes, CRS definitions, and GIS layers will be replaced by live municipal exports during Phase 2.
 
-## Submission dossier
+## Submission dossier & pitch deck
 
-All six IEEE HT x UNDP dossier files live in `projects/skopje/submission/`:
+All six IEEE HT x UNDP dossier files and 12-slide presentation assets live in `projects/skopje/submission/`:
 
+- **12-Slide Presentation:** [Interactive HTML Deck](submission/presentation.html) · [Pure-Vector 16:9 PDF](submission/presentation.pdf)
 - [Narrative proposal](submission/narrative-proposal.md)
 - [Responsible AI and ethics framework](submission/responsible-ai-ethics.md)
 - [GENIE.AI and OPEA integration architecture](submission/genie-ai-integration.md)

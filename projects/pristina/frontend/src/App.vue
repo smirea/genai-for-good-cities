@@ -530,7 +530,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="genie-shell theme-pristina">
+  <div class="genie-shell theme-transit">
     <header class="genie-header">
       <div>
         <div class="top-badges">

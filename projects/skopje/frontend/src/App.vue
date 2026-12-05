@@ -633,7 +633,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="genie-shell theme-skopje">
+  <div class="genie-shell theme-forestry">
     <header class="genie-header">
       <div class="title-block">
         <div class="top-badges">

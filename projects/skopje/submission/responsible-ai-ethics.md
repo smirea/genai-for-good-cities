@@ -9,6 +9,8 @@ This document maps concrete technical controls in `projects/skopje/` against the
 
 ## 1. Alignment with the seven official Challenge Ethics Resources (reference mapping, not certification)
 
+![Skopje Anti-Greenwashing & Human Approval Workflow](assets/anti-greenwashing-workflow.svg)
+
 | Official Challenge Ethics Resource | Principle applied to Skopje | Concrete Skopje safeguard & evidence | Residual risk & status |
 | --- | --- | --- | --- |
 | **1. IEEE Autonomous and Intelligent Systems (AIS) Standards** | Value-sensitive engineering, human agency, and structural accountability | Anti-greenwashing invariant and botanical discipline encoded structurally in database tables (`cadastre_trees` vs `obligations`) and parser rules (`BOTANICAL_TAXA`: `Tilia spp.`, `Platanus spp.`, `Populus spp.`, explicit Latin binomial preservation); approval commits Cadastre/Obligations only and never issues permitting or enforcement orders. | Approving legal role (`approver_roles`) must be confirmed by City of Skopje in Phase 2 (`PROVEN` controls; `PHASE2_DATA` role confirmation). |

@@ -1,6 +1,10 @@
 # Phase 3 Live Pitch Deck and 3-Minute Demo Script: Rivne
 
-## Part A: 10-slide pitch deck
+Presentation assets: **[Interactive 12-Slide 16:9 HTML Deck](presentation.html)** (`←`/`→`, `N` speaker notes, `G` slide overview, Print PDF) · **[Pure-Vector 16:9 PDF Deck](presentation.pdf)** (Apache-2.0 Roboto TTF with full Ukrainian Cyrillic).
+
+![Rivne Dual Owner vs. Municipal Fiscal Payback](assets/dual-payback-chart.svg)
+
+## Part A: Pitch deck narrative & slides
 
 ### Slide 1: Rivne Energy Advisory AI Assistant
 - **Headline:** Preliminary building modernization and wartime outage-resilience advisory for Rivne, Ukraine.
@@ -57,15 +61,15 @@
 
 ## Part B: 3-minute live demo script
 
-Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` automatically):
+Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` and automatically opens `http://127.0.0.1:5102` once ready; pass `--no-open` to skip opening the browser):
 
 ```bash
-bun scripts/start-city.ts rivne
+bun run rivne
 ```
 
 > **Zero-GPU local demo note:** In local zero-GPU mode, chat responses transparently badge `Mode: local-grounded` and `Translation: offline_passthrough` so judges see exact retrieval citations, DBN homoglyph resolution, and numeric traceability without GPU hosting; live vLLM (`ibm-granite/granite-4.1-8b`) activates in Phase 3.
 
-Open `http://127.0.0.1:5102` in Ukrainian (`uk`).
+`bun run rivne` automatically opens `http://127.0.0.1:5102` in English (`en`, default) with one-click switching to Ukrainian (`UK`) in the header pill bar (strictly zero `ru`).
 
 - **0:00 to 0:50 (Andriy, OSBB chair, free-text intake, hand-checkable DBN Zone I heat balance, and dual payback):**
   1. Point to the bilingual preliminary disclaimer banner and the `uk`/`en` toggle (no `ru`).

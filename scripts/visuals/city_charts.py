@@ -662,24 +662,24 @@ def build_pristina_svgs(m: LiveCityMetrics) -> dict[str, str]:
         body="\n".join(parts),
     )
 
-    # 2E. Roadmap & Budget Chart
+    # 2E. Roadmap & Budget Chart (exact match to projects/pristina/submission/pilot-and-budget-plan.md)
     svgs["roadmap-budget-chart.svg"] = _render_roadmap_budget_svg(
         city_title="Pristina¹ Transit Route Planning",
         tag_label="PHASE 3–4 PLAN · ZERO-PROFIT",
         footer_left=UNSCR_1244,
         p3_items=[
-            ("Core Engineering & Trilingual NLP", 4000, PALETTE["navy"]),
-            ("EU/Municipal GPU Prototype Hosting", 2500, PALETTE["blue"]),
-            ("Field Validation & Trilingual QA", 1500, PALETTE["violet"]),
-            ("Security / Pen-Test / Accessibility", 1000, PALETTE["teal"]),
-            ("Contingency & Open-Source Packaging", 1000, PALETTE["amber"]),
+            ("Self-Hosted GPU & App Compute (4 mo)", 3200, PALETTE["navy"]),
+            ("Data Engineering & Trilingual QA", 2800, PALETTE["blue"]),
+            ("Municipal Co-Design Workshops", 2200, PALETTE["violet"]),
+            ("Security, WCAG AA & DPIA Prep", 1200, PALETTE["teal"]),
+            ("Contingency & Open-Source Packaging", 600, PALETTE["amber"]),
         ],
         p4_items=[
-            ("6-Mo Sovereign GPU + Staging ($1,200/mo + HA)", 9600, PALETTE["navy"]),
-            ("Live Trafiku Urban GTFS/AVL Integration", 9600, PALETTE["blue"]),
-            ("Planner Training & Committee Workshops", 4800, PALETTE["violet"]),
-            ("External Security & Privacy DPIA Audit", 3000, PALETTE["teal"]),
-            ("Handover Runbooks & Solution Transfer", 3000, PALETTE["magenta"]),
+            ("6-Mo Sovereign GPU ($7.2K) + Staging ($2.4K)", 9600, PALETTE["navy"]),
+            ("Iterative Eng. & Connector Maintenance", 8400, PALETTE["blue"]),
+            ("Field Validation, Equity & Staff Training", 5500, PALETTE["violet"]),
+            ("Independent RAI, Privacy & Eval Audit", 4000, PALETTE["teal"]),
+            ("Municipal IT Handover & Solution Transfer", 2500, PALETTE["magenta"]),
         ],
         transfer_note="Apache-2.0 repo, Docker Compose + Keycloak realm, operator runbooks & Mobility Dept. handover by Dec 2027.",
     )
@@ -941,24 +941,24 @@ def build_rivne_svgs(m: LiveCityMetrics) -> dict[str, str]:
         body="\n".join(parts),
     )
 
-    # 3E. Roadmap & Budget Chart
+    # 3E. Roadmap & Budget Chart (exact match to projects/rivne/submission/pilot-and-budget-plan.md)
     svgs["roadmap-budget-chart.svg"] = _render_roadmap_budget_svg(
         city_title="Rivne Energy Advisory AI",
         tag_label="PHASE 3–4 PLAN · ZERO-PROFIT",
         footer_left="Aligned with Rivne Energy Efficiency Office & Office for Decarbonisation · Apache-2.0",
         p3_items=[
-            ("Core Engineering & DBN Calibration", 4000, PALETTE["navy"]),
-            ("EU/Municipal GPU Prototype Hosting", 2500, PALETTE["blue"]),
-            ("Ukrainian QA & Advisor Usability", 1500, PALETTE["violet"]),
-            ("OPSEC / Security / Accessibility Audit", 1000, PALETTE["teal"]),
-            ("Contingency & Open-Source Packaging", 1000, PALETTE["amber"]),
+            ("Engineering & Ukrainian Localization", 3600, PALETTE["navy"]),
+            ("Sovereign GPU Cloud & Staging", 2800, PALETTE["blue"]),
+            ("Certified Energy-Auditor Validation", 1600, PALETTE["violet"]),
+            ("OSBB, SME & Advisor Usability Testing", 1200, PALETTE["teal"]),
+            ("Security, OPSEC Review & OTel Setup", 800, PALETTE["amber"]),
         ],
         p4_items=[
-            ("6-Mo Sovereign GPU + HA ($1,200/mo + HA)", 9600, PALETTE["navy"]),
-            ("Rivne Office Integration & Catalogue Sync", 9600, PALETTE["blue"]),
-            ("OSBB / SME / Advisor Training Clinics", 4800, PALETTE["violet"]),
-            ("Independent Security & OPSEC Review", 3000, PALETTE["teal"]),
-            ("Handover Runbooks & Solution Transfer", 3000, PALETTE["magenta"]),
+            ("6-Mo Sovereign GPU ($7.2K) + HA ($2.4K)", 9600, PALETTE["navy"]),
+            ("Pilot Ops, Quarterly Catalogue & Fixes", 8400, PALETTE["blue"]),
+            ("Staff Training, SOPs & Co-Design Travel", 8000, PALETTE["violet"]),
+            ("Independent WCAG AA & OPSEC Audit", 2400, PALETTE["teal"]),
+            ("Upstream GENIE.AI PR & Replication Kit", 1600, PALETTE["magenta"]),
         ],
         transfer_note="Full Apache-2.0 stack, dated UAH tariff/programme catalogue, and advisor handover to Rivne offices by Dec 2027.",
     )
@@ -1005,7 +1005,7 @@ def build_skopje_svgs(m: LiveCityMetrics) -> dict[str, str]:
             "(КО, КП) parcel ambiguity detection + HTTP 403/409/422 approval gates",
             "Separate Obligations Register (counted_in_official_cadastre = false)",
             "EPSG:6316 → EPSG:32634 polygon-edge spatial & circumference→DBH",
-            "Experimental DXF parser + strict HTTP 422 rejection of proprietary DWG",
+            "Experimental DXF parser + strict HTTP 415 rejection of proprietary DWG",
         ],
         l4_cards=[
             ("ArangoDB 3.11.14 (Apache-2.0)", "OKF_skopje_v1 hybrid store strictly gated to review_status_approved", PALETTE["green"]),
@@ -1025,7 +1025,7 @@ def build_skopje_svgs(m: LiveCityMetrics) -> dict[str, str]:
     w, h = 1120, 560
     parts: list[str] = []
     stages = [
-        ("1. Permit / DXF Intake", PALETTE["navy"], "mk / sq / en PDF, text, or experimental DXF (DWG → HTTP 422)", "Fail-closed investor PII & EMBG scrubbed BEFORE SQLite save"),
+        ("1. Permit / DXF Intake", PALETTE["navy"], "mk / sq / en PDF, text, or experimental DXF (DWG → HTTP 415)", "Fail-closed investor PII & EMBG scrubbed BEFORE SQLite save"),
         ("2. Parcel Match & Flags", PALETTE["blue"], "Checks (КО, КП) ambiguity, OCR <0.75, & permit deduplication", "Official Green Cadastre stays byte-identical (vN unchanged)"),
         ("3. 3-Role Approval Gate", PALETTE["violet"], "Only cadastre_approver commits (403 others, 409 stale, 422 flags)", "Mandatory human edit/verify of ambiguity, OCR, & PII flags"),
     ]
@@ -1179,7 +1179,7 @@ def build_skopje_svgs(m: LiveCityMetrics) -> dict[str, str]:
     parts.append(card(574, 286, 514, 198, top_accent=PALETTE["blue"]))
     parts.append(f'<text x="594" y="316" font-size="14" font-weight="700" fill="{PALETTE["navy"]}">CAD Guardrails &amp; 3-Layer QGIS Export</text>')
     cad_rows = [
-        ("Proprietary .DWG Upload", "HTTP 422 Rejected", PALETTE["red_bg"], PALETTE["red_ink"]),
+        ("Proprietary .DWG Upload", "HTTP 415 Rejected", PALETTE["red_bg"], PALETTE["red_ink"]),
         ("Open ASCII .DXF Upload", "Experimental + CRS Flag", PALETTE["amber_bg"], PALETTE["amber_ink"]),
         ("Layer 1: Official Cadastre", "/cadastre/export.geojson", PALETTE["teal_bg"], PALETTE["teal_ink"]),
         ("Layer 2 & 3: Obligations + UHI", "/obligations & /priority-greening", PALETTE["blue_bg"], PALETTE["blue_ink"]),
@@ -1201,24 +1201,24 @@ def build_skopje_svgs(m: LiveCityMetrics) -> dict[str, str]:
         body="\n".join(parts),
     )
 
-    # 4E. Roadmap & Budget Chart
+    # 4E. Roadmap & Budget Chart (exact match to projects/skopje/submission/pilot-and-budget-plan.md)
     svgs["roadmap-budget-chart.svg"] = _render_roadmap_budget_svg(
         city_title="Skopje Green Infrastructure AI",
         tag_label="PHASE 3–4 PLAN · ZERO-PROFIT",
         footer_left="PE Parks and Greenery / City of Skopje · Strictly internal staff portal in v1 · Apache-2.0",
         p3_items=[
-            ("Core Engineering & GIS/DXF Calibration", 4000, PALETTE["navy"]),
-            ("Municipal/EU GPU Prototype Hosting", 2500, PALETTE["blue"]),
-            ("mk/sq Botanist & Reviewer QA", 1500, PALETTE["violet"]),
-            ("PII Redaction & RBAC Security Audit", 1000, PALETTE["teal"]),
-            ("Contingency & Open-Source Packaging", 1000, PALETTE["amber"]),
+            ("On-Site Skopje Co-Design & Usability", 3200, PALETTE["navy"]),
+            ("Sovereign GPU Cloud & Staging (4 mo)", 2600, PALETTE["blue"]),
+            ("OCR & GIS/CRS Validation Tooling", 2400, PALETTE["violet"]),
+            ("Security, OIDC Hardening & WCAG AA", 1200, PALETTE["teal"]),
+            ("Contingency & Open-Source Packaging", 600, PALETTE["amber"]),
         ],
         p4_items=[
-            ("6-Mo Sovereign GPU + GIS Mirror ($1,400/mo+HA)", 11400, PALETTE["navy"]),
-            ("Live Cadastre & QGIS Pipeline Integration", 8800, PALETTE["blue"]),
-            ("PE Parks & GIS Staff Training Clinics", 4400, PALETTE["violet"]),
-            ("External Data Protection & Security Audit", 2800, PALETTE["teal"]),
-            ("Handover Runbooks & Solution Transfer", 2600, PALETTE["magenta"]),
+            ("6-Mo Sovereign GPU ($8.4K) + Failover ($3K)", 11400, PALETTE["navy"]),
+            ("Municipal IT, GIS Sync & Handover Eng.", 6800, PALETTE["blue"]),
+            ("Bilingual Training (10 Municipalities)", 5400, PALETTE["violet"]),
+            ("Pilot Eval, Citation & OCR Quality Audits", 3400, PALETTE["teal"]),
+            ("LPDP Privacy Review & Audited Reserve", 3000, PALETTE["magenta"]),
         ],
         transfer_note="Full Apache-2.0 stack, QGIS GeoJSON connector, Keycloak realm, and PE Parks handover by Dec 2027.",
     )

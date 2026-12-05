@@ -23,7 +23,8 @@ Verify the exported directory (`exports/rivne/`):
 
 - [ ] Confirm `exports/rivne/projects/` contains ONLY `rivne/` (no sibling cities).
 - [ ] Confirm `exports/rivne/README.md` is the Rivne standalone README (with no broken monorepo links) and `LICENSE`, `NOTICE`, and `THIRD_PARTY.md` are at the exported root.
-- [ ] Confirm `exports/rivne/projects/rivne/city.manifest.json` lists `"supported_languages": ["uk", "en"]` (no `"ru"`).
+- [ ] Confirm `exports/rivne/projects/rivne/city.manifest.json` lists `"supported_languages": ["en", "uk"]` (`"default_language": "en"`, strictly no `"ru"`).
+- [ ] Confirm visual submission assets exist: 5 live-engine SVG charts (`assets/*.svg`), `presentation.html` (12-slide interactive deck), and `presentation.pdf` (pure-vector 16:9 PDF), and live boot works via `bun run rivne [--no-open]`.
 - [ ] Confirm `packages/zindi-assessment` is **excluded** from `exports/rivne/` by default so Zindi assessment code is never shared publicly.
 - [ ] Keep `exports/rivne/` **PRIVATE** until written confirmation via the IEEE Challenge Inquiry Form clarifies whether publishing a public repository before 13 December conflicts with Official Rules Section 16 ("has not been previously published").
 

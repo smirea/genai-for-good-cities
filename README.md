@@ -1,6 +1,19 @@
 # GenAI for Good Challenge: Cities Edition (3-City Evaluation Monorepo)
 
-Apache-2.0 monorepo implementing a wire-compatible **GENIE.AI + OPEA** overlay profile, the shared **Phase 1 Zindi Technical Assessment** pipeline, and complete, unsubmitted submission packages for all three IEEE Humanitarian Technologies x UNDP city use cases (**Pristina¹**, **Rivne**, **Skopje**).
+Apache-2.0 monorepo implementing a wire-compatible **GENIE.AI + OPEA** overlay profile, the shared **Phase 1 Zindi Technical Assessment** pipeline, and complete, unsubmitted submission packages (6-document dossiers, live-engine SVG charts, and 12-slide 16:9 HTML/PDF pitch decks) for all three IEEE Humanitarian Technologies x UNDP city use cases (**Pristina¹**, **Rivne**, **Skopje**).
+
+## Run Any City Immediately (Auto-Opens Web UI)
+
+Run one command from the repository root (`uv sync && bun install` once first). Each command boots OPEA FastAPI + Shared Bun BFF + Vue 3 SPA (with `GENIE_AUTH_MODE=dev` and **English (`en`)** as the default UI language, plus one-click local language pills) and **automatically opens the Web UI in your browser** once ready (pass `--no-open` to skip opening the browser):
+
+```bash
+bun run pristina             # Opens http://127.0.0.1:5101 (EN default | SQ | SR)
+bun run rivne                # Opens http://127.0.0.1:5102 (EN default | UK)
+bun run skopje               # Opens http://127.0.0.1:5103 (EN default | MK | SQ)
+
+# Skip auto-opening the browser:
+bun run pristina --no-open
+```
 
 > **Important (Official Rules §7 & §16):** Each team may submit **ONLY ONE** application for **ONE** Use Case. Keep this 3-city monorepo private while deciding. Once you pick one city, export ONLY that city into a standalone Apache-2.0 repository with `bun scripts/export-city.ts <pristina|rivne|skopje>` (which excludes `packages/zindi-assessment` by default to comply with Zindi private code-sharing rules). Do not publish any prototype repository publicly before submission without written organizer confirmation under Official Rules §16. Nothing in this repository has been submitted to Zindi or the IEEE Funding Portal.
 
@@ -18,13 +31,15 @@ Apache-2.0 monorepo implementing a wire-compatible **GENIE.AI + OPEA** overlay p
 
 ## Choose ONE City: Side-by-Side Comparison
 
+![GenAI for Good Cities Edition — 3-City Evaluation Matrix](docs/assets/city-rubric-comparison.svg)
+
 Full analysis and pre-submission schedule: [docs/city-comparison.md](docs/city-comparison.md) and [docs/submission-playbook.md](docs/submission-playbook.md).
 
-| City Track | Languages | Access Model (v1) | Key Verified Capabilities (`BUILT_SYNTHETIC` / `PROVEN`) | Standalone Export |
+| City Track | Languages | Pitch Deck | Key Verified Capabilities (`BUILT_SYNTHETIC` / `PROVEN`) | Standalone Export |
 | --- | --- | --- | --- | --- |
-| **[Pristina, Kosovo¹](projects/pristina/README.md):** Transit Route Planning | `sq`, `sr` (Latin+Cyrillic), `en` | `staff_only` (Mobility Dept.) | Trilingual entity-safe GENIE.AI chat, 6 deterministic flag families (`headway_variance`, `peak_delay`, `complaint_surge`, `insufficient_evidence`, `demand_mismatch`, `coverage_concern_demand_unknown`), immutable revisions with HTTP 409 CAS, dual-pass `en`/`sq`/`sr` directive guard, unified `k >= 5` suppression, Monday Committee Packet PDF, zero-border schematic | `bun scripts/export-city.ts pristina` |
-| **[Rivne, Ukraine](projects/rivne/README.md):** Energy Advisory | `uk`, `en` (no `ru`) | `public_with_staff_mode` (anonymous capability token + authenticated advisors) | Guided & free-text building profile (HOA, SME premises, municipal) rejecting industrial process audits (422), 4-tier provenance, deterministic `DBN V.2.6-31:2021` Zone I heat-balance engine with dual Owner + Municipal fiscal payback, grant sensitivity, 409 stale-report lock, profile-scoped chat with post-translation numeric check, Ukrainian Cyrillic PDF report | `bun scripts/export-city.ts rivne` |
-| **[Skopje, North Macedonia](projects/skopje/README.md):** Green Infrastructure | `mk`, `sq`, `en` | `staff_only` (PE Parks & Greenery, no public app in v1) | Macedonian/Albanian permit & experimental DXF extractor with fail-closed investor PII redaction & permit dedup, `(КО, КП)` parcel ambiguity detection, 403/409/422 approval gates keeping Cadastre byte-identical, separate anti-greenwashing Obligations register with partial-overdue tracking, transactional chat-index outbox, `EPSG:32634` polygon-edge `/spatial/near`, 3 QGIS GeoJSON layers, approved-only chat (`review_status_approved`) | `bun scripts/export-city.ts skopje` |
+| **[Pristina, Kosovo¹](projects/pristina/README.md):** Transit Route Planning | `en` (default), `sq`, `sr` (Latn+Cyrl) | [HTML](projects/pristina/submission/presentation.html) · [PDF](projects/pristina/submission/presentation.pdf) | Trilingual entity-safe GENIE.AI chat, 6 deterministic flag families (`headway_variance`, `peak_delay`, `complaint_surge`, `insufficient_evidence`, `demand_mismatch`, `coverage_concern_demand_unknown`), immutable revisions with HTTP 409 CAS, dual-pass `en`/`sq`/`sr` directive guard, unified `k >= 5` suppression, Monday Committee Packet PDF, zero-border schematic | `bun scripts/export-city.ts pristina` |
+| **[Rivne, Ukraine](projects/rivne/README.md):** Energy Advisory | `en` (default), `uk` (no `ru`) | [HTML](projects/rivne/submission/presentation.html) · [PDF](projects/rivne/submission/presentation.pdf) | Guided & free-text building profile (HOA, SME premises, municipal) rejecting industrial process audits (422), 4-tier provenance, deterministic `DBN V.2.6-31:2021` Zone I heat-balance engine with dual Owner + Municipal fiscal payback, grant sensitivity, 409 stale-report lock, profile-scoped chat with post-translation numeric check, Ukrainian Cyrillic PDF report | `bun scripts/export-city.ts rivne` |
+| **[Skopje, North Macedonia](projects/skopje/README.md):** Green Infrastructure | `en` (default), `mk`, `sq` | [HTML](projects/skopje/submission/presentation.html) · [PDF](projects/skopje/submission/presentation.pdf) | Macedonian/Albanian permit & experimental DXF extractor with fail-closed investor PII redaction & permit dedup, `(КО, КП)` parcel ambiguity detection, 403/409/422 approval gates keeping Cadastre byte-identical, separate anti-greenwashing Obligations register with partial-overdue tracking, transactional chat-index outbox, `EPSG:32634` polygon-edge `/spatial/near`, 3 QGIS GeoJSON layers, approved-only chat (`review_status_approved`) | `bun scripts/export-city.ts skopje` |
 
 ---
 
@@ -71,11 +86,12 @@ bun scripts/verify-export.ts     # exports all 3 cities into isolated temp dirs 
 ```
 
 ### Run Any City Locally (One Command)
-`scripts/start-city.ts` sets `GENIE_AUTH_MODE=dev` automatically for local testing (production deployments require `GENIE_AUTH_MODE=keycloak`):
+`bun run <city>` (backed by `scripts/start-city.ts`) sets `GENIE_AUTH_MODE=dev` automatically for local testing and opens the Web UI once all three services answer (production deployments require `GENIE_AUTH_MODE=keycloak`):
 ```bash
-bun scripts/start-city.ts pristina   # Web UI http://127.0.0.1:5101 | BFF :3101 | OPEA :8101
-bun scripts/start-city.ts rivne      # Web UI http://127.0.0.1:5102 | BFF :3102 | OPEA :8102
-bun scripts/start-city.ts skopje     # Web UI http://127.0.0.1:5103 | BFF :3103 | OPEA :8103
+bun run pristina [--no-open]   # Web UI http://127.0.0.1:5101 | BFF :3101 | OPEA :8101
+bun run rivne [--no-open]      # Web UI http://127.0.0.1:5102 | BFF :3102 | OPEA :8102
+bun run skopje [--no-open]     # Web UI http://127.0.0.1:5103 | BFF :3103 | OPEA :8103
+bun run visuals:generate       # Regenerates all 16 live-engine SVGs + 3 HTML/PDF pitch decks
 ```
 
 ### Export ONE City for Submission

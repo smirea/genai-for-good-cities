@@ -8,6 +8,8 @@ Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DA
 
 ## 1. Alignment with the seven official Challenge Ethics Resources (reference mapping, not certification)
 
+![Pristina Five-Pillar Responsible AI & Governance Matrix](assets/governance-guardrail-matrix.svg)
+
 | Official Challenge Ethics Resource | Principle applied | Concrete Pristina technical control & evidence | Residual risk & status |
 | --- | --- | --- | --- |
 | **1. IEEE Autonomous and Intelligent Systems (AIS) Standards** | Value-based design, human agency, transparency of system boundaries, and bias governance | Strict preparatory-only boundary: `RouteReviewFlag` enforces `ConfigDict(extra="forbid")` with no `proposed_action` field; dual-pass `en`/`sq`/`sr` pattern-based directive guardrail (`enforce_preparatory_only_en` + `enforce_preparatory_only_localized`); immutable flag revisions (`GET /flags/{flag_id}/revisions`) with HTTP 409 CAS on planner dispositions; clickable citations with English SSOT and original `sq`/`sr` excerpts. | Paraphrased directives outside regex patterns require Phase 4 LLM red-team review (`PROVEN` controls; `PHASE4_PILOT` red-teaming). |

@@ -42,8 +42,8 @@
   --genie-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* City-tailored civic themes */
-.theme-pristina {
+/* Domain-tailored civic themes (city-neutral names for single-city exports) */
+.theme-transit {
   --genie-hero-from: #0b1f4d;
   --genie-hero-to: #173b82;
   --genie-hero-glow: rgba(56, 189, 248, 0.26);
@@ -54,7 +54,7 @@
   --genie-primary-ink: #075985;
 }
 
-.theme-rivne {
+.theme-energy {
   --genie-hero-from: #0f2942;
   --genie-hero-to: #164e63;
   --genie-hero-glow: rgba(251, 191, 36, 0.22);
@@ -65,7 +65,7 @@
   --genie-primary-ink: #115e59;
 }
 
-.theme-skopje {
+.theme-forestry {
   --genie-hero-from: #063b2c;
   --genie-hero-to: #0d5c46;
   --genie-hero-glow: rgba(52, 211, 153, 0.24);

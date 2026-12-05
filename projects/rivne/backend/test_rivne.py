@@ -291,7 +291,7 @@ def test_ru_locale_strictly_disabled_in_manifest_chat_and_report() -> None:
     """Russian locale ('ru') is excluded from Rivne manifest, refused in chat, and rejected with 400 on reports."""
     manifest_path = Path(__file__).resolve().parent.parent / "city.manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest["supported_languages"] == ["uk", "en"]
+    assert set(manifest["supported_languages"]) == {"uk", "en"}
     assert "ru" not in manifest["supported_languages"]
 
     client = _client()

@@ -41,6 +41,16 @@ Our system is strictly an internal staff tool (`access_mode: "staff_only"` in `p
 | Separate compensatory planting accountability | `GET /api/domain/skopje/obligations` and `POST /obligations/{id}/status` (`planned -> executed -> verified`, partial-overdue shortfall tracking) + `/obligations/export.geojson` | `PROVEN` + `BUILT_SYNTHETIC` |
 | Optional 10-municipality cumulative impact and UHI view | `GET /analytics/cumulative-impact`, `/analytics/priority-greening.geojson`, and Tab 4 SVG chart badged `synthetic_demo_layers` | `BUILT_SYNTHETIC` (`PHASE2_DATA` for real GIS layers) |
 
+### UNDP Strategic Objectives & UN SDG alignment (Official Slide 7)
+
+This solution directly advances the IEEE HT x UNDP GenAI for Good Strategic Framework:
+- **UN SDGs:** **SDG 11.7** (universal access to safe, inclusive urban green spaces prioritized where heat stress is worst, e.g., `Чаир`/`Çair` at `+4.2°C`, `11.6%` canopy) and **SDG 15 / 16.6** (transparent urban forestry governance with anti-greenwashing accountability).
+- **UNDP Strategic Objectives & Accelerators:** *Healthy planet* (field-verified canopy expansion), *Effective governance* (3-role Keycloak RBAC + fail-closed PII + immutable audit log), and the *Digital & AI transformation* accelerator (100% Apache-2.0 sovereign GIS & GENIE.AI stack).
+
+![Skopje 10-Municipality Urban Heat Island & Biotope Canopy Priority](assets/uhi-priority-ranking-chart.svg)
+
+![Skopje Spatial CRS, Botanical Normalization & CAD Guardrails](assets/spatial-crs-botany-card.svg)
+
 ---
 
 ## 2. Impact potential (25%)

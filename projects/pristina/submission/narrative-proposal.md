@@ -32,6 +32,16 @@ Every MVP feature maps directly to the Pristina use case requirements:
 3. **Human-in-the-loop governance, immutable revisions, and Monday Committee Packets (`PROVEN` / `BUILT_SYNTHETIC`):** Every flag object forbids any `proposed_action` field at the Pydantic schema level (`extra="forbid"`). Re-evaluations mint immutable revisions (`GET /flags/{flag_id}/revisions`) with pinned evidence snapshots; only `mobility_planner` staff can record dispositions (`acknowledged`, `scheduled_for_review`, `needs_field_check`, `dismissed`) with HTTP 409 optimistic concurrency (`expected_revision_id`) in an append-only audit log (`mobility_analyst` uses read-only `/flags/preview` and receives HTTP 403 on write attempts). Staff export single-flag briefs or consolidated Monday Committee Packets (`GET /routes/{route_id}/brief?format=md|pdf`) with ordered stop tables and period-over-period snapshot diffs.
 4. **Explicit MVP boundary discipline (`PROVEN`):** Full municipal GIS polygon layers, walking-network routing graphs, unstructured urban planning archives, and automatic passenger-counting hardware stay outside initial MVP scope and budget. Optional cross-department permitting retrieval is implemented strictly as an off-by-default chat scope toggle (`categoryLabels: ["permitting"]`), and unified `k >= 5` small-count suppression applies across the Resident Feedback Dashboard, route complaint totals, snapshot diffs, and edge flags with an explicit digital-divide caveat.
 
+### UNDP Strategic Objectives & UN SDG alignment (Official Slide 7)
+
+This solution directly advances the IEEE HT x UNDP GenAI for Good Strategic Framework:
+- **UN SDGs:** **SDG 11.2** (equitable, accessible public transit for fast-growing peripheral neighborhoods) and **SDG 16.6** (transparent, accountable municipal institutions with immutable revision history and human approval).
+- **UNDP Strategic Objectives & Accelerators:** *Effective governance* (auditable preparatory evidence briefs), *Healthy planet* (higher public-transit modal share), and the *Digital & AI transformation* accelerator (100% Apache-2.0 sovereign municipal stack).
+
+![Pristina Live Corridor Diagnostics & Stale-GPS Abstention](assets/route-diagnostics-chart.svg)
+
+![Pristina Edge-Growth Walk Catchment & k >= 5 Privacy Suppression](assets/catchment-equity-chart.svg)
+
 ---
 
 ## 2. Impact potential (25%)

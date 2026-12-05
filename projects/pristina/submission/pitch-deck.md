@@ -1,8 +1,10 @@
 # Pitch deck and 3-minute live demo script: Pristina, Kosovo¹
 
-Ten-slide Phase 3 presentation outline plus a timed 3-minute live demo script running directly against the working Pristina backend, shared Bun BFF, and Vue 3 staff portal.
+Presentation assets: **[Interactive 12-Slide 16:9 HTML Deck](presentation.html)** (`←`/`→`, `N` speaker notes, `G` slide overview, Print PDF) · **[Pure-Vector 16:9 PDF Deck](presentation.pdf)** (Apache-2.0 Roboto TTF with Albanian diacritics & Serbian Cyrillic).
 
 Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DATA`, and `PHASE4_PILOT`.
+
+![Pristina Live Corridor Diagnostics & Stale-GPS Abstention](assets/route-diagnostics-chart.svg)
 
 ---
 
@@ -65,24 +67,24 @@ Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DA
 ### Slide 10: Team readiness and open-source handover
 - `[FILL_IN: 2 to 4 team members and core roles, without personal emails or PII in repository copy]`
 - Running code today: **24 standalone pytest tests** (13 Pristina domain + 11 shared GENIE.AI overlay) + **3 Bun BFF contract tests**, built Vue 3 SPA, every file/font/container/default model under Apache 2.0, MIT, or BSD-3-Clause (`PROVEN`).
-- Live demonstration ready now via one command (`bun scripts/start-city.ts pristina`) on ports `8101` (OPEA), `3101` (BFF), and `5101` (Vue 3 staff portal).
+- Live demonstration ready now via one command (`bun run pristina`, auto-opening `http://127.0.0.1:5101`, or `--no-open`) on ports `8101` (OPEA), `3101` (BFF), and `5101` (Vue 3 staff portal, English default with `SQ` & `SR` pills).
 - ¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).
 
 ---
 
 ## 3-minute live demo script
 
-Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` automatically):
+Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` and automatically opens `http://127.0.0.1:5101` once ready; pass `--no-open` to skip opening the browser):
 
 ```bash
-bun scripts/start-city.ts pristina
+bun run pristina
 ```
 
 > **Zero-GPU local demo note:** In local zero-GPU mode, chat responses transparently badge `Mode: local-grounded` and `Translation: offline_passthrough` so judges see exact retrieval citations, entity resolution, and deterministic guardrails without GPU hosting; live vLLM (`ibm-granite/granite-4.1-8b`) activates in Phase 3.
 
 1. **0:00 - 0:25 | Staff-only posture, trilingual parity, and preparatory banner**
-   - Open `http://127.0.0.1:5101`. Point out the `Municipal Staff Only` and `BUILT_SYNTHETIC` badges, the persistent preparatory-only banner, and the UNSCR 1244 (1999) footer.
-   - Switch UI language across **Shqip (sq)**, **Српски (sr)**, and **English (en)**, noting that chat labels and buttons localize completely.
+   - `bun run pristina` automatically opens `http://127.0.0.1:5101` in English (`en`, default). Point out the `Municipal Staff Only` and `BUILT_SYNTHETIC` badges, live KPI strip, persistent preparatory-only banner, and UNSCR 1244 (1999) footer.
+   - Click the header language pills across **EN**, **SQ** (Shqip), and **SR** (Српски), noting that chat labels and buttons localize completely.
 
 2. **0:25 - 1:10 | Tab 1 (Evidence Chat): collision safety, script parity, and scope guardrails**
    - Keep the optional `permitting` toggle **OFF** (showing MVP transit-only scope).

@@ -20,6 +20,8 @@ This document maps the Rivne Energy Advisory AI Assistant against the **seven of
 
 ## 2. Supplemental wartime OPSEC, DPG, and data-minimization protocol
 
+![Rivne SME Outage Resilience & Wartime OPSEC Safeguards](assets/sme-resilience-opsec-chart.svg)
+
 Beyond the seven Challenge resources, Rivne enforces wartime critical-infrastructure OPSEC, Ukrainian data protection principles, UNDP Digital Public Goods (DPG) permissive licensing, and EU AI Act risk-proportionate transparency:
 
 1. **No location-linked resilience aggregation (`PROVEN`).** Generator fuel consumption, critical electrical load (`kW`), and outage hours per day are stored only inside private building profiles accessed via a per-profile cryptographic capability token (`X-Capability-Token`, stored as SHA-256 hash) or authenticated municipal advisor JWT. No public list endpoint or map view aggregates outage or backup-power locations.

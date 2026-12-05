@@ -95,8 +95,19 @@ for (const city of CITIES) {
   }
 
   const subDir = join(cityDir, "submission");
+  const assetsDir = join(subDir, "assets");
+  const svgFiles = existsSync(assetsDir) ? readdirSync(assetsDir).filter((f) => f.endsWith(".svg")).sort() : [];
+  if (svgFiles.length < 5) {
+    failures.push(`${city}: expected at least 5 SVG visuals in submission/assets/, found ${svgFiles.length}`);
+  }
+  const pdfPath = join(subDir, "presentation.pdf");
+  if (!existsSync(pdfPath) || !readFileSync(pdfPath).subarray(0, 5).toString("utf8").startsWith("%PDF-")) {
+    failures.push(`${city}: missing or invalid submission/presentation.pdf`);
+  }
   const docsToAudit: Array<{ label: string; path: string; isSubmissionDoc: boolean }> = [
     ...REQUIRED_DOSSIER_FILES.map((doc) => ({ label: `submission/${doc}`, path: join(subDir, doc), isSubmissionDoc: true })),
+    { label: "submission/presentation.html", path: join(subDir, "presentation.html"), isSubmissionDoc: true },
+    ...svgFiles.map((f) => ({ label: `submission/assets/${f}`, path: join(assetsDir, f), isSubmissionDoc: false })),
     { label: "README.md", path: join(cityDir, "README.md"), isSubmissionDoc: false },
   ];
   for (const item of docsToAudit) {

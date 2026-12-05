@@ -641,7 +641,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="genie-shell theme-rivne">
+  <div class="genie-shell theme-energy">
     <header class="genie-header">
       <div>
         <div class="top-badges">

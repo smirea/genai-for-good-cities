@@ -39,7 +39,8 @@ bun scripts/audit-licenses.ts --check
 bun scripts/audit-submissions.ts --strict-final
 ```
 
-Verify live end-to-end runtime (`bun scripts/start-city.ts pristina`):
+Verify live end-to-end runtime (`bun run pristina` — auto-opens `http://127.0.0.1:5101` in English default with `SQ`/`SR` pills, or pass `--no-open`):
+- Confirm visual submission assets exist and render cleanly: 5 live-engine SVG charts (`assets/*.svg`), `presentation.html` (12-slide interactive deck), and `presentation.pdf` (pure-vector 16:9 PDF).
 - Unauthenticated `POST /api/chat` returns HTTP `401`.
 - Authenticated `POST /api/chat` (`stream: true`, `language: "sq"`) returns SSE frames ending in `data: [DONE]` with `"is_grounded": true`.
 - `POST /api/domain/pristina/flags/evaluate` (`mobility_planner` only; returns HTTP `403` for `mobility_analyst`, which uses non-persisting `POST /api/domain/pristina/flags/preview`) emits `demand_mismatch` and `insufficient_evidence` flags with `threshold_profile_status: "placeholder_not_municipal_policy"` and zero `proposed_action` fields.

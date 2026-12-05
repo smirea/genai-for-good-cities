@@ -356,7 +356,7 @@
     <h1 class="slide-title">Closing the Permit-to-Cadastre Gap Without Paper-Tree Inflation</h1>
     <p class="slide-subtitle">Connecting UNDP Strategic Objectives (Healthy Planet, Effective Governance) to PE Parks &amp; Greenery and City of Skopje GIS workflows</p>
   </header>
-  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#059669"><h3>Current Municipal Friction (Phase 1 Ground Truth)</h3><ul><li>Felling permits arrive in Macedonian &amp; Albanian PDFs or CAD files with ambiguous parcel numbers (e.g., KP 1234/1 exists in both Karpoš 1 and Centar 1) and investor PII/EMBG.</li><li>Counting promised compensatory plantings as active canopy masks real urban tree loss—especially in heat-stressed Čair (+4.2°C, 11.6% canopy) and Centar (+3.9°C, 14.2%).</li><li>Upstream ITU GENIE.AI (41 languages) omits both Macedonian (mk) and Albanian (sq).</li><li>GIS staff need metric EPSG:32634 polygon-edge queries and clean QGIS GeoJSON exports—never raw LLM guesses.</li></ul></div><div class="info-card" style="--accent:#0d9488"><h3>UNDP Framework &amp; SDG Alignment (Official Slide 7)</h3><ul><li>SDG 11.7 &amp; 13.1 (Urban Cooling &amp; Green Equity): ranks 10 Skopje municipalities by UHI delta, canopy deficit, and overdue obligations.</li><li>SDG 15 &amp; 16.6 (Transparent Environmental Governance): mandatory human approval gate + immutable versioned audit ledger.</li><li>Strict v1 Boundary: internal municipal staff portal only (`staff_only`, `public_portal=false`)—protects citizen privacy and permit review integrity.</li><li>Open-Source Interoperability: rejects proprietary .DWG cleanly (HTTP 422), parses ASCII .DXF experimentally, exports RFC 7946 GeoJSON.</li></ul></div></div></div>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#059669"><h3>Current Municipal Friction (Phase 1 Ground Truth)</h3><ul><li>Felling permits arrive in Macedonian &amp; Albanian PDFs or CAD files with ambiguous parcel numbers (e.g., KP 1234/1 exists in both Karpoš 1 and Centar 1) and investor PII/EMBG.</li><li>Counting promised compensatory plantings as active canopy masks real urban tree loss—especially in heat-stressed Čair (+4.2°C, 11.6% canopy) and Centar (+3.9°C, 14.2%).</li><li>Upstream ITU GENIE.AI (41 languages) omits both Macedonian (mk) and Albanian (sq).</li><li>GIS staff need metric EPSG:32634 polygon-edge queries and clean QGIS GeoJSON exports—never raw LLM guesses.</li></ul></div><div class="info-card" style="--accent:#0d9488"><h3>UNDP Framework &amp; SDG Alignment (Official Slide 7)</h3><ul><li>SDG 11.7 &amp; 13.1 (Urban Cooling &amp; Green Equity): ranks 10 Skopje municipalities by UHI delta, canopy deficit, and overdue obligations.</li><li>SDG 15 &amp; 16.6 (Transparent Environmental Governance): mandatory human approval gate + immutable versioned audit ledger.</li><li>Strict v1 Boundary: internal municipal staff portal only (`staff_only`, `public_portal=false`)—protects citizen privacy and permit review integrity.</li><li>Open-Source Interoperability: rejects proprietary .DWG cleanly (HTTP 415), parses ASCII .DXF experimentally, exports RFC 7946 GeoJSON.</li></ul></div></div></div>
   <footer class="slide-foot">
     <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
     <span class="slide-num">02 / 12</span>
@@ -369,7 +369,7 @@
     <h1 class="slide-title">One-Command Launch, 3-Role RBAC &amp; Approved-Only GENIE.AI Chat</h1>
     <p class="slide-subtitle">Every safety gate—fail-closed PII, 403/409/422 approval guards, transactional outbox—is proven in running code</p>
   </header>
-  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#059669"><div class="m-label">One-Command Boot</div><div class="m-val">bun run skopje</div><div class="m-sub">Boots OPEA :8103 + BFF :3103 + Vue 3 UI :5103 (auto-opens)</div></div><div class="metric-card" style="--accent:#0284c7"><div class="m-label">Default + Local UI</div><div class="m-val">EN | MK | SQ</div><div class="m-sub">Opens in English (en); one-click Macedonian &amp; Albanian switch</div></div><div class="metric-card" style="--accent:#d97706"><div class="m-label">Zero Unreviewed Chat</div><div class="m-val">review_status_approved</div><div class="m-sub">OKF_skopje_v1 strictly blocks unapproved permits &amp; PII</div></div><div class="metric-card" style="--accent:#6d28d9"><div class="m-label">Automated Proof</div><div class="m-val">13 Pytest + 3 BFF</div><div class="m-sub">Zero lint errors, standalone export verified, Apache-2.0 clean</div></div></div><div class="tag-strip"><span class="tag-box t-green"><strong>PROVEN:</strong> Fail-closed PII, (КО, КП) disambiguation, 403/409/422 gates, split registers, EPSG:32634, QGIS exports</span><span class="tag-box t-amber"><strong>BUILT_SYNTHETIC:</strong> 10-municipality UHI/biotope & permit fixtures pending Phase 2 City of Skopje GIS layers</span><span class="tag-box t-blue"><strong>PHASE4_PILOT:</strong> Live PE Parks & City GIS deployment with field verification KPIs</span></div></div>
+  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#059669"><div class="m-label">One-Command Boot</div><div class="m-val">bun run skopje</div><div class="m-sub">Boots OPEA :8103 + BFF :3103 + Vue 3 UI :5103 (auto-opens)</div></div><div class="metric-card" style="--accent:#0284c7"><div class="m-label">Default + Local UI</div><div class="m-val">EN | MK | SQ</div><div class="m-sub">Opens in English (en); one-click Macedonian &amp; Albanian switch</div></div><div class="metric-card" style="--accent:#d97706"><div class="m-label">Zero Unreviewed Chat</div><div class="m-val">review_status_approved</div><div class="m-sub">OKF_skopje_v1 strictly blocks unapproved permits &amp; PII</div></div><div class="metric-card" style="--accent:#6d28d9"><div class="m-label">Automated Proof</div><div class="m-val">25 Pytest + 3 BFF</div><div class="m-sub">14 Skopje + 11 overlay + 3 BFF tests, zero lint, Apache-2.0</div></div></div><div class="tag-strip"><span class="tag-box t-green"><strong>PROVEN:</strong> Fail-closed PII, (КО, КП) disambiguation, 403/409/422 gates, split registers, EPSG:32634, QGIS exports</span><span class="tag-box t-amber"><strong>BUILT_SYNTHETIC:</strong> 10-municipality UHI/biotope & permit fixtures pending Phase 2 City of Skopje GIS layers</span><span class="tag-box t-blue"><strong>PHASE4_PILOT:</strong> Live PE Parks & City GIS deployment with field verification KPIs</span></div></div>
   <footer class="slide-foot">
     <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
     <span class="slide-num">03 / 12</span>
@@ -454,7 +454,7 @@
 <text x="596" y="310" font-size="11.5" fill="#334155">• (КО, КП) parcel ambiguity detection + HTTP 403/409/422 approval gates</text>
 <text x="596" y="331" font-size="11.5" fill="#334155">• Separate Obligations Register (counted_in_official_cadastre = false)</text>
 <text x="596" y="352" font-size="11.5" fill="#334155">• EPSG:6316 → EPSG:32634 polygon-edge spatial &amp; circumference→DBH</text>
-<text x="596" y="373" font-size="11.5" fill="#334155">• Experimental DXF parser + strict HTTP 422 rejection of proprietary DWG</text>
+<text x="596" y="373" font-size="11.5" fill="#334155">• Experimental DXF parser + strict HTTP 415 rejection of proprietary DWG</text>
 <line x1="833" y1="230" x2="833" y2="254" stroke="#0284C7" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
 <path d="M 700 230 L 700 244 L 287 244 L 287 254" fill="none" stroke="#0284C7" stroke-width="2" marker-end="url(#arrowBlue)"/>
 <line x1="544" y1="334" x2="574" y2="334" stroke="#0D9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowTeal)"/>
@@ -546,7 +546,7 @@
 <rect x="32.0" y="100.0" width="328.0" height="5" rx="3" fill="#0B1F4D"/>
 <text x="48" y="130" font-size="13.5" font-weight="700" fill="#0B1F4D">1. Permit / DXF Intake</text>
 <text x="48.0" y="154.0" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">mk / sq / en PDF, text, or experimental</text>
-<text x="48.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">DXF (DWG → HTTP 422)</text>
+<text x="48.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">DXF (DWG → HTTP 415)</text>
 <rect x="46" y="196" width="300" height="36" rx="7" fill="#F1F5F9"/>
 <text x="54.0" y="212.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0B1F4D">Fail-closed investor PII &amp; EMBG scrubbed</text>
 <text x="54.0" y="225.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0B1F4D">BEFORE SQLite save</text>
@@ -830,7 +830,7 @@
 <rect x="574.0" y="286.0" width="514.0" height="5" rx="3" fill="#0284C7"/>
 <text x="594" y="316" font-size="14" font-weight="700" fill="#0B1F4D">CAD Guardrails &amp; 3-Layer QGIS Export</text>
 <text x="594" y="352" font-size="11.5" font-weight="600" fill="#0F172A">Proprietary .DWG Upload</text>
-<rect x="812.0" y="336.0" width="122.0" height="22.0" rx="11.0" fill="#FEE2E2"/><text x="873.0" y="351.0" text-anchor="middle" font-size="10" font-weight="700" fill="#991B1B">HTTP 422 Rejected</text>
+<rect x="812.0" y="336.0" width="122.0" height="22.0" rx="11.0" fill="#FEE2E2"/><text x="873.0" y="351.0" text-anchor="middle" font-size="10" font-weight="700" fill="#991B1B">HTTP 415 Rejected</text>
 <text x="594" y="386" font-size="11.5" font-weight="600" fill="#0F172A">Open ASCII .DXF Upload</text>
 <rect x="812.0" y="370.0" width="158.0" height="22.0" rx="11.0" fill="#FEF3C7"/><text x="891.0" y="385.0" text-anchor="middle" font-size="10" font-weight="700" fill="#92400E">Experimental + CRS Flag</text>
 <text x="594" y="420" font-size="11.5" font-weight="600" fill="#0F172A">Layer 1: Official Cadastre</text>
@@ -841,7 +841,7 @@
   <line x1="32" y1="500" x2="1088" y2="500" stroke="#E2E8F0" stroke-width="1"/>
   <text x="32" y="522" font-size="10.5" fill="#64748B">100% OSI-permissive geospatial stack (pyproj MIT, ezdxf MIT) · Ready for City of Skopje QGIS workflows</text>
   <text x="1088" y="522" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
-</svg></div><p class="stage-caption">Circumference-to-DBH (÷ π) prevents 3.14× trunk-diameter errors; proprietary .DWG rejected with HTTP 422 instructing open .DXF/GeoJSON.</p></div>
+</svg></div><p class="stage-caption">Circumference-to-DBH (÷ π) prevents 3.14× trunk-diameter errors; proprietary .DWG rejected with HTTP 415 instructing open .DXF/GeoJSON.</p></div>
   <footer class="slide-foot">
     <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
     <span class="slide-num">07 / 12</span>
@@ -945,56 +945,58 @@
 <rect x="32.0" y="206.0" width="516.0" height="5" rx="3" fill="#6D28D9"/>
 <text x="50" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 3 Prototyping Grant — $10,000 USD</text>
 <text x="50" y="255" font-size="11.5" fill="#64748B">April – July 2027 (4 months) · Zero-profit direct costs</text>
-<rect x="50.0" y="270" width="189.2" height="24" rx="4" fill="#0B1F4D"/>
-<text x="145.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,000</text>
-<rect x="241.2" y="270" width="117.5" height="24" rx="4" fill="#0284C7"/>
-<text x="301.0" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,500</text>
-<rect x="360.7" y="270" width="69.7" height="24" rx="4" fill="#6D28D9"/>
-<text x="396.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$1,500</text>
-<rect x="432.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
-<rect x="480.2" y="270" width="45.8" height="24" rx="4" fill="#D97706"/>
+<rect x="50.0" y="270" width="151.0" height="24" rx="4" fill="#0B1F4D"/>
+<text x="126.5" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$3,200</text>
+<rect x="203.0" y="270" width="122.3" height="24" rx="4" fill="#0284C7"/>
+<text x="265.1" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,600</text>
+<rect x="327.2" y="270" width="112.7" height="24" rx="4" fill="#6D28D9"/>
+<text x="384.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,400</text>
+<rect x="442.0" y="270" width="55.4" height="24" rx="4" fill="#0D9488"/>
+<text x="470.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$1,200</text>
+<rect x="499.3" y="270" width="26.7" height="24" rx="4" fill="#D97706"/>
 <rect x="50" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
-<text x="70" y="316" font-size="11.5" fill="#0F172A">Core Engineering &amp; GIS/DXF Calibration</text>
-<text x="528" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,000 (40%)</text>
+<text x="70" y="316" font-size="11.5" fill="#0F172A">On-Site Skopje Co-Design &amp; Usability</text>
+<text x="528" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,200 (32%)</text>
 <rect x="50" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
-<text x="70" y="343" font-size="11.5" fill="#0F172A">Municipal/EU GPU Prototype Hosting</text>
-<text x="528" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,500 (25%)</text>
+<text x="70" y="343" font-size="11.5" fill="#0F172A">Sovereign GPU Cloud &amp; Staging (4 mo)</text>
+<text x="528" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,600 (26%)</text>
 <rect x="50" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
-<text x="70" y="370" font-size="11.5" fill="#0F172A">mk/sq Botanist &amp; Reviewer QA</text>
-<text x="528" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,500 (15%)</text>
+<text x="70" y="370" font-size="11.5" fill="#0F172A">OCR &amp; GIS/CRS Validation Tooling</text>
+<text x="528" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,400 (24%)</text>
 <rect x="50" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
-<text x="70" y="397" font-size="11.5" fill="#0F172A">PII Redaction &amp; RBAC Security Audit</text>
-<text x="528" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<text x="70" y="397" font-size="11.5" fill="#0F172A">Security, OIDC Hardening &amp; WCAG AA</text>
+<text x="528" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,200 (12%)</text>
 <rect x="50" y="414" width="12" height="12" rx="3" fill="#D97706"/>
 <text x="70" y="424" font-size="11.5" fill="#0F172A">Contingency &amp; Open-Source Packaging</text>
-<text x="528" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<text x="528" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$600 (6%)</text>
 <rect x="572.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
 <rect x="572.0" y="206.0" width="516.0" height="5" rx="3" fill="#A21CAF"/>
 <text x="590" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 4 Pilot &amp; Transfer Award — $30,000 USD</text>
 <text x="590" y="255" font-size="11.5" fill="#64748B">July – December 2027 (6 months) · Solution Transfer to City</text>
 <rect x="590.0" y="270" width="179.6" height="24" rx="4" fill="#0B1F4D"/>
 <text x="680.8" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$11,400</text>
-<rect x="771.6" y="270" width="138.2" height="24" rx="4" fill="#0284C7"/>
-<text x="841.7" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$8,800</text>
-<rect x="911.9" y="270" width="68.1" height="24" rx="4" fill="#6D28D9"/>
-<text x="946.9" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,400</text>
-<rect x="982.0" y="270" width="42.6" height="24" rx="4" fill="#0D9488"/>
-<rect x="1026.6" y="270" width="39.4" height="24" rx="4" fill="#A21CAF"/>
+<rect x="771.6" y="270" width="106.3" height="24" rx="4" fill="#0284C7"/>
+<text x="825.8" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$6,800</text>
+<rect x="880.0" y="270" width="84.0" height="24" rx="4" fill="#6D28D9"/>
+<text x="923.0" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$5,400</text>
+<rect x="966.0" y="270" width="52.2" height="24" rx="4" fill="#0D9488"/>
+<text x="993.1" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$3,400</text>
+<rect x="1020.2" y="270" width="45.8" height="24" rx="4" fill="#A21CAF"/>
 <rect x="590" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
-<text x="610" y="316" font-size="11.5" fill="#0F172A">6-Mo Sovereign GPU + GIS Mirror ($1,400/mo+HA)</text>
+<text x="610" y="316" font-size="11.5" fill="#0F172A">6-Mo Sovereign GPU ($8.4K) + Failover ($3K)</text>
 <text x="1068" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$11,400 (38%)</text>
 <rect x="590" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
-<text x="610" y="343" font-size="11.5" fill="#0F172A">Live Cadastre &amp; QGIS Pipeline Integration</text>
-<text x="1068" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$8,800 (29%)</text>
+<text x="610" y="343" font-size="11.5" fill="#0F172A">Municipal IT, GIS Sync &amp; Handover Eng.</text>
+<text x="1068" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$6,800 (23%)</text>
 <rect x="590" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
-<text x="610" y="370" font-size="11.5" fill="#0F172A">PE Parks &amp; GIS Staff Training Clinics</text>
-<text x="1068" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,400 (15%)</text>
+<text x="610" y="370" font-size="11.5" fill="#0F172A">Bilingual Training (10 Municipalities)</text>
+<text x="1068" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$5,400 (18%)</text>
 <rect x="590" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
-<text x="610" y="397" font-size="11.5" fill="#0F172A">External Data Protection &amp; Security Audit</text>
-<text x="1068" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,800 (9%)</text>
+<text x="610" y="397" font-size="11.5" fill="#0F172A">Pilot Eval, Citation &amp; OCR Quality Audits</text>
+<text x="1068" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,400 (11%)</text>
 <rect x="590" y="414" width="12" height="12" rx="3" fill="#A21CAF"/>
-<text x="610" y="424" font-size="11.5" fill="#0F172A">Handover Runbooks &amp; Solution Transfer</text>
-<text x="1068" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,600 (9%)</text>
+<text x="610" y="424" font-size="11.5" fill="#0F172A">LPDP Privacy Review &amp; Audited Reserve</text>
+<text x="1068" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,000 (10%)</text>
 <rect x="32.0" y="470.0" width="1056.0" height="40.0" rx="8" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" filter="url(#cardShadow)"/>
 <text x="50" y="494" font-size="11.5" font-weight="700" fill="#115E59">Solution Transfer Guarantee: Full Apache-2.0 stack, QGIS GeoJSON connector, Keycloak realm, and PE Parks handover by Dec 2027.</text>
 
@@ -1014,7 +1016,7 @@
     <h1 class="slide-title">Verified Engineering Discipline &amp; Portal-Ready Team Structure</h1>
     <p class="slide-subtitle">Automated verification suite proves fail-closed PII, RBAC gates, anti-greenwashing math, and standalone isolation</p>
   </header>
-  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#047857"><h3>Automated Quality &amp; License Gates (PROVEN)</h3><ul><li>13 Skopje pytest tests + 11 overlay tests + Bun BFF contract tests + oxlint + bun check + Vite build all green.</li><li>Automated submission audit enforces staff_only v1, review_status_approved chat label, zero commercial vendors, zero PII.</li><li>Automated license notice verification proves 100% OSI-permissive dependencies (Apache-2.0, MIT, BSD-3-Clause).</li><li>Standalone single-city export ships locked uv.lock + bun.lock passing CI frozen installs cleanly.</li></ul></div><div class="info-card" style="--accent:#0284c7"><h3>Team Roles &amp; Municipal Readiness (Complete in IEEE Portal)</h3><ul><li>[FILL_IN: Lead AI &amp; Systems Architect — GENIE.AI/OPEA, FastAPI, sovereign GPU &amp; Keycloak 3-role RBAC]</li><li>[FILL_IN: Geospatial &amp; Urban Forestry Data Lead — pyproj/QGIS, DXF/GeoJSON pipelines &amp; mk/sq QA]</li><li>[FILL_IN: Optional Local Forestry/GIS Advisor — PE Parks &amp; Greenery / City of Skopje liaison]</li><li>Phase 1 Zindi Technical Assessment gate prepared with &lt;=3.0B compliant reproducible pipeline.</li></ul></div></div></div>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#047857"><h3>Automated Quality &amp; License Gates (PROVEN)</h3><ul><li>14 Skopje pytest tests + 11 overlay tests + 3 Bun BFF contract tests + oxlint + bun check + Vite build all green.</li><li>Automated submission audit enforces staff_only v1, review_status_approved chat label, zero commercial vendors, zero PII.</li><li>Automated license notice verification proves 100% OSI-permissive dependencies (Apache-2.0, MIT, BSD-3-Clause).</li><li>Standalone single-city export ships locked uv.lock + bun.lock passing CI frozen installs cleanly.</li></ul></div><div class="info-card" style="--accent:#0284c7"><h3>Team Roles &amp; Municipal Readiness (Complete in IEEE Portal)</h3><ul><li>[FILL_IN: Lead AI &amp; Systems Architect — GENIE.AI/OPEA, FastAPI, sovereign GPU &amp; Keycloak 3-role RBAC]</li><li>[FILL_IN: Geospatial &amp; Urban Forestry Data Lead — pyproj/QGIS, DXF/GeoJSON pipelines &amp; mk/sq QA]</li><li>[FILL_IN: Optional Local Forestry/GIS Advisor — PE Parks &amp; Greenery / City of Skopje liaison]</li><li>Phase 1 Zindi Technical Assessment gate prepared with &lt;=3.0B compliant reproducible pipeline.</li></ul></div></div></div>
   <footer class="slide-foot">
     <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
     <span class="slide-num">11 / 12</span>

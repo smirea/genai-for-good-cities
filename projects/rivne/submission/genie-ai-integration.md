@@ -38,6 +38,8 @@ While the shared registry carries the full multilingual set for upstream compati
 
 ## 3. End-to-end OPEA DAG and domain architecture
 
+![Rivne Sovereign GENIE.AI + OPEA Architecture](assets/architecture-genie-dag.svg)
+
 ```text
 Vue 3 SPA (projects/rivne/frontend, port 5102)
     |  (uk / en, WCAG 2.1 AA target, GenieChatPanel + 4 workflow tabs)

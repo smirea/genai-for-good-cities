@@ -34,6 +34,16 @@ Rivne faces two converging pressures on its residential, small-business, and mun
 - **Impartial public advisory (`PROVEN`).** Neither the catalogue, seed corpus, nor UI names or ranks commercial banks, equipment brands, suppliers, or contractors.
 - **Ukrainian and English only (`PROVEN`).** `city.manifest.json` restricts `supported_languages` to `["uk", "en"]`. Any request for `ru` returns HTTP 400 at the BFF and OPEA across chat, translation (both source and target), and report endpoints.
 
+### UNDP Strategic Objectives & UN SDG alignment (Official Slide 7)
+
+This solution directly advances the IEEE HT x UNDP GenAI for Good Strategic Framework:
+- **UN SDGs:** **SDG 7.3** (doubling the rate of improvement in building energy efficiency via `DBN V.2.6-31:2021` Zone I retrofits cutting heating intensity `149.5 -> 89.3 kWh/m²·yr`, `-40.3%`) and **SDG 13.1** (wartime grid resilience and diesel displacement for local SMEs).
+- **UNDP Strategic Objectives & Accelerators:** *Crisis resilience* (OPSEC-safe outage autonomy modeling), *Healthy planet* (`-62.0 t CO₂/yr` on OSBB deep retrofit), and the *Sustainable finance* accelerator (dual Owner + Municipal fiscal payback unlocking `Energodim` co-financing).
+
+![Rivne Dual Owner vs. Municipal Fiscal Payback](assets/dual-payback-chart.svg)
+
+![Rivne DBN V.2.6-31:2021 Heat-Balance Waterfall](assets/dbn-heat-balance-waterfall.svg)
+
 ---
 
 ## 2. Impact potential (25%)

@@ -8,9 +8,11 @@
 
 ---
 
-## 1. Phased delivery roadmap (Phase 2 through 31 December 2027)
+## 1. Phased delivery roadmap (Official Slide 15 schedule: Phase 2 through 31 December 2027)
 
-### Phase 2: Co-design sprint with PE Parks and Greenery and City of Skopje (`PHASE2_DATA`)
+![Skopje Delivery Roadmap & Zero-Profit Budget ($40K)](assets/roadmap-budget-chart.svg)
+
+### Phase 2: Use Case Sprint with PE Parks and Greenery and City of Skopje (February – March 2027, `PHASE2_DATA`)
 
 No grant disbursement occurs in Phase 2. The sprint resolves five open technical and governance inputs needed before live municipal data enters the system:
 
@@ -20,7 +22,7 @@ No grant disbursement occurs in Phase 2. The sprint resolves five open technical
 4. **Verify UHI and Biotope layer licensing:** Confirm municipal data-sharing terms for real Urban Heat Island and Biotope layers replacing `synthetic_demo_layers` in Tab 4 (`PHASE2_DATA`).
 5. **Validate trilingual terminology & PII allowlist:** Review the 10-municipality `EntityGlossary`, `ДУП`/`ГУП` scope notices, PII redaction allowlist, and botanical taxon table (`Tilia spp.`, `Platanus spp.`, `Platanus orientalis`, `Populus spp.`, `Aesculus` vs `Castanea`) with PE Parks and Greenery arborists (`PHASE2_DATA`).
 
-### Phase 3: Production-grade prototype ($10,000 USD fixed grant)
+### Phase 3: Production-grade prototype (April – July 2027 · $10,000 USD fixed grant)
 
 Deliverables within the Phase 3 window:
 
@@ -30,7 +32,7 @@ Deliverables within the Phase 3 window:
 4. Validate QGIS round-trip import of all 3 RFC 7946 GeoJSON layers (`/cadastre/export.geojson`, `/obligations/export.geojson`, `/analytics/priority-greening.geojson`) with PE Parks and Greenery GIS staff.
 5. Prepare live Phase 3 pitch demo and submit `infra/genie-ai/patches/0001-add-sq-sr-uk-mk-language-registry.patch` upstream to ITU GENIE.AI.
 
-### Phase 4: Controlled municipal pilot through 31 December 2027 (up to $30,000 USD)
+### Phase 4: Controlled municipal pilot & Solution Transfer (July – December 2027 · 6 months · up to $30,000 USD)
 
 Phased to fit the remaining calendar window from Phase 3 selection through 31 December 2027:
 
@@ -60,7 +62,7 @@ All figures are non-profit direct cost estimates in USD with zero profit margin;
 
 | Line item | Cost (USD) | Scope and basis |
 | --- | ---: | --- |
-| Sovereign GPU & staging/production infrastructure (billed monthly at $1,425/month across up to 8 remaining pilot months through 31 Dec 2027) | $11,400 | Dedicated European GPU host (`vllm/vllm-openai:v0.29.0` + `arangodb:3.11.14` + `quay.io/keycloak/keycloak:26.8.2` + `otel/opentelemetry-collector-contrib:0.152.0` + `victoriametrics/victoria-metrics:v1.138.0` + `victoriametrics/victoria-traces:v0.9.2`), encrypted backups, and failover staging sized to the post-Phase 3 pilot window |
+| Sovereign GPU & staging/production infrastructure ($1,400/mo × 6 pilot months Jul–Dec 2027 = $8,400 prod GPU + $3,000 failover staging & GIS mirror backups) | $11,400 | Dedicated European GPU host (`vllm/vllm-openai:v0.29.0` + `arangodb:3.11.14` + `quay.io/keycloak/keycloak:26.8.2` + `otel/opentelemetry-collector-contrib:0.152.0` + `victoriametrics/victoria-metrics:v1.138.0` + `victoriametrics/victoria-traces:v0.9.2`), encrypted backups, and GIS failover staging across the 6-month Phase 4 pilot window |
 | Municipal IT integration, GIS sync & handover engineering | $6,800 | Connectors between Green Cadastre GeoJSON/PostGIS exports, municipal OIDC directory, and automated backup scripts |
 | Bilingual staff training and field-verification workshops (10 municipalities) | $5,400 | On-site training in Skopje for PE Parks and Greenery specialists, GIS planners, and approving authorities; printed/digital `mk` and `sq` manuals |
 | Pilot evaluation, RAGAS / citation quality audits & OCR error review | $3,400 | Quarterly accuracy audits measuring reviewer override rates, abstention rates, and multilingual parity across `mk` and `sq` |

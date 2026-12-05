@@ -39,7 +39,8 @@ Run these commands inside the repository root (and re-run inside the exported si
 - [ ] Frontend lint and typecheck clean: `bunx oxlint projects/skopje/frontend/src && bun run typecheck` (0 errors)
 - [ ] License audit clean (Official Rules Section 9, zero GPL/AGPL/LGPL): `bun scripts/audit-licenses.ts --check`
 - [ ] Submission compliance audit clean (Official Rules Sections 7, 16B, 16E automated checks): `bun scripts/audit-submissions.ts --strict-final`
-- [ ] Live end-to-end smoke check passed (`bun scripts/start-city.ts skopje`: 401 unauth, ambiguous `КП 1234/1`, 403/422/409 byte-identical Cadastre, 200 approve -> obligations only + transactional chat outbox, 3 QGIS RFC 7946 GeoJSON layers, `EPSG:32634` `/spatial/near`, reviewed `/api/chat` citation).
+- [ ] Visual submission assets verified: 5 live-engine SVG charts (`assets/*.svg`), `presentation.html` (12-slide interactive deck), and `presentation.pdf` (pure-vector 16:9 PDF).
+- [ ] Live end-to-end smoke check passed (`bun run skopje [--no-open]`: auto-opens `http://127.0.0.1:5103` in English default with `MK`/`SQ` pills; 401 unauth, ambiguous `КП 1234/1`, 403/422/409 byte-identical Cadastre, 200 approve -> obligations only + transactional chat outbox, 3 QGIS RFC 7946 GeoJSON layers, `EPSG:32634` `/spatial/near`, reviewed `/api/chat` citation).
 
 ---
 

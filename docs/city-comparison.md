@@ -14,6 +14,8 @@
 
 ## Side-by-Side Comparison Matrix
 
+![GenAI for Good Cities Edition — 3-City Evaluation Matrix](assets/city-rubric-comparison.svg)
+
 | Dimension | Track 1: Pristina, Kosovo¹ (Transit Route Planning) | Track 2: Rivne, Ukraine (Energy Advisory) | Track 3: Skopje, North Macedonia (Green Infrastructure) |
 | --- | --- | --- | --- |
 | **Core Problem** | Synthesizing bus schedules, traffic/GPS/IoT feeds, and resident complaints into preparatory route-review flags, immutable revisions, and Monday Committee Packets | Guiding HOAs (ОСББ), residents, and SMEs from guided/free-text building profiles to deterministic DBN V.2.6-31 Zone I heat-balance scenarios, financing notes, and PDF reports | Extracting structured tree/planting obligations from Macedonian/Albanian permits, matching to Green Cadastre GIS (`EPSG:32634`), and gating updates behind expert approval |

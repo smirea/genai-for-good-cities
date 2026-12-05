@@ -8,6 +8,8 @@ Claims tags follow the dossier standard: `PROVEN`, `BUILT_SYNTHETIC`, `PHASE2_DA
 
 ## 1. End-to-end OPEA microservice DAG
 
+![Pristina Sovereign GENIE.AI + OPEA Architecture](assets/architecture-genie-dag.svg)
+
 Natural-language evidence retrieval runs through the standard GENIE.AI `/api/chat` to `/v1/chatqna` path without altering the upstream retrieval contract (`PROVEN`). Deterministic route metrics, 6-family review flagging, immutable revisions, RBAC dispositions, zero-border spatial corridors, snapshot diffs, and PDF/Markdown Briefs & Monday Committee Packets run beside it under `/api/domain/pristina/*`.
 
 ```text

@@ -1,7 +1,9 @@
 # Phase 3 Pitch Deck and Live Demo Script: Skopje
 
 **Use case:** Skopje, North Macedonia (Green Infrastructure AI Assistant)
-**Format:** 10-slide presentation + 3-minute live demo running on the working GENIE.AI + OPEA stack
+**Presentation assets:** **[Interactive 12-Slide 16:9 HTML Deck](presentation.html)** (`←`/`→`, `N` speaker notes, `G` slide overview, Print PDF) · **[Pure-Vector 16:9 PDF Deck](presentation.pdf)** (Apache-2.0 Roboto TTF with full Macedonian Cyrillic & Albanian).
+
+![Skopje 10-Municipality Urban Heat Island & Biotope Canopy Priority](assets/uhi-priority-ranking-chart.svg)
 
 ---
 
@@ -68,18 +70,18 @@
 
 ## 3-minute live demo script
 
-Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` automatically):
+Pre-demo startup (one command from repository root; sets `GENIE_AUTH_MODE=dev` and automatically opens `http://127.0.0.1:5103` once ready; pass `--no-open` to skip opening the browser):
 
 ```bash
-bun scripts/start-city.ts skopje
+bun run skopje
 ```
 
 > **Zero-GPU local demo note:** In local zero-GPU mode, chat responses transparently badge `Mode: local-grounded` and `Translation: offline_passthrough` so judges see exact `review_status_approved` gating, citations, and Macedonian/Albanian `EntityGlossary` resolution without GPU hosting; live vLLM (`ibm-granite/granite-4.1-8b`) activates in Phase 3.
 
-Open `http://127.0.0.1:5103`:
+`bun run skopje` automatically opens `http://127.0.0.1:5103` in English (`en`, default):
 
 1. **0:00 to 0:30: Staff-only posture, trilingual parity, and 3 QGIS GeoJSON layers (`Tab 1`).**
-   - Show the header badge `Internal Municipal Staff Portal Only (No Public App in v1)` and switch interface language across `Македонски (mk)`, `Shqip (sq)`, and `English (en)`.
+   - Show the header badge `Internal Municipal Staff Portal Only (No Public App in v1)`, live Cadastre Integrity KPI strip, and click header language pills across **EN**, **MK** (`Македонски`), and **SQ** (`Shqip`).
    - Point out Cadastre version `v1`, the three separate QGIS RFC 7946 GeoJSON buttons (**Cadastre GeoJSON**, **Obligations GeoJSON**, **Priority GeoJSON**), and click **Audit Log** to show the append-only audit drawer.
 2. **0:30 to 1:15: Extraction, fail-closed PII redaction, parcel collision, and CAD license boundary (`Tab 1`).**
    - Click **Test DWG -> 415 GPL Block** to show immediate HTTP 415 rejection of GPL/proprietary DWG, and **Demo DXF (MIT ezdxf)** to show experimental DXF extraction.

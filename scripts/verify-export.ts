@@ -74,6 +74,7 @@ for (const city of cities) {
       ".toml",
       ".txt",
       ".html",
+      ".svg",
       ".css",
       ".ipynb",
       ".example",
@@ -151,6 +152,25 @@ for (const city of cities) {
     const rootReadme = readFileSync(join(tmp, "README.md"), "utf8");
     if (rootReadme.includes("scripts/export-city.ts")) {
       throw new Error(`Exported root README for ${city} still references unavailable scripts/export-city.ts`);
+    }
+    for (const m of rootReadme.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
+      const imgRel = m[1]!;
+      if (!imgRel.startsWith("http") && !existsSync(join(tmp, imgRel))) {
+        throw new Error(`Exported root README for ${city} has broken image link: ${imgRel}`);
+      }
+    }
+    const expSubDir = join(tmp, "projects", city, "submission");
+    const expAssetsDir = join(expSubDir, "assets");
+    const expSvgs = existsSync(expAssetsDir) ? readdirSync(expAssetsDir).filter((f) => f.endsWith(".svg")) : [];
+    if (expSvgs.length < 5) {
+      throw new Error(`Export for ${city} missing expected 5 SVG visuals (found ${expSvgs.length})`);
+    }
+    if (!existsSync(join(expSubDir, "presentation.html"))) {
+      throw new Error(`Export for ${city} missing submission/presentation.html`);
+    }
+    const expPdfPath = join(expSubDir, "presentation.pdf");
+    if (!existsSync(expPdfPath) || !readFileSync(expPdfPath).subarray(0, 5).toString("utf8").startsWith("%PDF-")) {
+      throw new Error(`Export for ${city} missing or invalid submission/presentation.pdf`);
     }
 
     // Run the exact CI frozen installs + lint + typecheck + tests + frontend build + audits.

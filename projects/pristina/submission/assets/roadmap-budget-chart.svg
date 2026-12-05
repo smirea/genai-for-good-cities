@@ -68,56 +68,58 @@
 <rect x="32.0" y="206.0" width="516.0" height="5" rx="3" fill="#6D28D9"/>
 <text x="50" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 3 Prototyping Grant — $10,000 USD</text>
 <text x="50" y="255" font-size="11.5" fill="#64748B">April – July 2027 (4 months) · Zero-profit direct costs</text>
-<rect x="50.0" y="270" width="189.2" height="24" rx="4" fill="#0B1F4D"/>
-<text x="145.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,000</text>
-<rect x="241.2" y="270" width="117.5" height="24" rx="4" fill="#0284C7"/>
-<text x="301.0" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,500</text>
-<rect x="360.7" y="270" width="69.7" height="24" rx="4" fill="#6D28D9"/>
-<text x="396.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$1,500</text>
-<rect x="432.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
-<rect x="480.2" y="270" width="45.8" height="24" rx="4" fill="#D97706"/>
+<rect x="50.0" y="270" width="151.0" height="24" rx="4" fill="#0B1F4D"/>
+<text x="126.5" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$3,200</text>
+<rect x="203.0" y="270" width="131.8" height="24" rx="4" fill="#0284C7"/>
+<text x="269.9" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,800</text>
+<rect x="336.8" y="270" width="103.2" height="24" rx="4" fill="#6D28D9"/>
+<text x="389.4" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,200</text>
+<rect x="442.0" y="270" width="55.4" height="24" rx="4" fill="#0D9488"/>
+<text x="470.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$1,200</text>
+<rect x="499.3" y="270" width="26.7" height="24" rx="4" fill="#D97706"/>
 <rect x="50" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
-<text x="70" y="316" font-size="11.5" fill="#0F172A">Core Engineering &amp; Trilingual NLP</text>
-<text x="528" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,000 (40%)</text>
+<text x="70" y="316" font-size="11.5" fill="#0F172A">Self-Hosted GPU &amp; App Compute (4 mo)</text>
+<text x="528" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,200 (32%)</text>
 <rect x="50" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
-<text x="70" y="343" font-size="11.5" fill="#0F172A">EU/Municipal GPU Prototype Hosting</text>
-<text x="528" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,500 (25%)</text>
+<text x="70" y="343" font-size="11.5" fill="#0F172A">Data Engineering &amp; Trilingual QA</text>
+<text x="528" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,800 (28%)</text>
 <rect x="50" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
-<text x="70" y="370" font-size="11.5" fill="#0F172A">Field Validation &amp; Trilingual QA</text>
-<text x="528" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,500 (15%)</text>
+<text x="70" y="370" font-size="11.5" fill="#0F172A">Municipal Co-Design Workshops</text>
+<text x="528" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,200 (22%)</text>
 <rect x="50" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
-<text x="70" y="397" font-size="11.5" fill="#0F172A">Security / Pen-Test / Accessibility</text>
-<text x="528" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<text x="70" y="397" font-size="11.5" fill="#0F172A">Security, WCAG AA &amp; DPIA Prep</text>
+<text x="528" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,200 (12%)</text>
 <rect x="50" y="414" width="12" height="12" rx="3" fill="#D97706"/>
 <text x="70" y="424" font-size="11.5" fill="#0F172A">Contingency &amp; Open-Source Packaging</text>
-<text x="528" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<text x="528" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$600 (6%)</text>
 <rect x="572.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
 <rect x="572.0" y="206.0" width="516.0" height="5" rx="3" fill="#A21CAF"/>
 <text x="590" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 4 Pilot &amp; Transfer Award — $30,000 USD</text>
 <text x="590" y="255" font-size="11.5" fill="#64748B">July – December 2027 (6 months) · Solution Transfer to City</text>
 <rect x="590.0" y="270" width="151.0" height="24" rx="4" fill="#0B1F4D"/>
 <text x="666.5" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$9,600</text>
-<rect x="743.0" y="270" width="151.0" height="24" rx="4" fill="#0284C7"/>
-<text x="819.4" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$9,600</text>
-<rect x="895.9" y="270" width="74.5" height="24" rx="4" fill="#6D28D9"/>
-<text x="934.2" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,800</text>
-<rect x="972.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
-<rect x="1020.2" y="270" width="45.8" height="24" rx="4" fill="#A21CAF"/>
+<rect x="743.0" y="270" width="131.8" height="24" rx="4" fill="#0284C7"/>
+<text x="809.9" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$8,400</text>
+<rect x="876.8" y="270" width="85.6" height="24" rx="4" fill="#6D28D9"/>
+<text x="920.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$5,500</text>
+<rect x="964.4" y="270" width="61.7" height="24" rx="4" fill="#0D9488"/>
+<text x="996.3" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,000</text>
+<rect x="1028.2" y="270" width="37.8" height="24" rx="4" fill="#A21CAF"/>
 <rect x="590" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
-<text x="610" y="316" font-size="11.5" fill="#0F172A">6-Mo Sovereign GPU + Staging ($1,200/mo + HA)</text>
+<text x="610" y="316" font-size="11.5" fill="#0F172A">6-Mo Sovereign GPU ($7.2K) + Staging ($2.4K)</text>
 <text x="1068" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$9,600 (32%)</text>
 <rect x="590" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
-<text x="610" y="343" font-size="11.5" fill="#0F172A">Live Trafiku Urban GTFS/AVL Integration</text>
-<text x="1068" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$9,600 (32%)</text>
+<text x="610" y="343" font-size="11.5" fill="#0F172A">Iterative Eng. &amp; Connector Maintenance</text>
+<text x="1068" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$8,400 (28%)</text>
 <rect x="590" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
-<text x="610" y="370" font-size="11.5" fill="#0F172A">Planner Training &amp; Committee Workshops</text>
-<text x="1068" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,800 (16%)</text>
+<text x="610" y="370" font-size="11.5" fill="#0F172A">Field Validation, Equity &amp; Staff Training</text>
+<text x="1068" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$5,500 (18%)</text>
 <rect x="590" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
-<text x="610" y="397" font-size="11.5" fill="#0F172A">External Security &amp; Privacy DPIA Audit</text>
-<text x="1068" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,000 (10%)</text>
+<text x="610" y="397" font-size="11.5" fill="#0F172A">Independent RAI, Privacy &amp; Eval Audit</text>
+<text x="1068" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,000 (13%)</text>
 <rect x="590" y="414" width="12" height="12" rx="3" fill="#A21CAF"/>
-<text x="610" y="424" font-size="11.5" fill="#0F172A">Handover Runbooks &amp; Solution Transfer</text>
-<text x="1068" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,000 (10%)</text>
+<text x="610" y="424" font-size="11.5" fill="#0F172A">Municipal IT Handover &amp; Solution Transfer</text>
+<text x="1068" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,500 (8%)</text>
 <rect x="32.0" y="470.0" width="1056.0" height="40.0" rx="8" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" filter="url(#cardShadow)"/>
 <text x="50" y="494" font-size="11.5" font-weight="700" fill="#115E59">Solution Transfer Guarantee: Apache-2.0 repo, Docker Compose + Keycloak realm, operator runbooks &amp; Mobility Dept. handover by Dec 2027.</text>
 

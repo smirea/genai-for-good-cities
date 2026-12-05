@@ -11,6 +11,12 @@ Rivne residents, homeowners association (`OSBB` / `ОСББ`) chairs, small busi
 1. **Deterministic engineering calculations (`projects/rivne/backend/domain.py`).** Zero LLM arithmetic. Every cost range (low, mid, high UAH), `DBN V.2.6-31:2021` Zone I transmission heat-balance breakdown (`HDD=3650`, `R0 -> R1`, `kWh/m2*yr` before/after), `has_building_itp` awareness, energy conversion (`1 Gcal = 1.163 MWh`, `10.55 kWh/m3` natural gas, `2.8 kWh/L` small diesel generator), short heating-season normalization, CO2 reduction, outage autonomy window, grant-share sensitivity (`0%`/`40%`/`50%`/`70%`), and dual payback metric (owner regulated-tariff payback before and after grants, plus municipal fiscal payback at actual unsubsidized heat cost) runs in pure Python against a versioned, dated reference catalogue (`draft_pending_energy_efficiency_office_validation`). Payback values beyond measure lifetime print `not recovered within lifetime`.
 2. **Entity-safe bilingual RAG (`packages/genie-overlay` + `projects/rivne/backend/app.py`).** Natural-language questions in Ukrainian (`uk`) or English (`en`) run through GENIE.AI `chatqna` with an `EntityGlossary` that resolves Cyrillic `ДБН В.2.6-31` and Latin-B homoglyph `DBN B.2.6-31` identically to `DBN-V.2.6-31:2021`, flags superseded editions (`DBN V.2.6-31:2016`, `DSTU B A.2.2-12:2015`), enforces municipal `ЦТП` OPSEC boundaries, injects an ephemeral redacted version-bound scenario summary when a profile is active (`extra_chunks_provider`), and runs post-generation and post-translation numeric traceability warning validators (`post_processor` + `post_translate_context_processor`) that flag figures absent from retrieved sources, the dated catalogue, or the active scenario run.
 
+## Visual overview
+
+![Rivne Sovereign GENIE.AI + OPEA Architecture](submission/assets/architecture-genie-dag.svg)
+
+![Rivne Dual Owner vs. Municipal Fiscal Payback](submission/assets/dual-payback-chart.svg)
+
 ## Key safeguards implemented (`PROVEN`)
 
 - **Public access with staff verification.** Residents and SMEs create anonymous building profiles (via guided form or deterministic Ukrainian/English free-text intake `POST /profiles/parse-intake`) protected by a server-issued capability token (`X-Capability-Token`), removing any login barrier. Municipal advisors (`energy_advisor`, `municipal_energy_manager`) authenticate with Keycloak `26.8.2` OIDC JWTs (or dev tokens locally) to append `advisor_verified` overlays without overwriting `user_reported` values.
@@ -32,10 +38,11 @@ Rivne residents, homeowners association (`OSBB` / `ОСББ`) chairs, small busi
 
 ## Run locally
 
-Start all three local processes with one command from the repository root (`scripts/start-city.ts` sets `GENIE_AUTH_MODE=dev` automatically):
+Start all three local processes with one command from the repository root (`bun run rivne` sets `GENIE_AUTH_MODE=dev` and automatically opens `http://127.0.0.1:5102` once ready; pass `--no-open` to skip opening the browser):
 
 ```bash
-bun scripts/start-city.ts rivne
+bun run rivne            # Auto-opens http://127.0.0.1:5102 (EN default | UK)
+bun run rivne --no-open  # Start stack without opening a browser tab
 ```
 
 Or run each process explicitly in separate terminals:
@@ -68,8 +75,9 @@ bun scripts/export-city.ts rivne --out exports/rivne
 
 This creates `exports/rivne/` containing only Rivne, the shared Apache-2.0 `packages/` closure (omitting `packages/zindi-assessment` by default to comply with Zindi private code-sharing rules), `infra/`, and legal notices (`LICENSE`, `NOTICE`, `THIRD_PARTY.md`).
 
-## Submission dossier
+## Submission dossier & pitch deck
 
+- **12-Slide Presentation:** [Interactive HTML Deck](submission/presentation.html) · [Pure-Vector 16:9 PDF](submission/presentation.pdf)
 - [Narrative proposal](submission/narrative-proposal.md)
 - [Responsible AI, wartime OPSEC, and ethics plan](submission/responsible-ai-ethics.md)
 - [GENIE.AI and OPEA integration architecture](submission/genie-ai-integration.md)

@@ -132,7 +132,7 @@ for (const scriptFile of ["audit-licenses.ts"]) {
   if (existsSync(full)) cpSync(full, join(outDir, "scripts", scriptFile));
 }
 
-// Emit single-city scripts/start-city.ts with zero sibling-city references.
+// Emit single-city scripts/start-city.ts with auto-open + --no-open and zero sibling-city references.
 const singleStartCity = `// SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -140,6 +140,8 @@ import { loadCityManifest } from "../packages/genie-bff/src/manifest.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const city = "${city}";
+const rawArgs = Bun.argv.slice(2).filter((arg) => arg !== "--");
+const noOpen = rawArgs.includes("--no-open") || process.env.GENIE_NO_OPEN === "1" || process.env.CI === "true";
 const manifestPath = join(ROOT, "projects", city, "city.manifest.json");
 if (!existsSync(manifestPath)) {
   console.error(\`City manifest not found: \${manifestPath}\`);
@@ -147,7 +149,8 @@ if (!existsSync(manifestPath)) {
 }
 const manifest = loadCityManifest(manifestPath);
 const { opea, bff, frontend } = manifest.ports;
-console.log(\`Starting \${manifest.display_name} — OPEA :\${opea} | BFF :\${bff} | UI :\${frontend}\`);
+const uiUrl = \`http://127.0.0.1:\${frontend}\`;
+console.log(\`Starting \${manifest.display_name} — OPEA :\${opea} | BFF :\${bff} | UI \${uiUrl}\${noOpen ? " (--no-open)" : " (auto-opening when ready)"}\`);
 const devEnv = {
   ...process.env,
   GENIE_AUTH_MODE: process.env.GENIE_AUTH_MODE ?? "dev",
@@ -166,14 +169,40 @@ const procs = [
     stdout: "inherit",
     stderr: "inherit",
   }),
-  Bun.spawn(["bun", "run", "--cwd", join(ROOT, "projects", city, "frontend"), "dev", "--", "--port", String(frontend)], {
+  Bun.spawn(["bun", "run", "--cwd", join(ROOT, "projects", city, "frontend"), "dev", "--", "--host", "127.0.0.1", "--port", String(frontend)], {
     cwd: ROOT,
     env: devEnv,
     stdout: "inherit",
     stderr: "inherit",
   }),
 ];
+let stopping = false;
+function openBrowserUrl(url: string) {
+  const cmd = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
+  try {
+    Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore" });
+  } catch {
+    // headless
+  }
+}
+async function waitForReadyAndOpen() {
+  const deadline = Date.now() + 30_000;
+  let uiReady = false, bffReady = false, opeaReady = false;
+  while (!stopping && Date.now() < deadline) {
+    if (!uiReady) { try { if ((await fetch(uiUrl, { signal: AbortSignal.timeout(1000) })).ok) uiReady = true; } catch {} }
+    if (!bffReady) { try { if ((await fetch(\`http://127.0.0.1:\${bff}/api/manifest\`, { signal: AbortSignal.timeout(1000) })).ok) bffReady = true; } catch {} }
+    if (!opeaReady) { try { if ((await fetch(\`http://127.0.0.1:\${opea}/health\`, { signal: AbortSignal.timeout(1000) })).ok) opeaReady = true; } catch {} }
+    if (uiReady && bffReady && opeaReady) {
+      console.log(\`\\nReady: \${uiUrl}\`);
+      if (!noOpen) openBrowserUrl(uiUrl);
+      return;
+    }
+    await Bun.sleep(200);
+  }
+}
 function shutdown() {
+  if (stopping) return;
+  stopping = true;
   for (const p of procs) {
     try {
       p.kill();
@@ -185,6 +214,7 @@ function shutdown() {
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+void waitForReadyAndOpen();
 await Promise.race(procs.map((p) => p.exited));
 shutdown();
 `;
@@ -224,7 +254,7 @@ if (existsSync(feSrc)) {
 }`
     : "";
 
-const fsImports = city === "pristina" ? "existsSync, readdirSync, readFileSync" : "existsSync, readFileSync";
+const fsImports = "existsSync, readdirSync, readFileSync";
 const singleAuditScript = `// SPDX-License-Identifier: Apache-2.0
 import { ${fsImports} } from "node:fs";
 import { join, resolve } from "node:path";
@@ -250,8 +280,19 @@ const m = loadCityManifest(join(cityDir, "city.manifest.json"));
 if (m.city_id !== CITY) failures.push(\`city_id mismatch: \${m.city_id}\`);
 ${cityGuardBlock}
 
+const subDir = join(cityDir, "submission");
+const assetsDir = join(subDir, "assets");
+const svgFiles = existsSync(assetsDir) ? readdirSync(assetsDir).filter((f) => f.endsWith(".svg")).sort() : [];
+if (svgFiles.length < 5) failures.push(\`expected at least 5 SVG visuals in submission/assets/, found \${svgFiles.length}\`);
+const pdfPath = join(subDir, "presentation.pdf");
+if (!existsSync(pdfPath) || !readFileSync(pdfPath).subarray(0, 5).toString("utf8").startsWith("%PDF-")) {
+  failures.push("missing or invalid submission/presentation.pdf");
+}
+
 const docsToAudit = [
-  ...REQUIRED_DOSSIER_FILES.map((doc) => ({ label: \`submission/\${doc}\`, path: join(cityDir, "submission", doc), isSubmissionDoc: true })),
+  ...REQUIRED_DOSSIER_FILES.map((doc) => ({ label: \`submission/\${doc}\`, path: join(subDir, doc), isSubmissionDoc: true })),
+  { label: "submission/presentation.html", path: join(subDir, "presentation.html"), isSubmissionDoc: true },
+  ...svgFiles.map((f) => ({ label: \`submission/assets/\${f}\`, path: join(assetsDir, f), isSubmissionDoc: false })),
   { label: "README.md", path: join(ROOT, "README.md"), isSubmissionDoc: false },
 ];
 
@@ -363,6 +404,7 @@ const exportedPkg = {
   name: `genai-for-good-${city}`,
   workspaces: ["packages/genie-bff", "packages/genie-ui", `projects/${city}/frontend`],
   scripts: {
+    [city]: "bun scripts/start-city.ts",
     typecheck: "bun check",
     lint: "bunx oxlint .",
     "lint:py": `uv run ruff check packages projects/${city} infra`,

@@ -18,6 +18,8 @@ This additive patch is ready to submit back upstream to ITU GENIE.AI under Apach
 
 ## 2. OPEA ChatQnA DAG and Skopje domain sidecar (`PROVEN`)
 
+![Skopje Sovereign GENIE.AI + OPEA Architecture](assets/architecture-genie-dag.svg)
+
 Plain-language staff questions flow through the wire-compatible GENIE.AI OPEA pipeline, while structured permit extraction, parcel matching, review approvals, transactional chat-index outbox reconciliation, `EPSG:32634` spatial radius queries, and 3 QGIS GeoJSON exports run through typed FastAPI endpoints mounted on `/api/domain/skopje/*`:
 
 ```text

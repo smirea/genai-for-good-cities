@@ -155,7 +155,7 @@ def build_city_deck_configs(
                 _metric_cards_html([
                     ("#0284c7", "One-Command Boot", "bun run pristina", "Boots OPEA :8101 + BFF :3101 + Vue 3 UI :5101 (auto-opens)"),
                     ("#059669", "Default + Local UI", "EN | SQ | SR", "Opens in English (en); one-click Albanian & Serbian switch"),
-                    ("#6d28d9", "Automated Proof", "12 Pytest + 3 BFF", "Zero lint errors, standalone export verified, Apache-2.0 clean"),
+                    ("#6d28d9", "Automated Proof", "24 Pytest + 3 BFF", "13 Pristina + 11 overlay + 3 BFF tests, zero lint, Apache-2.0"),
                     ("#d97706", "Committee Export", "Trilingual PDF", "Apache-2.0 Roboto TTF renders Albanian & Serbian Cyrillic cleanly"),
                 ])
                 + '<div class="tag-strip">'
@@ -535,7 +535,7 @@ def build_city_deck_configs(
                     "SDG 11.7 & 13.1 (Urban Cooling & Green Equity): ranks 10 Skopje municipalities by UHI delta, canopy deficit, and overdue obligations.",
                     "SDG 15 & 16.6 (Transparent Environmental Governance): mandatory human approval gate + immutable versioned audit ledger.",
                     "Strict v1 Boundary: internal municipal staff portal only (`staff_only`, `public_portal=false`)—protects citizen privacy and permit review integrity.",
-                    "Open-Source Interoperability: rejects proprietary .DWG cleanly (HTTP 422), parses ASCII .DXF experimentally, exports RFC 7946 GeoJSON.",
+                    "Open-Source Interoperability: rejects proprietary .DWG cleanly (HTTP 415), parses ASCII .DXF experimentally, exports RFC 7946 GeoJSON.",
                 ],
                 "#059669",
                 "#0d9488",
@@ -551,7 +551,7 @@ def build_city_deck_configs(
                     ("#059669", "One-Command Boot", "bun run skopje", "Boots OPEA :8103 + BFF :3103 + Vue 3 UI :5103 (auto-opens)"),
                     ("#0284c7", "Default + Local UI", "EN | MK | SQ", "Opens in English (en); one-click Macedonian & Albanian switch"),
                     ("#d97706", "Zero Unreviewed Chat", "review_status_approved", "OKF_skopje_v1 strictly blocks unapproved permits & PII"),
-                    ("#6d28d9", "Automated Proof", "13 Pytest + 3 BFF", "Zero lint errors, standalone export verified, Apache-2.0 clean"),
+                    ("#6d28d9", "Automated Proof", "25 Pytest + 3 BFF", "14 Skopje + 11 overlay + 3 BFF tests, zero lint, Apache-2.0"),
                 ])
                 + '<div class="tag-strip">'
                 '<span class="tag-box t-green"><strong>PROVEN:</strong> Fail-closed PII, (КО, КП) disambiguation, 403/409/422 gates, split registers, EPSG:32634, QGIS exports</span>'
@@ -597,7 +597,7 @@ def build_city_deck_configs(
             subtitle="Zero coordinate guesswork, canonical binomial taxonomy across mk/sq/en, and clean 3-layer QGIS GeoJSON export",
             body_html=_svg_slide_body(
                 skopje_svgs["spatial-crs-botany-card.svg"],
-                "Circumference-to-DBH (÷ π) prevents 3.14× trunk-diameter errors; proprietary .DWG rejected with HTTP 422 instructing open .DXF/GeoJSON.",
+                "Circumference-to-DBH (÷ π) prevents 3.14× trunk-diameter errors; proprietary .DWG rejected with HTTP 415 instructing open .DXF/GeoJSON.",
             ),
             notes="Highlight real domain craftsmanship: circumference vs. DBH confusion and missing EPSG:6316 definitions are classic municipal forestry bugs—both are caught deterministically.",
         ),
@@ -656,7 +656,7 @@ def build_city_deck_configs(
             body_html=_two_col_cards(
                 "Automated Quality & License Gates (PROVEN)",
                 [
-                    "13 Skopje pytest tests + 11 overlay tests + Bun BFF contract tests + oxlint + bun check + Vite build all green.",
+                    "14 Skopje pytest tests + 11 overlay tests + 3 Bun BFF contract tests + oxlint + bun check + Vite build all green.",
                     "Automated submission audit enforces staff_only v1, review_status_approved chat label, zero commercial vendors, zero PII.",
                     "Automated license notice verification proves 100% OSI-permissive dependencies (Apache-2.0, MIT, BSD-3-Clause).",
                     "Standalone single-city export ships locked uv.lock + bun.lock passing CI frozen installs cleanly.",
