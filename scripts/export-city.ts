@@ -367,11 +367,11 @@ if (existsSync(cityReadme)) {
     "\n",
   );
   readmeTxt = readmeTxt.replace(
-    /Before linking a public repository in the IEEE Funding Portal[\s\S]*?```bash\s*\nbun scripts\/export-city\.ts[^\n]*\n```\s*\n*/g,
+    /Before (?:publishing or )?linking a (?:public )?repository in the IEEE Funding Portal[\s\S]*?```bash\s*\nbun scripts\/export-city\.ts[^\n]*\n```\s*\n*/g,
     "",
   );
   readmeTxt = readmeTxt.replace(
-    /Export this city alone with `bun scripts\/export-city\.ts [^`]+` before publishing or linking any submission repository\./g,
+    /Export this city alone with `bun scripts\/export-city\.ts [^`]+`[^\n]*/g,
     "This standalone repository contains ONLY this single city track.",
   );
   writeFileSync(join(outDir, "README.md"), readmeTxt, "utf8");
@@ -407,11 +407,6 @@ if (uvLock.exitCode !== 0) {
 const bunLock = Bun.spawnSync(["bun", "install", "--lockfile-only"], { cwd: outDir, stdout: "pipe", stderr: "pipe" });
 if (bunLock.exitCode !== 0) {
   console.error("Failed to generate bun.lock in exported directory:", bunLock.stderr.toString());
-  process.exit(1);
-}
-const licSync = Bun.spawnSync(["bun", "scripts/audit-licenses.ts", "--write"], { cwd: outDir, stdout: "pipe", stderr: "pipe" });
-if (licSync.exitCode !== 0) {
-  console.error("Failed to sync THIRD_PARTY.md in exported directory:", licSync.stderr.toString());
   process.exit(1);
 }
 }
