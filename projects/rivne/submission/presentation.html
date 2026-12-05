@@ -1,0 +1,1092 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Rivne Energy Advisory AI Assistant — Pitch Presentation (12 Slides)</title>
+<style>
+  :root {
+    --hero-from: #0f2942;
+    --hero-to: #164e63;
+    --accent: #0f766e;
+    --bg: #0f172a;
+    --slide-bg: #f8fafc;
+    --surface: #ffffff;
+    --ink: #0f172a;
+    --ink-mid: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --font: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+  .deck-viewport {
+    min-height: 700px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 20px 76px;
+  }
+  .slide {
+    display: none;
+    position: relative;
+    width: min(1200px, calc(100vw - 40px));
+    aspect-ratio: 16 / 9;
+    background: var(--slide-bg);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(2, 6, 23, 0.55);
+    padding: 36px 46px 26px;
+    flex-direction: column;
+    justify-content: space-between;
+    animation: slideIn 0.24s ease both;
+  }
+  .slide.active { display: flex; }
+  .slide-dark {
+    background: linear-gradient(135deg, var(--hero-from) 0%, var(--hero-to) 100%);
+    color: #f8fafc;
+  }
+  .slide-accent {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 6px;
+    background: linear-gradient(90deg, #6d28d9 0%, var(--accent) 55%, #0d9488 100%);
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .slide-head { margin-bottom: 14px; }
+  .slide-kicker {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .slide-dark .slide-kicker { color: #7dd3fc; }
+  .slide-title {
+    margin: 0;
+    font-size: clamp(22px, 2.35vw, 32px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: #0b1f4d;
+  }
+  .slide-dark .slide-title { color: #ffffff; font-size: clamp(26px, 2.8vw, 38px); }
+  .slide-subtitle {
+    margin: 6px 0 0;
+    font-size: clamp(12.5px, 1.18vw, 15.5px);
+    color: var(--muted);
+    max-width: 92ch;
+  }
+  .slide-dark .slide-subtitle { color: #cbd5e1; }
+  .slide-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    min-height: 0;
+  }
+  .slide-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .slide-dark .slide-foot {
+    border-top-color: rgba(255, 255, 255, 0.16);
+    color: #cbd5e1;
+  }
+  .slide-num { font-family: var(--mono); font-weight: 700; flex: 0 0 auto; }
+  .hero-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .h-pill {
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #f8fafc;
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .metric-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 15px 16px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .slide-dark .metric-card {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.16);
+    border-top: 4px solid var(--accent);
+    color: #ffffff;
+  }
+  .m-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .slide-dark .m-label { color: #bae6fd; }
+  .m-val { font-size: 20px; font-weight: 800; margin: 5px 0 4px; color: var(--ink); }
+  .slide-dark .m-val { color: #ffffff; }
+  .m-sub { font-size: 11.8px; line-height: 1.4; color: var(--ink-mid); }
+  .slide-dark .m-sub { color: #e2e8f0; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+  .info-card h3 { margin: 0 0 10px; font-size: 15.5px; font-weight: 800; color: #0b1f4d; }
+  .info-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .info-card li { font-size: 13px; line-height: 1.46; color: var(--ink-mid); }
+  .tag-strip { display: flex; flex-direction: column; gap: 7px; }
+  .tag-box {
+    padding: 8px 13px;
+    border-radius: 9px;
+    font-size: 12.2px;
+    border: 1px solid var(--border);
+  }
+  .t-green { background: #dcfce7; color: #166534; border-color: #86efac; }
+  .t-amber { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  .t-blue { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+  .svg-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .svg-stage svg {
+    width: 100%;
+    height: auto;
+    max-height: 445px;
+    display: block;
+  }
+  .stage-caption {
+    margin: 0;
+    text-align: center;
+    font-size: 11.8px;
+    color: var(--muted);
+  }
+  .cmd-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #0f172a;
+    color: #38bdf8;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .cmd-hint { font-family: var(--font); font-size: 12px; color: #cbd5e1; }
+  .beat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+  .beat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 13px 16px;
+  }
+  .beat-time {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    background: #e0f2fe;
+    color: #075985;
+    border-radius: 999px;
+    padding: 2px 9px;
+    margin-bottom: 5px;
+  }
+  .beat-card h4 { margin: 0 0 4px; font-size: 14px; color: #0b1f4d; }
+  .beat-card p { margin: 0; font-size: 12.2px; line-height: 1.44; color: var(--ink-mid); }
+  .closing-foot { margin: 4px 0 0; font-size: 11.5px; color: #cbd5e1; text-align: center; }
+
+  /* Floating Controls Bar */
+  .controls {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 7px 14px;
+    color: #f8fafc;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(10px);
+    z-index: 40;
+  }
+  .ctrl-btn {
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ctrl-btn:hover { background: rgba(255, 255, 255, 0.18); }
+  .progress-wrap { width: 140px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 0.2s ease; }
+  .ctrl-counter { font-family: var(--mono); font-size: 12px; min-width: 52px; text-align: center; }
+
+  /* Speaker Notes Drawer */
+  .notes-drawer {
+    position: fixed;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(920px, calc(100vw - 32px));
+    background: rgba(15, 23, 42, 0.96);
+    color: #e2e8f0;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 13px;
+    line-height: 1.5;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    display: none;
+    z-index: 45;
+  }
+  .notes-drawer.open { display: block; }
+  .notes-drawer strong { color: #7dd3fc; display: block; margin-bottom: 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* Overview Modal Grid */
+  .overview-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.92);
+    padding: 28px;
+    display: none;
+    overflow-y: auto;
+    z-index: 50;
+  }
+  .overview-modal.open { display: block; }
+  .ov-grid {
+    max-width: 1120px;
+    margin: 16px auto 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .ov-card {
+    text-align: left;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 14px;
+    color: #f8fafc;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ov-card:hover { border-color: #38bdf8; background: #26354d; }
+  .ov-num { font-family: var(--mono); font-size: 11px; color: #38bdf8; font-weight: 700; }
+  .ov-kicker { font-size: 10px; color: #94a3b8; }
+
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    body { background: #ffffff; }
+    .controls, .notes-drawer, .overview-modal { display: none !important; }
+    .deck-viewport { display: block; padding: 0; }
+    .slide {
+      display: flex !important;
+      width: 13.333in;
+      height: 7.5in;
+      border-radius: 0;
+      box-shadow: none;
+      page-break-after: always;
+      break-after: page;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="deck-viewport" id="deck">
+<section class="slide slide-dark active" data-index="1" data-notes="Open with Rivne&#x27;s dual reality: homeowners and SMEs face both winter heating inefficiency and wartime grid outages, while subsidized heat tariffs hide huge municipal budget savings unless modeled explicitly." aria-label="Slide 1: Rivne Energy Advisory AI Assistant">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">IEEE HUMANITARIAN TECHNOLOGIES × UNDP · GENAI FOR GOOD: CITIES EDITION</div>
+    <h1 class="slide-title">Rivne Energy Advisory AI Assistant</h1>
+    <p class="slide-subtitle">Preliminary Building Modernization, Dual Fiscal Payback &amp; Wartime Outage Resilience for Rivne Residents, SMEs &amp; Advisors</p>
+  </header>
+  <div class="slide-body"><div class="hero-pills"><span class="h-pill">SDG 7.3 · Energy Efficiency</span><span class="h-pill">SDG 13 · Climate & Grid Resilience</span><span class="h-pill">Bilingual: en · uk (Zero ru)</span><span class="h-pill">100% Apache-2.0 · GENIE.AI + OPEA</span></div><div class="metric-grid"><div class="metric-card" style="--accent:#38bdf8"><div class="m-label">Physics Core</div><div class="m-val">DBN V.2.6-31:2021</div><div class="m-sub">Zone I (HDD=3,650) deterministic heat-balance engine</div></div><div class="metric-card" style="--accent:#34d399"><div class="m-label">Dual Payback</div><div class="m-val">Owner + Municipal</div><div class="m-sub">Exposes 12.4 yr municipal payback hidden by regulated heat tariffs</div></div><div class="metric-card" style="--accent:#fbbf24"><div class="m-label">Wartime OPSEC</div><div class="m-val">Zero Coordinates</div><div class="m-sub">Anonymous capability tokens; municipal ЦТП strictly out of scope</div></div><div class="metric-card" style="--accent:#a78bfa"><div class="m-label">Phase 3–4 Funding</div><div class="m-val">Up to $40,000</div><div class="m-sub">Zero-profit budget through Dec 2027 Solution Transfer</div></div></div></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">01 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="2" data-notes="Emphasize the Dual Payback insight: showing both the homeowner view AND the municipal fiscal view gives Rivne&#x27;s Office for Decarbonisation an immediate business case for co-financing." aria-label="Slide 2: Solving Tariff Distortion &amp; Grid Resilience Without Compromising OPSEC">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">USE CASE ALIGNMENT (20%) · MUNICIPAL NEED &amp; UNDP OBJECTIVES</div>
+    <h1 class="slide-title">Solving Tariff Distortion &amp; Grid Resilience Without Compromising OPSEC</h1>
+    <p class="slide-subtitle">Directly advancing UNDP Strategic Objectives (Crisis Resilience, Healthy Planet, Prosperity) for Rivne&#x27;s Energy Efficiency Office</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#d97706"><h3>Core Bottlenecks for Rivne Buildings &amp; Advisors</h3><ul><li>Regulated district heat tariffs (1,920 UAH/Gcal) make deep retrofits look like 24.9-year paybacks to OSBBs, hiding the 12.4-year payback to the municipal budget (3,850 UAH/Gcal real cost).</li><li>Small businesses (e.g., bakeries burning 5,040 L/yr diesel during 6 h/day blackouts) need honest solar+LFP autonomy ranges, not sales hype.</li><li>Upstream ITU GENIE.AI (41 languages) omits Ukrainian (uk); wartime OPSEC forbids geocoding building addresses or exposing shared ЦТП infrastructure.</li><li>Preliminary guidance must never claim legal equivalence to a certified Ukrainian energy audit.</li></ul></div><div class="info-card" style="--accent:#059669"><h3>UNDP Framework &amp; SDG Alignment (Official Slide 7)</h3><ul><li>SDG 7.3 (Energy Efficiency): cuts specific heating intensity from 149.5 → 89.3 kWh/m²·yr (-40.3%, -253 MWh/yr).</li><li>SDG 13.1 (Crisis &amp; Climate Resilience): sizes SME outage autonomy (4.4–5.5 h) while cutting 10.7 t CO₂/yr of diesel.</li><li>UNDP Sustainable Finance Accelerator: interactive 0/40/50/70% Energodim grant sensitivity unlocks co-financing applications.</li><li>Dual Public + Assisted-Use Access: anonymous citizens get instant estimates; Office advisors verify bills with 4-tier provenance.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">02 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="3" data-notes="Walk through the honest provenance tags so judges see exactly what is proven in deterministic code today vs. what tariff/catalogue tables Rivne&#x27;s Office confirms in Phase 2." aria-label="Slide 3: One-Command Launch, Free-Text Parser &amp; 4-Tier Provenance">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">WORKING PROTOTYPE · PROVEN &amp; BUILT_SYNTHETIC</div>
+    <h1 class="slide-title">One-Command Launch, Free-Text Parser &amp; 4-Tier Provenance</h1>
+    <p class="slide-subtitle">Public anonymous mode + authenticated Rivne Energy Efficiency Office advisor mode running 100% open-source</p>
+  </header>
+  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#0284c7"><div class="m-label">One-Command Boot</div><div class="m-val">bun run rivne</div><div class="m-sub">Boots OPEA :8102 + BFF :3102 + Vue 3 UI :5102 (auto-opens)</div></div><div class="metric-card" style="--accent:#059669"><div class="m-label">Default + Local UI</div><div class="m-val">EN | UK</div><div class="m-sub">Opens in English (en); instant Ukrainian toggle (zero ru)</div></div><div class="metric-card" style="--accent:#d97706"><div class="m-label">Stale Lock &amp; Audit</div><div class="m-val">HTTP 409 + 422</div><div class="m-sub">Blocks stale exports after advisor edit; rejects industrial audits</div></div><div class="metric-card" style="--accent:#6d28d9"><div class="m-label">Cyrillic Reports</div><div class="m-val">PDF / MD / JSON</div><div class="m-sub">Apache-2.0 Roboto TTF renders full Ukrainian Cyrillic cleanly</div></div></div><div class="tag-strip"><span class="tag-box t-green"><strong>PROVEN:</strong> DBN engine, dual payback, 4-tier provenance, 409 stale lock, 422 SME guard, Cyrillic PDF</span><span class="tag-box t-amber"><strong>BUILT_SYNTHETIC:</strong> 2026-Q4 draft UAH tariffs & 3 demo personas pending Phase 2 Rivne calibration</span><span class="tag-box t-blue"><strong>PHASE4_PILOT:</strong> Live Rivne Energy Efficiency Office deployment & OSBB/SME intake KPIs</span></div></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">03 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="4" data-notes="Highlight why LLM arithmetic is banned: every kWh, Gcal, UAH, and payback year is computed deterministically in Python, and chat responses are checked against the active run." aria-label="Slide 4: Wire-Compatible GENIE.AI Overlay with Ukrainian Patch &amp; DBN Engine">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">TECHNICAL APPROACH (35%) · SOVEREIGN GENIE.AI + OPEA</div>
+    <h1 class="slide-title">Wire-Compatible GENIE.AI Overlay with Ukrainian Patch &amp; DBN Engine</h1>
+    <p class="slide-subtitle">Separates deterministic physics &amp; financial math from grounded conversational explanations</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 610" width="1120" height="610" role="img" aria-label="Rivne Energy Advisory AI — Sovereign GENIE.AI + OPEA Architecture">
+  <title>Rivne Energy Advisory AI — Sovereign GENIE.AI + OPEA Architecture</title>
+  <desc>Dual public anonymous + assisted advisor stack with deterministic DBN V.2.6-31:2021 heat-balance &amp; Ukrainian/English SSOT</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="610" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Rivne Energy Advisory AI — Sovereign GENIE.AI + OPEA Architecture</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Dual public anonymous + assisted advisor stack with deterministic DBN V.2.6-31:2021 heat-balance &amp; Ukrainian/English SSOT</text>
+  <rect x="883" y="22" width="205" height="28" rx="14" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/>
+  <text x="985.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#075985">PROVEN + BUILT_SYNTHETIC</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="510.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="50" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">1. Rivne Advisory Web UI (Vue 3 · en / uk)</text>
+<text x="50" y="148" font-size="11.5" fill="#334155">• Public anonymous mode via signed capability token (no PII/address)</text>
+<text x="50" y="169" font-size="11.5" fill="#334155">• Authenticated Energy Efficiency Office Assisted-Use Mode</text>
+<text x="50" y="190" font-size="11.5" fill="#334155">• Free-text parser + guided OSBB, SME Bakery, &amp; Municipal presets</text>
+<text x="50" y="211" font-size="11.5" fill="#334155">• Grant sensitivity toggle (0/40/50/70%) + Ukrainian Cyrillic PDF export</text>
+<rect x="578.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="96.0" width="510.0" height="5" rx="3" fill="#0284C7"/>
+<text x="596" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">2. Shared Bun BFF + Dual-Access Auth</text>
+<text x="596" y="148" font-size="11.5" fill="#334155">• Zero-login capability token enforcement for anonymous residents</text>
+<text x="596" y="169" font-size="11.5" fill="#334155">• Keycloak RS256 JWKS for energy_advisor &amp; municipal_energy_manager</text>
+<text x="596" y="190" font-size="11.5" fill="#334155">• Strict HTTP 422 rejection of out-of-scope industrial process audits</text>
+<text x="596" y="211" font-size="11.5" fill="#334155">• Profile-scoped SSE chat routing with dated catalogue injection</text>
+<line x1="544" y1="163" x2="574" y2="163" stroke="#0B1F4D" stroke-width="2.2" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="258.0" width="510.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="50" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3A. GENIE.AI OPEA Overlay (FastAPI)</text>
+<text x="50" y="310" font-size="11.5" fill="#334155">• Patched language_registry.json adding Ukrainian (uk); zero ru locale</text>
+<text x="50" y="331" font-size="11.5" fill="#334155">• Post-translation numeric integrity check blocking hallucinated figures</text>
+<text x="50" y="352" font-size="11.5" fill="#334155">• Entity-safe English SSOT glossary (ОСББ, ІТП, ЦТП, ДБН, Енергодім)</text>
+<text x="50" y="373" font-size="11.5" fill="#334155">• Mandatory legal disclaimer: preliminary estimate, not certified audit</text>
+<rect x="578.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="258.0" width="510.0" height="5" rx="3" fill="#D97706"/>
+<text x="596" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3B. Deterministic DBN V.2.6-31:2021 Engine</text>
+<text x="596" y="310" font-size="11.5" fill="#334155">• Climate Zone I (HDD=3,650) physics heat-balance &amp; R-value deltas</text>
+<text x="596" y="331" font-size="11.5" fill="#334155">• Dual Payback: Owner (regulated tariff) vs. Municipal (real cost)</text>
+<text x="596" y="352" font-size="11.5" fill="#334155">• 4-tier provenance preserving user_reported vs. advisor_verified</text>
+<text x="596" y="373" font-size="11.5" fill="#334155">• HTTP 409 stale-report export lock + 180-day catalogue staleness alert</text>
+<line x1="833" y1="230" x2="833" y2="254" stroke="#0284C7" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
+<path d="M 700 230 L 700 244 L 287 244 L 287 254" fill="none" stroke="#0284C7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+<line x1="544" y1="334" x2="574" y2="334" stroke="#0D9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowTeal)"/>
+<rect x="32.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="434.0" width="344.0" height="5" rx="3" fill="#0D9488"/>
+<text x="48.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4A. ArangoDB 3.11.14 (Apache-2.0)</text>
+<text x="48.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Hybrid vector + graph OKF_rivne_v1 for DBN</text>
+<text x="48.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">clauses &amp; Energodim rules</text>
+<rect x="388.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="388.0" y="434.0" width="344.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="404.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4B. Granite / Qwen Open Models</text>
+<text x="404.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Self-hosted vLLM + TEI with Ukrainian</text>
+<text x="404.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">support; zero external APIs</text>
+<rect x="744.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="744.0" y="434.0" width="344.0" height="5" rx="3" fill="#D97706"/>
+<text x="760.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4C. OPSEC &amp; Privacy-by-Design</text>
+<text x="760.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">District-only location; zero building GPS;</text>
+<text x="760.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">municipal ЦТП out of scope</text>
+<line x1="287" y1="410" x2="208" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="833" y1="410" x2="910" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="560" y1="410" x2="560" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="530.0" width="158.6" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="111.3" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">uk / en Only (Zero ru)</text>
+<rect x="200.6" y="530.0" width="209.0" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="305.1" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Dual Owner + Municipal Payback</text>
+<rect x="419.6" y="530.0" width="171.2" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="505.2" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Zero Coordinates (OPSEC)</text>
+<rect x="600.8" y="530.0" width="127.1" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="664.3" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">4-Tier Provenance</text>
+<rect x="737.9" y="530.0" width="114.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="795.1" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Apache-2.0 Only</text>
+
+  <line x1="32" y1="570" x2="1088" y2="570" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="592" font-size="10.5" fill="#64748B">Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Ukrainian (uk) &amp; English (en) only · Zero coordinates stored</text>
+  <text x="1088" y="592" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Post-translation numeric integrity check prevents LLM chat from contradicting deterministic DBN V.2.6-31:2021 outputs.</p></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">04 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="5" data-notes="Pause on this chart—it is Rivne&#x27;s winning insight. Without grants, deep retrofit looks unviable to an HOA (24.9 yr). With 70% Energodim grant it drops to 7.5 yr, and even at 0% grant it pays back in 12.4 yr to the municipal budget." aria-label="Slide 5: Unlocking Deep Retrofits: 24.9 yr → 7.5 yr Owner &amp; 12.4 yr Municipal">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">LIVE ENGINE EVIDENCE · DUAL PAYBACK &amp; GRANT SENSITIVITY</div>
+    <h1 class="slide-title">Unlocking Deep Retrofits: 24.9 yr → 7.5 yr Owner &amp; 12.4 yr Municipal</h1>
+    <p class="slide-subtitle">Live scenario output for Andriy&#x27;s 1978 9-storey OSBB panel building (4,200 m², 540 Gcal/yr baseline)</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Rivne Energy Advisory — Dual Owner vs. Municipal Fiscal Payback">
+  <title>Rivne Energy Advisory — Dual Owner vs. Municipal Fiscal Payback</title>
+  <desc>Live DBN V.2.6-31:2021 scenario output for 1978 9-storey OSBB panel building (4,200 m², 540 Gcal/yr baseline)</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="560" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Rivne Energy Advisory — Dual Owner vs. Municipal Fiscal Payback</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Live DBN V.2.6-31:2021 scenario output for 1978 9-storey OSBB panel building (4,200 m², 540 Gcal/yr baseline)</text>
+  <rect x="846" y="22" width="242" height="28" rx="14" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/>
+  <text x="967.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#115E59">BUILT_SYNTHETIC · LIVE ENGINE</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="1056.0" height="396.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="1056.0" height="5" rx="3" fill="#0D9488"/>
+<text x="52" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Why Regulated Tariffs Mask Retrofit Value — Dual Payback Analysis (Andriy OSBB 4,200 m²)</text>
+<text x="52" y="145" font-size="11.5" fill="#64748B">Owner payback at regulated 1,920 UAH/Gcal across Energodim grants vs. Municipal Fiscal Payback at actual 3,850 UAH/Gcal cost (0% grant)</text>
+<rect x="52.0" y="158" width="12" height="12" rx="3" fill="#DC2626"/>
+<text x="69.0" y="168" font-size="10.5" font-weight="600" fill="#0F172A">Owner 0% Grant</text>
+<rect x="175.6" y="158" width="12" height="12" rx="3" fill="#D97706"/>
+<text x="192.6" y="168" font-size="10.5" font-weight="600" fill="#0F172A">Owner 40% Grant</text>
+<rect x="305.6" y="158" width="12" height="12" rx="3" fill="#0284C7"/>
+<text x="322.6" y="168" font-size="10.5" font-weight="600" fill="#0F172A">Owner 50% Grant</text>
+<rect x="435.6" y="158" width="12" height="12" rx="3" fill="#6D28D9"/>
+<text x="452.6" y="168" font-size="10.5" font-weight="600" fill="#0F172A">Owner 70% Grant</text>
+<rect x="565.6" y="158" width="12" height="12" rx="3" fill="#059669"/>
+<text x="582.6" y="168" font-size="10.5" font-weight="600" fill="#0F172A">Municipal Fiscal (Real Cost, 0% Grant)</text>
+<line x1="88" y1="446.0" x2="1058" y2="446.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="450.0" text-anchor="end" font-size="10.5" fill="#64748B">0 yr</text>
+<line x1="88" y1="404.9" x2="1058" y2="404.9" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="408.9" text-anchor="end" font-size="10.5" fill="#64748B">5 yr</text>
+<line x1="88" y1="363.9" x2="1058" y2="363.9" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="367.9" text-anchor="end" font-size="10.5" fill="#64748B">10 yr</text>
+<line x1="88" y1="322.8" x2="1058" y2="322.8" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="326.8" text-anchor="end" font-size="10.5" fill="#64748B">15 yr</text>
+<line x1="88" y1="281.7" x2="1058" y2="281.7" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="285.7" text-anchor="end" font-size="10.5" fill="#64748B">20 yr</text>
+<line x1="88" y1="240.6" x2="1058" y2="240.6" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="244.6" text-anchor="end" font-size="10.5" fill="#64748B">25 yr</text>
+<rect x="127.0" y="326.1" width="42.0" height="119.9" rx="5" fill="#DC2626"/>
+<text x="148.0" y="320.1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">14.6y</text>
+<rect x="177.0" y="373.7" width="42.0" height="72.3" rx="5" fill="#D97706"/>
+<text x="198.0" y="367.7" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">8.8y</text>
+<rect x="227.0" y="386.0" width="42.0" height="60.0" rx="5" fill="#0284C7"/>
+<text x="248.0" y="380.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">7.3y</text>
+<rect x="277.0" y="409.9" width="42.0" height="36.1" rx="5" fill="#6D28D9"/>
+<text x="298.0" y="403.9" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">4.4y</text>
+<rect x="327.0" y="386.0" width="42.0" height="60.0" rx="5" fill="#059669"/>
+<text x="348.0" y="380.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">7.3y</text>
+<text x="248.0" y="468" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">Package A Quick Wins</text>
+<text x="248.0" y="484" text-anchor="middle" font-size="10.5" fill="#64748B">Mid CapEx: 2.85M UAH · Life 15y</text>
+<rect x="455.0" y="241.5" width="42.0" height="204.5" rx="5" fill="#DC2626"/>
+<text x="476.0" y="235.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">24.9y</text>
+<rect x="505.0" y="323.6" width="42.0" height="122.4" rx="5" fill="#D97706"/>
+<text x="526.0" y="317.6" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">14.9y</text>
+<rect x="555.0" y="343.3" width="42.0" height="102.7" rx="5" fill="#0284C7"/>
+<text x="576.0" y="337.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">12.5y</text>
+<rect x="605.0" y="384.4" width="42.0" height="61.6" rx="5" fill="#6D28D9"/>
+<text x="626.0" y="378.4" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">7.5y</text>
+<rect x="655.0" y="344.1" width="42.0" height="101.9" rx="5" fill="#059669"/>
+<text x="676.0" y="338.1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">12.4y</text>
+<text x="576.0" y="468" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">Package B Deep Thermal Retrofit</text>
+<text x="576.0" y="484" text-anchor="middle" font-size="10.5" fill="#64748B">Mid CapEx: 10.36M UAH · Life 25y</text>
+<rect x="783.0" y="345.0" width="42.0" height="101.0" rx="5" fill="#DC2626"/>
+<text x="804.0" y="339.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">12.3y</text>
+<rect x="833.0" y="385.2" width="42.0" height="60.8" rx="5" fill="#D97706"/>
+<text x="854.0" y="379.2" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">7.4y</text>
+<rect x="883.0" y="395.1" width="42.0" height="50.9" rx="5" fill="#0284C7"/>
+<text x="904.0" y="389.1" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">6.2y</text>
+<rect x="933.0" y="415.6" width="42.0" height="30.4" rx="5" fill="#6D28D9"/>
+<text x="954.0" y="409.6" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">3.7y</text>
+<rect x="983.0" y="395.9" width="42.0" height="50.1" rx="5" fill="#059669"/>
+<text x="1004.0" y="389.9" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0B1F4D">6.1y</text>
+<text x="904.0" y="468" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">Phased Resilience</text>
+<text x="904.0" y="484" text-anchor="middle" font-size="10.5" fill="#64748B">Mid CapEx: 2.35M UAH · Life 15y</text>
+<text x="32" y="510" font-size="10.5" fill="#64748B">Key insight: Even at 0% owner grant, Package B Deep Retrofit pays back in 12.4 yr to the municipal budget by displacing subsidized district heat.</text>
+
+  <line x1="32" y1="520" x2="1088" y2="520" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="542" font-size="10.5" fill="#64748B">Preliminary indicative estimate only — not a certified Ukrainian energy audit · Effective catalogue 2026-Q4</text>
+  <text x="1088" y="542" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Computed live from projects.rivne.backend.app across 0%, 40%, 50%, and 70% Energodim co-financing tiers.</p></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">05 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="6" data-notes="Show how transparent the engineering is: wall insulation delivers 56% of the savings and building-level ІТП weather compensation delivers 28%, all traceable to DBN Zone I R-values." aria-label="Slide 6: Every Saved Megawatt-Hour Traces to Explicit R-Value Physics">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">TRANSPARENT PHYSICS · DBN V.2.6-31:2021 ZONE I</div>
+    <h1 class="slide-title">Every Saved Megawatt-Hour Traces to Explicit R-Value Physics</h1>
+    <p class="slide-subtitle">Package B Deep Retrofit cuts specific heating demand from 149.5 → 89.3 kWh/m²·yr (-40.3%, -252.9 MWh/yr, -62.0 t CO₂/yr)</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-label="Rivne Energy Advisory — DBN V.2.6-31:2021 Heat-Balance Waterfall">
+  <title>Rivne Energy Advisory — DBN V.2.6-31:2021 Heat-Balance Waterfall</title>
+  <desc>Transparent physics calculation from envelope U-value upgrades and building-level ІТП weather compensation</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="540" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Rivne Energy Advisory — DBN V.2.6-31:2021 Heat-Balance Waterfall</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Transparent physics calculation from envelope U-value upgrades and building-level ІТП weather compensation</text>
+  <rect x="838" y="22" width="250" height="28" rx="14" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/>
+  <text x="963.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#075985">DETERMINISTIC PHYSICS · ZONE I</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="1056.0" height="388.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="1056.0" height="5" rx="3" fill="#0284C7"/>
+<text x="52" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Specific Heating Intensity Waterfall — DBN V.2.6-31:2021 Zone I (HDD = 3650.0)</text>
+<text x="52" y="145" font-size="11.5" fill="#64748B">Deterministic transmission + weather-compensated ІТП savings for 4,200 m² 1978 OSBB panel building (Package B)</text>
+<rect x="670.0" y="112.0" width="158.6" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="749.3" y="128.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">-252.9 MWh/yr (-40.3%)</text>
+<rect x="836.6" y="112.0" width="108.2" height="24.0" rx="12.0" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/><text x="890.7" y="128.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#075985">-62.0 t CO₂/yr</text>
+<line x1="88" y1="426.0" x2="1056" y2="426.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="430.0" text-anchor="end" font-size="10.5" fill="#64748B">0</text>
+<line x1="88" y1="370.2" x2="1056" y2="370.2" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="374.2" text-anchor="end" font-size="10.5" fill="#64748B">40</text>
+<line x1="88" y1="314.5" x2="1056" y2="314.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="318.5" text-anchor="end" font-size="10.5" fill="#64748B">80</text>
+<line x1="88" y1="258.7" x2="1056" y2="258.7" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="262.7" text-anchor="end" font-size="10.5" fill="#64748B">120</text>
+<line x1="88" y1="203.0" x2="1056" y2="203.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="80" y="207.0" text-anchor="end" font-size="10.5" fill="#64748B">160</text>
+<text x="52" y="295" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748B" transform="rotate(-90 52 295)">kWh / m²·yr</text>
+<rect x="114.0" y="217.6" width="114.0" height="208.4" rx="6" fill="#0B1F4D"/>
+<text x="171.0" y="209.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">149.5</text>
+<text x="171.0" y="446" text-anchor="middle" font-size="11" font-weight="700" fill="#0F172A">Baseline</text>
+<text x="171.0" y="461" text-anchor="middle" font-size="10" fill="#64748B">1978 Panel</text>
+<text x="171.0" y="476" text-anchor="middle" font-size="9.8" font-weight="600" fill="#0B1F4D">540 Gcal/yr</text>
+<rect x="272.0" y="217.6" width="114.0" height="47.0" rx="6" fill="#0284C7"/>
+<text x="329.0" y="209.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">-33.7</text>
+<line x1="228.0" y1="217.6" x2="272.0" y2="217.6" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="329.0" y="446" text-anchor="middle" font-size="11" font-weight="700" fill="#0F172A">Wall Insulation</text>
+<text x="329.0" y="461" text-anchor="middle" font-size="10" fill="#64748B">R 0.9→4.0</text>
+<text x="329.0" y="476" text-anchor="middle" font-size="9.8" font-weight="600" fill="#0284C7">-141.7 MWh</text>
+<rect x="430.0" y="264.7" width="114.0" height="6.2" rx="6" fill="#0EA5E9"/>
+<text x="487.0" y="256.7" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">-4.5</text>
+<line x1="386.0" y1="264.7" x2="430.0" y2="264.7" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="487.0" y="446" text-anchor="middle" font-size="11" font-weight="700" fill="#0F172A">Roof Insulation</text>
+<text x="487.0" y="461" text-anchor="middle" font-size="10" fill="#64748B">R 1.3→6.0</text>
+<text x="487.0" y="476" text-anchor="middle" font-size="9.8" font-weight="600" fill="#0EA5E9">-18.7 MWh</text>
+<rect x="588.0" y="270.9" width="114.0" height="7.0" rx="6" fill="#6D28D9"/>
+<text x="645.0" y="262.9" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">-5.0</text>
+<line x1="544.0" y1="270.9" x2="588.0" y2="270.9" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="645.0" y="446" text-anchor="middle" font-size="11" font-weight="700" fill="#0F172A">Windows</text>
+<text x="645.0" y="461" text-anchor="middle" font-size="10" fill="#64748B">R 0.42→0.90</text>
+<text x="645.0" y="476" text-anchor="middle" font-size="9.8" font-weight="600" fill="#6D28D9">-21.0 MWh</text>
+<rect x="746.0" y="277.8" width="114.0" height="23.7" rx="6" fill="#D97706"/>
+<text x="803.0" y="269.8" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">-17.0</text>
+<line x1="702.0" y1="277.8" x2="746.0" y2="277.8" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="803.0" y="446" text-anchor="middle" font-size="11" font-weight="700" fill="#0F172A">Building ІТП</text>
+<text x="803.0" y="461" text-anchor="middle" font-size="10" fill="#64748B">Auto Controls</text>
+<text x="803.0" y="476" text-anchor="middle" font-size="9.8" font-weight="600" fill="#D97706">-71.4 MWh</text>
+<rect x="904.0" y="301.5" width="114.0" height="124.5" rx="6" fill="#059669"/>
+<text x="961.0" y="293.5" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1F4D">89.3</text>
+<text x="961.0" y="446" text-anchor="middle" font-size="11" font-weight="700" fill="#0F172A">Post-Retrofit</text>
+<text x="961.0" y="461" text-anchor="middle" font-size="10" fill="#64748B">Demand</text>
+<text x="961.0" y="476" text-anchor="middle" font-size="9.8" font-weight="600" fill="#059669">-40.3% cut</text>
+
+  <line x1="32" y1="500" x2="1088" y2="500" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="522" font-size="10.5" fill="#64748B">Every kWh reduction traces to explicit DBN V.2.6-31:2021 R-values (no black-box LLM arithmetic)</text>
+  <text x="1088" y="522" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Transparent component deltas: Wall (-141.7 MWh), Building ІТП (-71.4 MWh), Windows (-21.0 MWh), Roof (-18.7 MWh).</p></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">06 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="7" data-notes="Explain why judges love the OPSEC design: wartime resilience is modeled with zero geocoded addresses and zero central heating substation (ЦТП) exposure, while honest ranges show battery-only buffer does not pay back on fuel alone." aria-label="Slide 7: Outage Autonomy Modeling with Zero Critical-Infrastructure Leakage">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">WARTIME RESILIENCE &amp; OPSEC · SME BAKERY TRACK</div>
+    <h1 class="slide-title">Outage Autonomy Modeling with Zero Critical-Infrastructure Leakage</h1>
+    <p class="slide-subtitle">Comparing Hybrid Solar+LFP (2.8 yr net / 3.2 yr gross payback, 4.41 h autonomy) vs. Battery-Only under OPSEC guardrails</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-label="Rivne Energy Advisory — SME Outage Resilience &amp; Wartime OPSEC">
+  <title>Rivne Energy Advisory — SME Outage Resilience &amp; Wartime OPSEC</title>
+  <desc>Comparing hybrid solar+LFP, battery buffer, and envelope retrofits under wartime grid safety &amp; privacy constraints</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="540" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="21.5" font-weight="700" fill="#0B1F4D">Rivne Energy Advisory — SME Outage Resilience &amp; Wartime OPSEC</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Comparing hybrid solar+LFP, battery buffer, and envelope retrofits under wartime grid safety &amp; privacy constraints</text>
+  <rect x="853" y="22" width="235" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/>
+  <text x="970.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400E">BUILT_SYNTHETIC · OPSEC-SAFE</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="650.0" height="388.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="650.0" height="5" rx="3" fill="#D97706"/>
+<text x="52" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">SME Bakery Resilience Options (180 m² · 12 kW · 6 h/day Outages)</text>
+<text x="52" y="145" font-size="11.5" fill="#64748B">Baseline diesel generator burn: 5,040 L/yr (14.1 MWh/yr at 2.8 kWh/L) — Low / Mid / High bands</text>
+<rect x="52" y="166" width="610" height="88" rx="10" fill="#F1F5F9" stroke="#E2E8F0"/>
+<text x="68" y="190" font-size="13" font-weight="700" fill="#0B1F4D">Premises Envelope &amp; Low-E Windows (DBN V.2.6-31:2021)</text>
+<text x="68" y="212" font-size="11.5" fill="#334155">CapEx: 0.62M UAH (0.49–0.78M) · Payback: 5.4 yr · CO₂: -2.0 t/yr</text>
+<text x="68" y="236" font-size="11" font-weight="600" fill="#115E59">Thermal envelope cut: 11.3 MWh/yr (no battery backup)</text>
+<rect x="52" y="268" width="610" height="88" rx="10" fill="#F1F5F9" stroke="#E2E8F0"/>
+<text x="68" y="292" font-size="13" font-weight="700" fill="#0B1F4D">Hybrid Solar PV + LFP Backup (15.0 kW / 30.0 kWh) Replacing Diesel</text>
+<text x="68" y="314" font-size="11.5" fill="#334155">CapEx: 0.84M UAH (0.69–1.05M) · Payback: 2.8 yr · CO₂: -10.7 t/yr</text>
+<rect x="68" y="326" width="320" height="14" rx="7" fill="#E2E8F0"/>
+<rect x="68" y="326" width="176.4" height="14" rx="7" fill="#D97706"/>
+<text x="398" y="338" font-size="11" font-weight="700" fill="#92400E">Autonomy: 4.41 h [2.5–7.86 h]</text>
+<rect x="52" y="370" width="610" height="88" rx="10" fill="#F1F5F9" stroke="#E2E8F0"/>
+<text x="68" y="394" font-size="13" font-weight="700" fill="#0B1F4D">LFP Battery-Only Outage Buffer (54.0 kWh Grid-Charged)</text>
+<text x="68" y="416" font-size="11.5" fill="#334155">CapEx: 1.24M UAH (0.97–1.57M) · Payback: not recovered within lifetime · CO₂: -5.8 t/yr</text>
+<rect x="68" y="428" width="320" height="14" rx="7" fill="#E2E8F0"/>
+<rect x="68" y="428" width="218.4" height="14" rx="7" fill="#D97706"/>
+<text x="398" y="440" font-size="11" font-weight="700" fill="#92400E">Autonomy: 5.46 h [4.2–6.95 h]</text>
+<rect x="700.0" y="96.0" width="388.0" height="388.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="700.0" y="96.0" width="388.0" height="5" rx="3" fill="#DC2626"/>
+<text x="720" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Wartime OPSEC &amp; Scope Controls</text>
+<rect x="720" y="152" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="152" width="5" height="66" rx="2" fill="#DC2626"/>
+<text x="736" y="174" font-size="12" font-weight="700" fill="#0B1F4D">Zero Coordinates Stored</text>
+<text x="736.0" y="191.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">Only coarse district labels accepted; street</text>
+<text x="736.0" y="205.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">address strictly optional and never</text>
+<text x="736.0" y="219.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">geocoded.</text>
+<rect x="720" y="230" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="230" width="5" height="66" rx="2" fill="#D97706"/>
+<text x="736" y="252" font-size="12" font-weight="700" fill="#0B1F4D">Municipal ЦТП Out of Scope</text>
+<text x="736.0" y="269.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">Only building-side ІТП controls modeled;</text>
+<text x="736.0" y="283.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">shared central heating nodes never mapped.</text>
+<rect x="720" y="308" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="308" width="5" height="66" rx="2" fill="#6D28D9"/>
+<text x="736" y="330" font-size="12" font-weight="700" fill="#0B1F4D">HTTP 422 Industrial Guard</text>
+<text x="736.0" y="347.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">SME track covers building envelope &amp; outage</text>
+<text x="736.0" y="361.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">backup only; industrial ovens/kilns</text>
+<text x="736.0" y="375.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">rejected.</text>
+<rect x="720" y="386" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="386" width="5" height="66" rx="2" fill="#0284C7"/>
+<text x="736" y="408" font-size="12" font-weight="700" fill="#0B1F4D">Ukrainian &amp; English Only</text>
+<text x="736.0" y="425.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">Strict uk/en interface and corpus; zero ru</text>
+<text x="736.0" y="439.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">locale enabled anywhere in manifest or UI.</text>
+
+  <line x1="32" y1="500" x2="1088" y2="500" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="522" font-size="10.5" fill="#64748B">No critical infrastructure coordinates collected · Anonymous capability-token access requires zero account registration</text>
+  <text x="1088" y="522" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Zero coordinates stored, municipal ЦТП never modeled, and industrial process audits blocked cleanly with HTTP 422.</p></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">07 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="8" data-notes="Hit all 4 moments in 3 minutes: 1) Dual-payback grant toggle, 2) SME bakery outage resilience, 3) Advisor 4-tier provenance &amp; 409 stale lock, 4) Bilingual EN/UK switch + Cyrillic PDF." aria-label="Slide 8: Live Walkthrough Choreography for Panel Judges">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">LIVE 3-MINUTE DEMO SCRIPT · VERIFIABLE INTERACTIONS</div>
+    <h1 class="slide-title">Live Walkthrough Choreography for Panel Judges</h1>
+    <p class="slide-subtitle">Demonstrating anonymous OSBB modeling, SME resilience, grounded chat, and Assisted-Use Advisor verification</p>
+  </header>
+  <div class="slide-body"><div class="cmd-bar"><code>bun run rivne   # Web UI http://127.0.0.1:5102 (EN default | UK)</code><span class="cmd-hint">Auto-opens Web UI in English (en) with one-click local language toggle</span></div><div class="beat-grid"><div class="beat-card"><span class="beat-time">0:00 – 0:45</span><h4>1. One-Click OSBB &amp; Dual Payback</h4><p>Click Andriy&#x27;s 1978 OSBB card; watch the animated Dual-Payback chart update live as you toggle 0% → 40% → 50% → 70% Energodim grants alongside Municipal Fiscal Payback.</p></div><div class="beat-card"><span class="beat-time">0:45 – 1:30</span><h4>2. SME Outage Resilience &amp; OPSEC</h4><p>Click Iryna&#x27;s Bakery card: inspect 4.41 h Solar+LFP autonomy (2.8 yr net payback) vs. Battery-Only buffer, and test the HTTP 422 industrial process guard.</p></div><div class="beat-card"><span class="beat-time">1:30 – 2:15</span><h4>3. Advisor Verification &amp; 409 Stale Lock</h4><p>Sign in as Olena (Energy Efficiency Office), verify annual_heating_gcal from 540 → 560 with provenance audit note, and show the stale-report warning requiring recalculation.</p></div><div class="beat-card"><span class="beat-time">2:15 – 3:00</span><h4>4. Grounded Chat &amp; Ukrainian PDF</h4><p>Toggle EN → UK in header, ask GENIE.AI about Energodim eligibility &amp; DBN R-values, inspect English SSOT vs. Ukrainian source, and export the Ukrainian Cyrillic PDF.</p></div></div></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">08 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="9" data-notes="Highlight national scalability across Ukraine: every city shares DBN V.2.6-31:2021 and Energodim, so swapping local tariff tables replicates the platform with minimal cost." aria-label="Slide 9: Scaling Advisory Reach Across Rivne&#x27;s OSBBs, SMEs &amp; Municipal Stock">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">IMPACT POTENTIAL (25%) · MEASURABLE PHASE 4 TARGETS</div>
+    <h1 class="slide-title">Scaling Advisory Reach Across Rivne&#x27;s OSBBs, SMEs &amp; Municipal Stock</h1>
+    <p class="slide-subtitle">Targeted outcomes measured with Rivne&#x27;s Energy Efficiency Office &amp; Office for Decarbonisation in Jul–Dec 2027</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#059669"><h3>Target Municipal Pilot Outcomes (PHASE4_PILOT)</h3><ul><li>3× advisor consultation throughput via structured citizen self-intake + one-click Assisted-Use verification.</li><li>≥ 250 preliminary OSBB, SME, and municipal building modernization packages generated during the 6-month pilot.</li><li>100% tariff/programme freshness visibility via automated 180-day catalogue staleness warnings.</li><li>Zero OPSEC/PII incidents: zero GPS coordinates stored and zero unverified claims of certified-audit equivalence.</li></ul></div><div class="info-card" style="--accent:#0284c7"><h3>National Replication Across Ukrainian Municipalities</h3><ul><li>DBN V.2.6-31:2021 parametric engine extends directly to Ukrainian Climate Zone II by swapping HDD &amp; target R-values.</li><li>Upstream GENIE.AI Ukrainian (uk) patch benefits every Ukrainian city adopting ITU GENIE.AI.</li><li>Clean Apache-2.0 stack &amp; dated JSON tariff catalogue allow rapid transfer to municipal Energy Managers nationwide.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">09 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="10" data-notes="Note exact alignment with official Slide 15 timelines and explicit handover deliverables for Rivne&#x27;s Energy Efficiency Office &amp; Office for Decarbonisation." aria-label="Slide 10: Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">DELIVERY PLAN &amp; ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15</div>
+    <h1 class="slide-title">Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover</h1>
+    <p class="slide-subtitle">Phase 2 Sprint (Feb–Mar), Phase 3 Prototype ($10K, Apr–Jul), and 6-Month Phase 4 Pilot &amp; Transfer ($30K, Jul–Dec 2027)</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Rivne Energy Advisory AI — Roadmap &amp; Zero-Profit Budget ($40K)">
+  <title>Rivne Energy Advisory AI — Roadmap &amp; Zero-Profit Budget ($40K)</title>
+  <desc>Aligned with IEEE HT × UNDP Slide 15 schedule: Phase 3 Apr–Jul 2027 ($10K) &amp; Phase 4 Jul–Dec 2027 ($30K, 6-month pilot)</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="560" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="21.5" font-weight="700" fill="#0B1F4D">Rivne Energy Advisory AI — Roadmap &amp; Zero-Profit Budget ($40K)</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Aligned with IEEE HT × UNDP Slide 15 schedule: Phase 3 Apr–Jul 2027 ($10K) &amp; Phase 4 Jul–Dec 2027 ($30K, 6-month pilot)</text>
+  <rect x="853" y="22" width="235" height="28" rx="14" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1"/>
+  <text x="970.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#5B21B6">PHASE 3–4 PLAN · ZERO-PROFIT</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <text x="32" y="102" font-size="13" font-weight="700" fill="#0B1F4D">OFFICIAL IEEE HT × UNDP CHALLENGE PHASES (SLIDE 15 SCHEDULE)</text>
+<polygon points="32.0,114.0 275.5,114.0 291.5,150.0 275.5,186.0 32.0,186.0" fill="#0B1F4D"/>
+<text x="157.8" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 1 · OPEN CALL</text>
+<text x="157.8" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Proposal &amp; Zindi Gate</text>
+<text x="157.8" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Nov – 13 Dec 2026</text>
+<polygon points="297.5,114.0 541.0,114.0 557.0,150.0 541.0,186.0 297.5,186.0 313.5,150.0" fill="#0284C7"/>
+<text x="430.2" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 2 · SPRINT</text>
+<text x="430.2" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Use Case Exploration</text>
+<text x="430.2" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Feb – Mar 2027</text>
+<polygon points="563.0,114.0 806.5,114.0 822.5,150.0 806.5,186.0 563.0,186.0 579.0,150.0" fill="#6D28D9"/>
+<text x="695.8" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 3 · PROTOTYPE</text>
+<text x="695.8" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Build + Pitch ($10K)</text>
+<text x="695.8" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Apr – Jul 2027</text>
+<polygon points="828.5,114.0 1088.0,114.0 1088.0,186.0 828.5,186.0 844.5,150.0" fill="#A21CAF"/>
+<text x="961.2" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 4 · PILOTING</text>
+<text x="961.2" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">6-Mo Pilot &amp; Transfer ($30K)</text>
+<text x="961.2" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Jul – Dec 2027</text>
+<rect x="32.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="206.0" width="516.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="50" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 3 Prototyping Grant — $10,000 USD</text>
+<text x="50" y="255" font-size="11.5" fill="#64748B">April – July 2027 (4 months) · Zero-profit direct costs</text>
+<rect x="50.0" y="270" width="189.2" height="24" rx="4" fill="#0B1F4D"/>
+<text x="145.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,000</text>
+<rect x="241.2" y="270" width="117.5" height="24" rx="4" fill="#0284C7"/>
+<text x="301.0" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,500</text>
+<rect x="360.7" y="270" width="69.7" height="24" rx="4" fill="#6D28D9"/>
+<text x="396.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$1,500</text>
+<rect x="432.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
+<rect x="480.2" y="270" width="45.8" height="24" rx="4" fill="#D97706"/>
+<rect x="50" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
+<text x="70" y="316" font-size="11.5" fill="#0F172A">Core Engineering &amp; DBN Calibration</text>
+<text x="528" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,000 (40%)</text>
+<rect x="50" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
+<text x="70" y="343" font-size="11.5" fill="#0F172A">EU/Municipal GPU Prototype Hosting</text>
+<text x="528" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,500 (25%)</text>
+<rect x="50" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
+<text x="70" y="370" font-size="11.5" fill="#0F172A">Ukrainian QA &amp; Advisor Usability</text>
+<text x="528" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,500 (15%)</text>
+<rect x="50" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
+<text x="70" y="397" font-size="11.5" fill="#0F172A">OPSEC / Security / Accessibility Audit</text>
+<text x="528" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<rect x="50" y="414" width="12" height="12" rx="3" fill="#D97706"/>
+<text x="70" y="424" font-size="11.5" fill="#0F172A">Contingency &amp; Open-Source Packaging</text>
+<text x="528" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<rect x="572.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="572.0" y="206.0" width="516.0" height="5" rx="3" fill="#A21CAF"/>
+<text x="590" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 4 Pilot &amp; Transfer Award — $30,000 USD</text>
+<text x="590" y="255" font-size="11.5" fill="#64748B">July – December 2027 (6 months) · Solution Transfer to City</text>
+<rect x="590.0" y="270" width="151.0" height="24" rx="4" fill="#0B1F4D"/>
+<text x="666.5" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$9,600</text>
+<rect x="743.0" y="270" width="151.0" height="24" rx="4" fill="#0284C7"/>
+<text x="819.4" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$9,600</text>
+<rect x="895.9" y="270" width="74.5" height="24" rx="4" fill="#6D28D9"/>
+<text x="934.2" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,800</text>
+<rect x="972.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
+<rect x="1020.2" y="270" width="45.8" height="24" rx="4" fill="#A21CAF"/>
+<rect x="590" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
+<text x="610" y="316" font-size="11.5" fill="#0F172A">6-Mo Sovereign GPU + HA ($1,200/mo + HA)</text>
+<text x="1068" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$9,600 (32%)</text>
+<rect x="590" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
+<text x="610" y="343" font-size="11.5" fill="#0F172A">Rivne Office Integration &amp; Catalogue Sync</text>
+<text x="1068" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$9,600 (32%)</text>
+<rect x="590" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
+<text x="610" y="370" font-size="11.5" fill="#0F172A">OSBB / SME / Advisor Training Clinics</text>
+<text x="1068" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,800 (16%)</text>
+<rect x="590" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
+<text x="610" y="397" font-size="11.5" fill="#0F172A">Independent Security &amp; OPSEC Review</text>
+<text x="1068" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,000 (10%)</text>
+<rect x="590" y="414" width="12" height="12" rx="3" fill="#A21CAF"/>
+<text x="610" y="424" font-size="11.5" fill="#0F172A">Handover Runbooks &amp; Solution Transfer</text>
+<text x="1068" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,000 (10%)</text>
+<rect x="32.0" y="470.0" width="1056.0" height="40.0" rx="8" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" filter="url(#cardShadow)"/>
+<text x="50" y="494" font-size="11.5" font-weight="700" fill="#115E59">Solution Transfer Guarantee: Full Apache-2.0 stack, dated UAH tariff/programme catalogue, and advisor handover to Rivne offices by Dec 2027.</text>
+
+  <line x1="32" y1="520" x2="1088" y2="520" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="542" font-size="10.5" fill="#64748B">Aligned with Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Apache-2.0</text>
+  <text x="1088" y="542" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Zero-profit direct cost allocation: $1,200/mo × 6 months sovereign GPU ($7,200) + $2,400 staging/HA = $9,600 Phase 4 hosting.</p></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">10 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="11" data-notes="Remind the team to fill the 2+ member real bios inside the IEEE Funding Portal form (worth 20% of total score)." aria-label="Slide 11: Verified Engineering Discipline &amp; Portal-Ready Team Structure">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">TEAM CAPABILITY (20%) &amp; VERIFICATION PROOF</div>
+    <h1 class="slide-title">Verified Engineering Discipline &amp; Portal-Ready Team Structure</h1>
+    <p class="slide-subtitle">Automated verification suite proves DBN physics accuracy, OPSEC compliance, and standalone export hygiene</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#0f766e"><h3>Automated Quality &amp; License Gates (PROVEN)</h3><ul><li>All Rivne DBN &amp; provenance tests passing via pytest + Bun BFF tests + oxlint + bun check + Vite build.</li><li>Automated submission audit enforces uk/en-only manifest (zero ru), zero commercial vendors, and zero PII emails.</li><li>Automated license notice verification proves 100% OSI-permissive dependencies (Apache-2.0, MIT, BSD-3-Clause).</li><li>Standalone single-city export ships locked uv.lock + bun.lock passing CI frozen installs cleanly.</li></ul></div><div class="info-card" style="--accent:#d97706"><h3>Team Roles &amp; Municipal Readiness (Complete in IEEE Portal)</h3><ul><li>[FILL_IN: Lead AI &amp; Systems Architect — GENIE.AI/OPEA, FastAPI, sovereign GPU &amp; Keycloak OIDC delivery]</li><li>[FILL_IN: Building Physics &amp; Energy Policy Lead — DBN V.2.6-31:2021, Energodim finance &amp; Ukrainian QA]</li><li>[FILL_IN: Optional Local Civic/Energy Advisor — Rivne Energy Efficiency Office stakeholder liaison]</li><li>Phase 1 Zindi Technical Assessment gate prepared with &lt;=3.0B compliant reproducible pipeline.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">11 / 12</span>
+  </footer>
+</section>
+<section class="slide slide-dark" data-index="12" data-notes="Close decisively: invite judges to test Andriy&#x27;s OSBB dual-payback sensitivity and Iryna&#x27;s bakery resilience live." aria-label="Slide 12: Transparent Physics, Wartime Safety — Ready for Phase 2 Sprint">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">SOLUTION TRANSFER COMMITMENT · DECEMBER 2027</div>
+    <h1 class="slide-title">Transparent Physics, Wartime Safety — Ready for Phase 2 Sprint</h1>
+    <p class="slide-subtitle">Helping Rivne residents, SMEs, and municipal advisors turn energy pressure into funded retrofits</p>
+  </header>
+  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#38bdf8"><div class="m-label">Run Live Today</div><div class="m-val">bun run rivne</div><div class="m-sub">Full stack boots locally in seconds with auto-open UI</div></div><div class="metric-card" style="--accent:#34d399"><div class="m-label">License Sovereignty</div><div class="m-val">100% Apache-2.0</div><div class="m-sub">Zero GPL/AGPL/CC-BY-NC &amp; zero commercial API lock-in</div></div><div class="metric-card" style="--accent:#fbbf24"><div class="m-label">Wartime Safeguards</div><div class="m-val">Zero Coords · uk/en</div><div class="m-sub">OPSEC-safe, anonymous intake + advisor verification</div></div><div class="metric-card" style="--accent:#a78bfa"><div class="m-label">Handover Target</div><div class="m-val">31 Dec 2027</div><div class="m-sub">Complete runbooks, dated catalogue &amp; Rivne office transfer</div></div></div></div>
+  <footer class="slide-foot">
+    <span>Rivne Energy Efficiency Office &amp; Office for Decarbonisation · Preliminary indicative estimate only · Apache-2.0</span>
+    <span class="slide-num">12 / 12</span>
+  </footer>
+</section>
+</main>
+
+<aside class="notes-drawer" id="notesDrawer" aria-live="polite">
+  <strong>Presenter Notes (Press N to hide)</strong>
+  <div id="notesBody"></div>
+</aside>
+
+<div class="overview-modal" id="overviewModal" role="dialog" aria-label="Slide overview">
+  <div style="max-width:1120px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;color:#fff">
+    <strong>Rivne Energy Advisory AI Assistant — All 12 Slides (Press G or Esc to close)</strong>
+    <button type="button" class="ctrl-btn" id="closeOverview">Close</button>
+  </div>
+  <div class="ov-grid"><button type="button" class="ov-card" data-jump="1"><span class="ov-num">01</span><strong>Rivne Energy Advisory AI Assistant</strong><span class="ov-kicker">IEEE HUMANITARIAN TECHNOLOGIES × UNDP · GENAI FOR GOOD: CITIES EDITION</span></button><button type="button" class="ov-card" data-jump="2"><span class="ov-num">02</span><strong>Solving Tariff Distortion &amp; Grid Resilience Without Compromising OPSEC</strong><span class="ov-kicker">USE CASE ALIGNMENT (20%) · MUNICIPAL NEED &amp; UNDP OBJECTIVES</span></button><button type="button" class="ov-card" data-jump="3"><span class="ov-num">03</span><strong>One-Command Launch, Free-Text Parser &amp; 4-Tier Provenance</strong><span class="ov-kicker">WORKING PROTOTYPE · PROVEN &amp; BUILT_SYNTHETIC</span></button><button type="button" class="ov-card" data-jump="4"><span class="ov-num">04</span><strong>Wire-Compatible GENIE.AI Overlay with Ukrainian Patch &amp; DBN Engine</strong><span class="ov-kicker">TECHNICAL APPROACH (35%) · SOVEREIGN GENIE.AI + OPEA</span></button><button type="button" class="ov-card" data-jump="5"><span class="ov-num">05</span><strong>Unlocking Deep Retrofits: 24.9 yr → 7.5 yr Owner &amp; 12.4 yr Municipal</strong><span class="ov-kicker">LIVE ENGINE EVIDENCE · DUAL PAYBACK &amp; GRANT SENSITIVITY</span></button><button type="button" class="ov-card" data-jump="6"><span class="ov-num">06</span><strong>Every Saved Megawatt-Hour Traces to Explicit R-Value Physics</strong><span class="ov-kicker">TRANSPARENT PHYSICS · DBN V.2.6-31:2021 ZONE I</span></button><button type="button" class="ov-card" data-jump="7"><span class="ov-num">07</span><strong>Outage Autonomy Modeling with Zero Critical-Infrastructure Leakage</strong><span class="ov-kicker">WARTIME RESILIENCE &amp; OPSEC · SME BAKERY TRACK</span></button><button type="button" class="ov-card" data-jump="8"><span class="ov-num">08</span><strong>Live Walkthrough Choreography for Panel Judges</strong><span class="ov-kicker">LIVE 3-MINUTE DEMO SCRIPT · VERIFIABLE INTERACTIONS</span></button><button type="button" class="ov-card" data-jump="9"><span class="ov-num">09</span><strong>Scaling Advisory Reach Across Rivne&#x27;s OSBBs, SMEs &amp; Municipal Stock</strong><span class="ov-kicker">IMPACT POTENTIAL (25%) · MEASURABLE PHASE 4 TARGETS</span></button><button type="button" class="ov-card" data-jump="10"><span class="ov-num">10</span><strong>Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover</strong><span class="ov-kicker">DELIVERY PLAN &amp; ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15</span></button><button type="button" class="ov-card" data-jump="11"><span class="ov-num">11</span><strong>Verified Engineering Discipline &amp; Portal-Ready Team Structure</strong><span class="ov-kicker">TEAM CAPABILITY (20%) &amp; VERIFICATION PROOF</span></button><button type="button" class="ov-card" data-jump="12"><span class="ov-num">12</span><strong>Transparent Physics, Wartime Safety — Ready for Phase 2 Sprint</strong><span class="ov-kicker">SOLUTION TRANSFER COMMITMENT · DECEMBER 2027</span></button></div>
+</div>
+
+<nav class="controls" aria-label="Presentation controls">
+  <button type="button" class="ctrl-btn" id="prevBtn" aria-label="Previous slide">← Prev</button>
+  <span class="ctrl-counter" id="counter">01 / 12</span>
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar" style="width:8.33%"></div></div>
+  <button type="button" class="ctrl-btn" id="nextBtn" aria-label="Next slide">Next →</button>
+  <button type="button" class="ctrl-btn" id="notesBtn" title="Toggle speaker notes (N)">Notes (N)</button>
+  <button type="button" class="ctrl-btn" id="gridBtn" title="Slide grid (G)">Grid (G)</button>
+  <button type="button" class="ctrl-btn" id="printBtn" title="Print / Save 16:9 PDF">Print PDF</button>
+</nav>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  let current = 0;
+  const counter = document.getElementById('counter');
+  const progressBar = document.getElementById('progressBar');
+  const notesDrawer = document.getElementById('notesDrawer');
+  const notesBody = document.getElementById('notesBody');
+  const overview = document.getElementById('overviewModal');
+
+  function show(idx) {
+    current = Math.max(0, Math.min(total - 1, idx));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    counter.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
+    progressBar.style.width = (((current + 1) / total) * 100).toFixed(2) + '%';
+    notesBody.textContent = slides[current].dataset.notes || '';
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', () => show(current - 1));
+  document.getElementById('nextBtn').addEventListener('click', () => show(current + 1));
+  document.getElementById('notesBtn').addEventListener('click', () => notesDrawer.classList.toggle('open'));
+  document.getElementById('gridBtn').addEventListener('click', () => overview.classList.toggle('open'));
+  document.getElementById('closeOverview').addEventListener('click', () => overview.classList.remove('open'));
+  document.getElementById('printBtn').addEventListener('click', () => window.print());
+  document.querySelectorAll('.ov-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      show(Number(btn.dataset.jump) - 1);
+      overview.classList.remove('open');
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(current + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(current - 1); }
+    else if (e.key === 'Home') { show(0); }
+    else if (e.key === 'End') { show(total - 1); }
+    else if (e.key === 'n' || e.key === 'N') { notesDrawer.classList.toggle('open'); }
+    else if (e.key === 'g' || e.key === 'G') { overview.classList.toggle('open'); }
+    else if (e.key === 'Escape') { overview.classList.remove('open'); notesDrawer.classList.remove('open'); }
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>

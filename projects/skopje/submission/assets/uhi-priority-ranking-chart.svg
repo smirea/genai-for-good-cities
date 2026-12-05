@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 580" width="1120" height="580" role="img" aria-label="Skopje Green Infrastructure — 10-Municipality Heat Island &amp; Canopy Priority">
+  <title>Skopje Green Infrastructure — 10-Municipality Heat Island &amp; Canopy Priority</title>
+  <desc>Combining urban heat island delta, biotope canopy deficit, and overdue replacement obligations to guide planting</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <!-- Canvas background -->
+  <rect x="0" y="0" width="1120" height="580" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <!-- Header -->
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Skopje Green Infrastructure — 10-Municipality Heat Island &amp; Canopy Priority</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Combining urban heat island delta, biotope canopy deficit, and overdue replacement obligations to guide planting</text>
+  <rect x="846" y="22" width="242" height="28" rx="14" fill="#FEE2E2" stroke="#DC2626" stroke-width="1"/>
+  <text x="967.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991B1B">BUILT_SYNTHETIC · LIVE ENGINE</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Body -->
+  <rect x="32.0" y="96.0" width="1056.0" height="418.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="1056.0" height="5" rx="3" fill="#DC2626"/>
+<text x="52" y="125" font-size="14.5" font-weight="700" fill="#0B1F4D">10-Municipality Urban Heat Island (+°C), Biotope Canopy (%) &amp; Greening Priority</text>
+<text x="52" y="144" font-size="11.5" fill="#64748B">Live cumulative-impact analytics ranking priority planting zones across all 10 Skopje municipalities (synthetic baseline pending Phase 2 GIS)</text>
+<text x="52" y="172" font-size="10.5" font-weight="700" fill="#64748B">MUNICIPALITY (MK / SQ)</text>
+<text x="292" y="172" font-size="10.5" font-weight="700" fill="#DC2626">UHI DELTA (+°C)</text>
+<text x="562" y="172" font-size="10.5" font-weight="700" fill="#059669">BIOTOPE CANOPY (%)</text>
+<text x="844" y="172" font-size="10.5" font-weight="700" fill="#92400E">OVERDUE</text>
+<text x="954" y="172" font-size="10.5" font-weight="700" fill="#0B1F4D">PRIORITY TIER</text>
+<rect x="44" y="182" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="200" font-size="11.2" font-weight="700" fill="#0F172A">Чаир / Çair</text>
+<rect x="292" y="188" width="193.2" height="16" rx="4" fill="#DC2626"/>
+<text x="491.2" y="200" font-size="10.8" font-weight="700" fill="#991B1B">+4.2°C</text>
+<rect x="562" y="188" width="60.3" height="16" rx="4" fill="#059669"/>
+<text x="628.3" y="200" font-size="10.8" font-weight="700" fill="#115E59">11.6%</text>
+<text x="870" y="200" text-anchor="middle" font-size="11" font-weight="700" fill="#DC2626">8</text>
+<rect x="936.0" y="185.0" width="109.2" height="21.0" rx="10.5" fill="#FEE2E2"/><text x="990.6" y="199.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991B1B">CRITICAL (140.4)</text>
+<text x="52" y="232" font-size="11.2" font-weight="700" fill="#0F172A">Центар / Qendër</text>
+<rect x="292" y="220" width="179.4" height="16" rx="4" fill="#DC2626"/>
+<text x="477.4" y="232" font-size="10.8" font-weight="700" fill="#991B1B">+3.9°C</text>
+<rect x="562" y="220" width="73.8" height="16" rx="4" fill="#059669"/>
+<text x="641.8" y="232" font-size="10.8" font-weight="700" fill="#115E59">14.2%</text>
+<text x="870" y="232" text-anchor="middle" font-size="11" font-weight="700" fill="#DC2626">5</text>
+<rect x="936.0" y="217.0" width="109.2" height="21.0" rx="10.5" fill="#FEE2E2"/><text x="990.6" y="231.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991B1B">CRITICAL (113.3)</text>
+<rect x="44" y="246" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="264" font-size="11.2" font-weight="700" fill="#0F172A">Аеродром / Aerodrom</text>
+<rect x="292" y="252" width="165.6" height="16" rx="4" fill="#DC2626"/>
+<text x="463.6" y="264" font-size="10.8" font-weight="700" fill="#991B1B">+3.6°C</text>
+<rect x="562" y="252" width="85.8" height="16" rx="4" fill="#059669"/>
+<text x="653.8" y="264" font-size="10.8" font-weight="700" fill="#115E59">16.5%</text>
+<text x="870" y="264" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="249.0" width="109.2" height="21.0" rx="10.5" fill="#FEE2E2"/><text x="990.6" y="263.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991B1B">CRITICAL (102.6)</text>
+<text x="52" y="296" font-size="11.2" font-weight="700" fill="#0F172A">Шуто Оризари / Shuto Orizarë</text>
+<rect x="292" y="284" width="156.4" height="16" rx="4" fill="#DC2626"/>
+<text x="454.4" y="296" font-size="10.8" font-weight="700" fill="#991B1B">+3.4°C</text>
+<rect x="562" y="284" width="71.8" height="16" rx="4" fill="#059669"/>
+<text x="639.8" y="296" font-size="10.8" font-weight="700" fill="#115E59">13.8%</text>
+<text x="870" y="296" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="281.0" width="80.7" height="21.0" rx="10.5" fill="#FEF3C7"/><text x="976.4" y="295.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400E">HIGH (83.9)</text>
+<rect x="44" y="310" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="328" font-size="11.2" font-weight="700" fill="#0F172A">Кисела Вода / Kisella Vodë</text>
+<rect x="292" y="316" width="147.2" height="16" rx="4" fill="#DC2626"/>
+<text x="445.2" y="328" font-size="10.8" font-weight="700" fill="#991B1B">+3.2°C</text>
+<rect x="562" y="316" width="95.7" height="16" rx="4" fill="#059669"/>
+<text x="663.7" y="328" font-size="10.8" font-weight="700" fill="#115E59">18.4%</text>
+<text x="870" y="328" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="313.0" width="80.7" height="21.0" rx="10.5" fill="#FEF3C7"/><text x="976.4" y="327.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400E">HIGH (73.0)</text>
+<text x="52" y="360" font-size="11.2" font-weight="700" fill="#0F172A">Карпош / Karposh</text>
+<rect x="292" y="348" width="142.6" height="16" rx="4" fill="#DC2626"/>
+<text x="440.6" y="360" font-size="10.8" font-weight="700" fill="#991B1B">+3.1°C</text>
+<rect x="562" y="348" width="113.4" height="16" rx="4" fill="#059669"/>
+<text x="681.4" y="360" font-size="10.8" font-weight="700" fill="#115E59">21.8%</text>
+<text x="870" y="360" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="345.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="359.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (65.7)</text>
+<rect x="44" y="374" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="392" font-size="11.2" font-weight="700" fill="#0F172A">Гази Баба / Gazi Babë</text>
+<rect x="292" y="380" width="133.4" height="16" rx="4" fill="#DC2626"/>
+<text x="431.4" y="392" font-size="10.8" font-weight="700" fill="#991B1B">+2.9°C</text>
+<rect x="562" y="380" width="127.4" height="16" rx="4" fill="#059669"/>
+<text x="695.4" y="392" font-size="10.8" font-weight="700" fill="#115E59">24.5%</text>
+<text x="870" y="392" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="377.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="391.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (57.8)</text>
+<text x="52" y="424" font-size="11.2" font-weight="700" fill="#0F172A">Бутел / Butel</text>
+<rect x="292" y="412" width="119.6" height="16" rx="4" fill="#DC2626"/>
+<text x="417.6" y="424" font-size="10.8" font-weight="700" fill="#991B1B">+2.6°C</text>
+<rect x="562" y="412" width="119.1" height="16" rx="4" fill="#059669"/>
+<text x="687.1" y="424" font-size="10.8" font-weight="700" fill="#115E59">22.9%</text>
+<text x="870" y="424" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="409.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="423.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (55.0)</text>
+<rect x="44" y="438" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="456" font-size="11.2" font-weight="700" fill="#0F172A">Ѓорче Петров / Gjorçe Petrov</text>
+<rect x="292" y="444" width="110.4" height="16" rx="4" fill="#DC2626"/>
+<text x="408.4" y="456" font-size="10.8" font-weight="700" fill="#991B1B">+2.4°C</text>
+<rect x="562" y="444" width="140.9" height="16" rx="4" fill="#059669"/>
+<text x="708.9" y="456" font-size="10.8" font-weight="700" fill="#115E59">27.1%</text>
+<text x="870" y="456" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="441.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="455.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (44.6)</text>
+<text x="52" y="488" font-size="11.2" font-weight="700" fill="#0F172A">Сарај / Saraj</text>
+<rect x="292" y="476" width="73.6" height="16" rx="4" fill="#DC2626"/>
+<text x="371.6" y="488" font-size="10.8" font-weight="700" fill="#991B1B">+1.6°C</text>
+<rect x="562" y="476" width="189.3" height="16" rx="4" fill="#059669"/>
+<text x="757.3" y="488" font-size="10.8" font-weight="700" fill="#115E59">36.4%</text>
+<text x="870" y="488" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="473.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="487.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (28.8)</text>
+
+  <!-- Footer -->
+  <line x1="32" y1="540" x2="1088" y2="540" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="562" font-size="10.5" fill="#64748B">Synthetic baseline fixtures pending Phase 2 City of Skopje Biotope Map &amp; UHI layers · Exportable as QGIS GeoJSON</text>
+  <text x="1088" y="562" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg>

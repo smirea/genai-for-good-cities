@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Skopje Green Infrastructure — Anti-Greenwashing &amp; Human Approval Workflow">
+  <title>Skopje Green Infrastructure — Anti-Greenwashing &amp; Human Approval Workflow</title>
+  <desc>Fail-closed PII redaction, mandatory approver review, and strict separation of promised vs. physically verified trees</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <!-- Canvas background -->
+  <rect x="0" y="0" width="1120" height="560" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <!-- Header -->
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Skopje Green Infrastructure — Anti-Greenwashing &amp; Human Approval Workflow</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Fail-closed PII redaction, mandatory approver review, and strict separation of promised vs. physically verified trees</text>
+  <rect x="898" y="22" width="190" height="28" rx="14" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/>
+  <text x="993.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#115E59">PROVEN IN CODE &amp; TESTS</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Body -->
+  <rect x="32.0" y="100.0" width="328.0" height="146.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="100.0" width="328.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="48" y="130" font-size="13.5" font-weight="700" fill="#0B1F4D">1. Permit / DXF Intake</text>
+<text x="48.0" y="154.0" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">mk / sq / en PDF, text, or experimental</text>
+<text x="48.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">DXF (DWG → HTTP 422)</text>
+<rect x="46" y="196" width="300" height="36" rx="7" fill="#F1F5F9"/>
+<text x="54.0" y="212.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0B1F4D">Fail-closed investor PII &amp; EMBG scrubbed</text>
+<text x="54.0" y="225.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0B1F4D">BEFORE SQLite save</text>
+<line x1="362" y1="173" x2="392" y2="173" stroke="#0B1F4D" stroke-width="2.4" marker-end="url(#arrowNavy)"/>
+<rect x="396.0" y="100.0" width="328.0" height="146.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="396.0" y="100.0" width="328.0" height="5" rx="3" fill="#0284C7"/>
+<text x="412" y="130" font-size="13.5" font-weight="700" fill="#0B1F4D">2. Parcel Match &amp; Flags</text>
+<text x="412.0" y="154.0" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">Checks (КО, КП) ambiguity, OCR &lt;0.75, &amp;</text>
+<text x="412.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">permit deduplication</text>
+<rect x="410" y="196" width="300" height="36" rx="7" fill="#F1F5F9"/>
+<text x="418.0" y="212.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0284C7">Official Green Cadastre stays</text>
+<text x="418.0" y="225.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0284C7">byte-identical (vN unchanged)</text>
+<line x1="726" y1="173" x2="756" y2="173" stroke="#0B1F4D" stroke-width="2.4" marker-end="url(#arrowNavy)"/>
+<rect x="760.0" y="100.0" width="328.0" height="146.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="760.0" y="100.0" width="328.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="776" y="130" font-size="13.5" font-weight="700" fill="#0B1F4D">3. 3-Role Approval Gate</text>
+<text x="776.0" y="154.0" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">Only cadastre_approver commits (403</text>
+<text x="776.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">others, 409 stale, 422 flags)</text>
+<rect x="774" y="196" width="300" height="36" rx="7" fill="#F1F5F9"/>
+<text x="782.0" y="212.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#6D28D9">Mandatory human edit/verify of</text>
+<text x="782.0" y="225.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#6D28D9">ambiguity, OCR, &amp; PII flags</text>
+<path d="M 924 246 L 924 274 L 290 274 L 290 296" fill="none" stroke="#059669" stroke-width="2.4" marker-end="url(#arrowTeal)"/>
+<path d="M 924 246 L 924 274 L 828 274 L 828 296" fill="none" stroke="#D97706" stroke-width="2.4" marker-end="url(#arrowRed)"/>
+<rect x="464" y="261" width="192" height="24" rx="12" fill="#0B1F4D"/>
+<text x="560" y="277" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">ANTI-GREENWASHING SPLIT</text>
+<rect x="32.0" y="300.0" width="512.0" height="186.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="300.0" width="512.0" height="5" rx="3" fill="#059669"/>
+<text x="52" y="330" font-size="14.5" font-weight="700" fill="#115E59">A. Official Green Cadastre (vN → vN+1)</text>
+<text x="52" y="356" font-size="11.5" fill="#334155">✓ Records verified physical tree removals immediately upon approval</text>
+<text x="52" y="380" font-size="11.5" fill="#334155">✓ NEVER adds planned compensatory plantings before field verification</text>
+<text x="52" y="404" font-size="11.5" fill="#334155">✓ Transactional outbox indexes approved record into OKF_skopje_v1</text>
+<text x="52" y="428" font-size="11.5" fill="#334155">✓ Exported as Layer 1 RFC 7946 GeoJSON for City of Skopje QGIS</text>
+<rect x="52.0" y="448.0" width="240.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="172.2" y="464.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">counted_in_official_cadastre = true</text>
+<rect x="576.0" y="300.0" width="512.0" height="186.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="576.0" y="300.0" width="512.0" height="5" rx="3" fill="#D97706"/>
+<text x="596" y="330" font-size="14.5" font-weight="700" fill="#92400E">B. Separate Obligations Register (Excluded)</text>
+<text x="596" y="356" font-size="11.5" fill="#334155">! Lifecycle: planned → executed → verified (auto-flags past-due overdue)</text>
+<text x="596" y="380" font-size="11.5" fill="#334155">! Tracks partial fulfillment (e.g., 3 of 6 verified → 3 remain overdue)</text>
+<text x="596" y="404" font-size="11.5" fill="#334155">! Promotes new trees into Official Cadastre ONLY after field inspection</text>
+<text x="596" y="428" font-size="11.5" fill="#334155">! Exported as separate Layer 2 Obligations GeoJSON for compliance audit</text>
+<rect x="596.0" y="448.0" width="353.9" height="24.0" rx="12.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/><text x="773.0" y="464.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400E">counted_in_official_cadastre = false (until verified)</text>
+
+  <!-- Footer -->
+  <line x1="32" y1="520" x2="1088" y2="520" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="542" font-size="10.5" fill="#64748B">Zero paper-tree inflation: promised replacements never enter Official Green Cadastre counts until field-verified</text>
+  <text x="1088" y="542" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg>

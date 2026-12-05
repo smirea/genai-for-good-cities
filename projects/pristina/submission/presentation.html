@@ -1,0 +1,1114 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pristina¹ Transit Route Planning AI Assistant — Pitch Presentation (12 Slides)</title>
+<style>
+  :root {
+    --hero-from: #0b1f4d;
+    --hero-to: #173b82;
+    --accent: #0284c7;
+    --bg: #0f172a;
+    --slide-bg: #f8fafc;
+    --surface: #ffffff;
+    --ink: #0f172a;
+    --ink-mid: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --font: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+  .deck-viewport {
+    min-height: 700px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 20px 76px;
+  }
+  .slide {
+    display: none;
+    position: relative;
+    width: min(1200px, calc(100vw - 40px));
+    aspect-ratio: 16 / 9;
+    background: var(--slide-bg);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(2, 6, 23, 0.55);
+    padding: 36px 46px 26px;
+    flex-direction: column;
+    justify-content: space-between;
+    animation: slideIn 0.24s ease both;
+  }
+  .slide.active { display: flex; }
+  .slide-dark {
+    background: linear-gradient(135deg, var(--hero-from) 0%, var(--hero-to) 100%);
+    color: #f8fafc;
+  }
+  .slide-accent {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 6px;
+    background: linear-gradient(90deg, #6d28d9 0%, var(--accent) 55%, #0d9488 100%);
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .slide-head { margin-bottom: 14px; }
+  .slide-kicker {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .slide-dark .slide-kicker { color: #7dd3fc; }
+  .slide-title {
+    margin: 0;
+    font-size: clamp(22px, 2.35vw, 32px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: #0b1f4d;
+  }
+  .slide-dark .slide-title { color: #ffffff; font-size: clamp(26px, 2.8vw, 38px); }
+  .slide-subtitle {
+    margin: 6px 0 0;
+    font-size: clamp(12.5px, 1.18vw, 15.5px);
+    color: var(--muted);
+    max-width: 92ch;
+  }
+  .slide-dark .slide-subtitle { color: #cbd5e1; }
+  .slide-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    min-height: 0;
+  }
+  .slide-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .slide-dark .slide-foot {
+    border-top-color: rgba(255, 255, 255, 0.16);
+    color: #cbd5e1;
+  }
+  .slide-num { font-family: var(--mono); font-weight: 700; flex: 0 0 auto; }
+  .hero-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .h-pill {
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #f8fafc;
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .metric-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 15px 16px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .slide-dark .metric-card {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.16);
+    border-top: 4px solid var(--accent);
+    color: #ffffff;
+  }
+  .m-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .slide-dark .m-label { color: #bae6fd; }
+  .m-val { font-size: 20px; font-weight: 800; margin: 5px 0 4px; color: var(--ink); }
+  .slide-dark .m-val { color: #ffffff; }
+  .m-sub { font-size: 11.8px; line-height: 1.4; color: var(--ink-mid); }
+  .slide-dark .m-sub { color: #e2e8f0; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+  .info-card h3 { margin: 0 0 10px; font-size: 15.5px; font-weight: 800; color: #0b1f4d; }
+  .info-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .info-card li { font-size: 13px; line-height: 1.46; color: var(--ink-mid); }
+  .tag-strip { display: flex; flex-direction: column; gap: 7px; }
+  .tag-box {
+    padding: 8px 13px;
+    border-radius: 9px;
+    font-size: 12.2px;
+    border: 1px solid var(--border);
+  }
+  .t-green { background: #dcfce7; color: #166534; border-color: #86efac; }
+  .t-amber { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  .t-blue { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+  .svg-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .svg-stage svg {
+    width: 100%;
+    height: auto;
+    max-height: 445px;
+    display: block;
+  }
+  .stage-caption {
+    margin: 0;
+    text-align: center;
+    font-size: 11.8px;
+    color: var(--muted);
+  }
+  .cmd-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #0f172a;
+    color: #38bdf8;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .cmd-hint { font-family: var(--font); font-size: 12px; color: #cbd5e1; }
+  .beat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+  .beat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 13px 16px;
+  }
+  .beat-time {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    background: #e0f2fe;
+    color: #075985;
+    border-radius: 999px;
+    padding: 2px 9px;
+    margin-bottom: 5px;
+  }
+  .beat-card h4 { margin: 0 0 4px; font-size: 14px; color: #0b1f4d; }
+  .beat-card p { margin: 0; font-size: 12.2px; line-height: 1.44; color: var(--ink-mid); }
+  .closing-foot { margin: 4px 0 0; font-size: 11.5px; color: #cbd5e1; text-align: center; }
+
+  /* Floating Controls Bar */
+  .controls {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 7px 14px;
+    color: #f8fafc;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(10px);
+    z-index: 40;
+  }
+  .ctrl-btn {
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ctrl-btn:hover { background: rgba(255, 255, 255, 0.18); }
+  .progress-wrap { width: 140px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 0.2s ease; }
+  .ctrl-counter { font-family: var(--mono); font-size: 12px; min-width: 52px; text-align: center; }
+
+  /* Speaker Notes Drawer */
+  .notes-drawer {
+    position: fixed;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(920px, calc(100vw - 32px));
+    background: rgba(15, 23, 42, 0.96);
+    color: #e2e8f0;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 13px;
+    line-height: 1.5;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    display: none;
+    z-index: 45;
+  }
+  .notes-drawer.open { display: block; }
+  .notes-drawer strong { color: #7dd3fc; display: block; margin-bottom: 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* Overview Modal Grid */
+  .overview-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.92);
+    padding: 28px;
+    display: none;
+    overflow-y: auto;
+    z-index: 50;
+  }
+  .overview-modal.open { display: block; }
+  .ov-grid {
+    max-width: 1120px;
+    margin: 16px auto 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .ov-card {
+    text-align: left;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 14px;
+    color: #f8fafc;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ov-card:hover { border-color: #38bdf8; background: #26354d; }
+  .ov-num { font-family: var(--mono); font-size: 11px; color: #38bdf8; font-weight: 700; }
+  .ov-kicker { font-size: 10px; color: #94a3b8; }
+
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    body { background: #ffffff; }
+    .controls, .notes-drawer, .overview-modal { display: none !important; }
+    .deck-viewport { display: block; padding: 0; }
+    .slide {
+      display: flex !important;
+      width: 13.333in;
+      height: 7.5in;
+      border-radius: 0;
+      box-shadow: none;
+      page-break-after: always;
+      break-after: page;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="deck-viewport" id="deck">
+<section class="slide slide-dark active" data-index="1" data-notes="Open strong: state the exact problem Pristina Mobility Department planners face every Monday—assembling headway, delay, and multilingual resident feedback into a review brief without risking unauthorized AI directives or privacy leaks." aria-label="Slide 1: Pristina¹ Transit Route Planning AI Assistant">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">IEEE HUMANITARIAN TECHNOLOGIES × UNDP · GENAI FOR GOOD: CITIES EDITION</div>
+    <h1 class="slide-title">Pristina¹ Transit Route Planning AI Assistant</h1>
+    <p class="slide-subtitle">Preparatory, Evidence-Grounded Municipal Decision Support for the Pristina Mobility Department &amp; Trafiku Urban</p>
+  </header>
+  <div class="slide-body"><div class="hero-pills"><span class="h-pill">SDG 11.2 · Sustainable Transport</span><span class="h-pill">SDG 16 · Effective Governance</span><span class="h-pill">Trilingual: en · sq · sr (Latn+Cyrl)</span><span class="h-pill">100% Apache-2.0 · GENIE.AI + OPEA</span></div><div class="metric-grid"><div class="metric-card" style="--accent:#38bdf8"><div class="m-label">Core Architecture</div><div class="m-val">GENIE.AI + OPEA</div><div class="m-sub">Upstream language_registry.json patch for sq &amp; sr</div></div><div class="metric-card" style="--accent:#a78bfa"><div class="m-label">Flagging Engine</div><div class="m-val">6 Rule Families</div><div class="m-sub">Deterministic variance, delay, surge, stale GPS, catchment</div></div><div class="metric-card" style="--accent:#34d399"><div class="m-label">Privacy &amp; Governance</div><div class="m-val">k ≥ 5 + CAS 409</div><div class="m-sub">Complementary suppression + dual-pass directive guard</div></div><div class="metric-card" style="--accent:#fbbf24"><div class="m-label">Phase 3–4 Funding</div><div class="m-val">Up to $40,000</div><div class="m-sub">Zero-profit budget through Dec 2027 Solution Transfer</div></div></div></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">01 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="2" data-notes="Highlight that our solution directly solves the upstream ITU GENIE.AI language gap (sq and sr) while staying strictly preparatory—human planners hold 100% authority over schedules and stops." aria-label="Slide 2: Rapid Urban Growth Outpaces Static Transit Review Workflows">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">USE CASE ALIGNMENT (20%) · MUNICIPAL NEED &amp; UNDP OBJECTIVES</div>
+    <h1 class="slide-title">Rapid Urban Growth Outpaces Static Transit Review Workflows</h1>
+    <p class="slide-subtitle">Connecting UNDP Strategic Objectives (Effective Governance, Healthy Planet, Prosperity) to real Pristina¹ corridor bottlenecks</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#0284c7"><h3>Current Planner Friction (Phase 1 Ground Truth)</h3><ul><li>Growth neighborhoods (Veternik South 979m, Mati 2 East 970m, Kalabria SW 748m) sit well beyond 500m walk catchments.</li><li>Corridor KPIs, stale AVL/GPS telemetry (e.g., Line 4: 100h age), and trilingual resident reports live in disconnected spreadsheets.</li><li>Upstream ITU GENIE.AI (41 languages) omits both Albanian (sq) and Serbian (sr), blocking direct municipal adoption.</li><li>Planners need auditable evidence briefs—never opaque AI commands that alter bus routes without human authority.</li></ul></div><div class="info-card" style="--accent:#6d28d9"><h3>UNDP Framework &amp; SDG Alignment (Official Slide 7)</h3><ul><li>SDG 11.2 (Safe, Affordable Public Transport): surfaces underserved corridors for equitable stop &amp; frequency planning.</li><li>SDG 16.6 (Accountable Institutions): immutable revision IDs, HTTP 409 CAS conflict guards, and full disposition logs.</li><li>UNDP Digital &amp; AI Transformation Accelerator: sovereign self-hosted Apache-2.0 stack ready for City handover.</li><li>Strict Constitutional &amp; Political Sensitivity: UNSCR 1244 (1999) footnote everywhere; zero political borders drawn.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">02 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="3" data-notes="Emphasize our evidence discipline: judges can inspect the working app live via `bun run pristina`, and every metric clearly distinguishes proven software behavior from Phase 1 synthetic data." aria-label="Slide 3: One-Command Launch, Trilingual UX &amp; Honest Evidence Tagging">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">WORKING PROTOTYPE · PROVEN &amp; BUILT_SYNTHETIC</div>
+    <h1 class="slide-title">One-Command Launch, Trilingual UX &amp; Honest Evidence Tagging</h1>
+    <p class="slide-subtitle">Everything demonstrated today runs locally on open-source software with zero commercial cloud APIs</p>
+  </header>
+  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#0284c7"><div class="m-label">One-Command Boot</div><div class="m-val">bun run pristina</div><div class="m-sub">Boots OPEA :8101 + BFF :3101 + Vue 3 UI :5101 (auto-opens)</div></div><div class="metric-card" style="--accent:#059669"><div class="m-label">Default + Local UI</div><div class="m-val">EN | SQ | SR</div><div class="m-sub">Opens in English (en); one-click Albanian &amp; Serbian switch</div></div><div class="metric-card" style="--accent:#6d28d9"><div class="m-label">Automated Proof</div><div class="m-val">12 Pytest + 3 BFF</div><div class="m-sub">Zero lint errors, standalone export verified, Apache-2.0 clean</div></div><div class="metric-card" style="--accent:#d97706"><div class="m-label">Committee Export</div><div class="m-val">Trilingual PDF</div><div class="m-sub">Apache-2.0 Roboto TTF renders Albanian &amp; Serbian Cyrillic cleanly</div></div></div><div class="tag-strip"><span class="tag-box t-green"><strong>PROVEN:</strong> Upstream patch, auth RBAC, CAS 409, k ≥ 5, directive guard, PDF export</span><span class="tag-box t-amber"><strong>BUILT_SYNTHETIC:</strong> 7 Trafiku Urban corridor fixtures pending Phase 2 live GTFS/AVL</span><span class="tag-box t-blue"><strong>PHASE4_PILOT:</strong> Live municipal GPU cluster & weekly committee KPI evaluation</span></div></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">03 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="4" data-notes="Walk top-to-bottom: Vue 3 UI -&gt; Shared Bun BFF with Keycloak RBAC -&gt; OPEA ChatQnA + Deterministic Transit Engine -&gt; Apache-2.0 ArangoDB 3.11.14 &amp; self-hosted Granite/Qwen models." aria-label="Slide 4: Wire-Compatible GENIE.AI Overlay with Trilingual Patch">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">TECHNICAL APPROACH (35%) · SOVEREIGN GENIE.AI + OPEA</div>
+    <h1 class="slide-title">Wire-Compatible GENIE.AI Overlay with Trilingual Patch</h1>
+    <p class="slide-subtitle">Preserves ITU GENIE.AI API contracts while adding Albanian (sq), Serbian (sr), and deterministic transit engines</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 610" width="1120" height="610" role="img" aria-label="Pristina¹ Transit AI — Sovereign GENIE.AI + OPEA Architecture">
+  <title>Pristina¹ Transit AI — Sovereign GENIE.AI + OPEA Architecture</title>
+  <desc>Wire-compatible ITU GENIE.AI overlay with trilingual sq/sr/en patch, deterministic rule engine, and zero-border spatial schematic</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="610" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="21.5" font-weight="700" fill="#0B1F4D">Pristina¹ Transit AI — Sovereign GENIE.AI + OPEA Architecture</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Wire-compatible ITU GENIE.AI overlay with trilingual sq/sr/en patch, deterministic rule engine, and zero-border spatial schematic</text>
+  <rect x="883" y="22" width="205" height="28" rx="14" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/>
+  <text x="985.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#075985">PROVEN + BUILT_SYNTHETIC</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="510.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="50" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">1. Pristina Planner Web UI (Vue 3 · en / sq / sr)</text>
+<text x="50" y="148" font-size="11.5" fill="#334155">• Staff-only Mobility Dept. workspace (English default + sq/sr)</text>
+<text x="50" y="169" font-size="11.5" fill="#334155">• Interactive zero-border transit corridor schematic &amp; catchment slider</text>
+<text x="50" y="190" font-size="11.5" fill="#334155">• Deterministic flag dispositions with revision history &amp; PDF briefs</text>
+<text x="50" y="211" font-size="11.5" fill="#334155">• Source Evidence drawer displaying English SSOT + original sq/sr</text>
+<rect x="578.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="96.0" width="510.0" height="5" rx="3" fill="#0284C7"/>
+<text x="596" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">2. Shared Bun BFF + Keycloak OIDC RBAC</text>
+<text x="596" y="148" font-size="11.5" fill="#334155">• Manifest-driven reverse proxy &amp; SSE chat stream orchestrator</text>
+<text x="596" y="169" font-size="11.5" fill="#334155">• Keycloak RS256 JWKS verification + city_scope=&#x27;pristina&#x27; claim</text>
+<text x="596" y="190" font-size="11.5" fill="#334155">• 2-Role RBAC: mobility_planner (write) vs. mobility_analyst (read-only)</text>
+<text x="596" y="211" font-size="11.5" fill="#334155">• Permitting scope strictly OFF by default (explicit planner opt-in)</text>
+<line x1="544" y1="163" x2="574" y2="163" stroke="#0B1F4D" stroke-width="2.2" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="258.0" width="510.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="50" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3A. GENIE.AI OPEA Overlay (FastAPI)</text>
+<text x="50" y="310" font-size="11.5" fill="#334155">• Patched language_registry.json adding sq + sr (Latin &amp; Cyrillic)</text>
+<text x="50" y="331" font-size="11.5" fill="#334155">• Entity-safe English SSOT glossary protecting corridor &amp; stop names</text>
+<text x="50" y="352" font-size="11.5" fill="#334155">• Dual-pass directive guard blocking route/stop prescriptive advice</text>
+<text x="50" y="373" font-size="11.5" fill="#334155">• Zero-telemetry local SSE streaming &amp; document source lookup</text>
+<rect x="578.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="258.0" width="510.0" height="5" rx="3" fill="#0284C7"/>
+<text x="596" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3B. Deterministic Transit Engine (SQLite CAS)</text>
+<text x="596" y="310" font-size="11.5" fill="#334155">• 6 rule families: variance, peak delay, surge, stale GPS, catchment</text>
+<text x="596" y="331" font-size="11.5" fill="#334155">• Immutable flag revisions + HTTP 409 CAS on stale dispositions</text>
+<text x="596" y="352" font-size="11.5" fill="#334155">• Unified k ≥ 5 primary + complementary suppression on feedback</text>
+<text x="596" y="373" font-size="11.5" fill="#334155">• Trilingual Monday Committee Packet PDF (Apache-2.0 Roboto)</text>
+<line x1="833" y1="230" x2="833" y2="254" stroke="#0284C7" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
+<path d="M 700 230 L 700 244 L 287 244 L 287 254" fill="none" stroke="#0284C7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+<line x1="544" y1="334" x2="574" y2="334" stroke="#0D9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowTeal)"/>
+<rect x="32.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="434.0" width="344.0" height="5" rx="3" fill="#0D9488"/>
+<text x="48.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4A. ArangoDB 3.11.14 (Apache-2.0)</text>
+<text x="48.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Hybrid vector + graph OKF_pristina_v1 pinned</text>
+<text x="48.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">to last Apache-2.0 release</text>
+<rect x="388.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="388.0" y="434.0" width="344.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="404.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4B. Granite / Qwen Open Models</text>
+<text x="404.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Self-hosted vLLM + TEI on municipal/EU GPU;</text>
+<text x="404.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">zero external cloud APIs</text>
+<rect x="744.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="744.0" y="434.0" width="344.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="760.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4C. VictoriaMetrics &amp; Traces</text>
+<text x="760.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Apache-2.0 OTel observability; zero citizen</text>
+<text x="760.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">PII in spans or metrics</text>
+<line x1="287" y1="410" x2="208" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="833" y1="410" x2="910" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="560" y1="410" x2="560" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="530.0" width="158.6" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="111.3" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Zero Political Borders</text>
+<rect x="200.6" y="530.0" width="177.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="289.4" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Dual-Pass Directive Guard</text>
+<rect x="388.1" y="530.0" width="127.1" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="451.7" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">k ≥ 5 Suppression</text>
+<rect x="525.2" y="530.0" width="133.4" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="591.9" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">HTTP 409 CAS Audit</text>
+<rect x="668.6" y="530.0" width="114.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="725.9" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Apache-2.0 Only</text>
+
+  <line x1="32" y1="570" x2="1088" y2="570" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="592" font-size="10.5" fill="#64748B">¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</text>
+  <text x="1088" y="592" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Upstream patch verified via git apply --check; ArangoDB pinned to 3.11.14 (Apache-2.0); VictoriaMetrics &amp; VictoriaTraces replace copyleft monitoring.</p></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">04 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="5" data-notes="Point directly to Line 3 (clearly flagged for headway variance and peak delay) and Line 4 (red abstention bar: 100h stale GPS and 18% coverage—never hallucinates a fake headway number)." aria-label="Slide 5: Deterministic Flagging Across All 7 Corridors (2026-11-w4)">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">LIVE ENGINE EVIDENCE · CORRIDOR DIAGNOSTICS</div>
+    <h1 class="slide-title">Deterministic Flagging Across All 7 Corridors (2026-11-w4)</h1>
+    <p class="slide-subtitle">Flags Line 3 (42% headway variance, 10.6m delay) and cleanly abstains on Line 4 when GPS data is 100h stale</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Pristina¹ Transit — Live Corridor Diagnostics &amp; Stale-GPS Abstention">
+  <title>Pristina¹ Transit — Live Corridor Diagnostics &amp; Stale-GPS Abstention</title>
+  <desc>Deterministic evaluation of all 7 synthetic corridors (headway variance, peak delay, complaints, GPS freshness)</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="560" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Pristina¹ Transit — Live Corridor Diagnostics &amp; Stale-GPS Abstention</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Deterministic evaluation of all 7 synthetic corridors (headway variance, peak delay, complaints, GPS freshness)</text>
+  <rect x="846" y="22" width="242" height="28" rx="14" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/>
+  <text x="967.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#115E59">BUILT_SYNTHETIC · LIVE ENGINE</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="1056.0" height="392.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="1056.0" height="5" rx="3" fill="#0284C7"/>
+<text x="52" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Corridor Performance vs. Placeholder Thresholds (Snapshot 2026-11-w4)</text>
+<text x="52" y="145" font-size="11.5" fill="#64748B">Live computed metrics across all 7 Trafiku Urban corridors — Line 4 abstains cleanly due to stale GPS (100h age, 18% coverage)</text>
+<text x="52" y="176" font-size="11" font-weight="700" fill="#64748B">CORRIDOR</text>
+<text x="236" y="176" font-size="11" font-weight="700" fill="#6D28D9">HEADWAY VARIANCE (% · limit 25%)</text>
+<text x="572" y="176" font-size="11" font-weight="700" fill="#0284C7">PEAK DELAY (min · limit 8m)</text>
+<text x="844" y="176" font-size="11" font-weight="700" fill="#0B1F4D">30D COMPLAINTS</text>
+<text x="976" y="176" font-size="11" font-weight="700" fill="#0B1F4D">STATUS</text>
+<line x1="386.0" y1="184" x2="386.0" y2="466" stroke="#DC2626" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="390.0" y="476" font-size="9.5" font-weight="700" fill="#DC2626">25% flag</text>
+<line x1="716.0" y1="184" x2="716.0" y2="466" stroke="#D97706" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="720.0" y="476" font-size="9.5" font-weight="700" fill="#92400E">8m flag</text>
+<rect x="44" y="190" width="1032" height="34" rx="6" fill="#F1F5F9"/>
+<text x="54" y="211" font-size="12" font-weight="700" fill="#0B1F4D">Line 1</text>
+<text x="106" y="211" font-size="10.5" fill="#64748B">Bregu i Diellit</text>
+<rect x="236.0" y="198" width="108.0" height="18" rx="4" fill="#6D28D9"/>
+<text x="351.0" y="211" font-size="11" font-weight="700" fill="#0F172A">18.0%</text>
+<rect x="572.0" y="198" width="97.2" height="18" rx="4" fill="#0284C7"/>
+<text x="676.2" y="211" font-size="11" font-weight="700" fill="#0F172A">5.4m</text>
+<text x="890" y="211" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">11</text>
+<rect x="966.0" y="196.0" width="59.9" height="22.0" rx="11.0" fill="#CCFBF1"/><text x="996.0" y="211.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">NOMINAL</text>
+<text x="54" y="249" font-size="12" font-weight="700" fill="#0B1F4D">Line 1A</text>
+<text x="106" y="249" font-size="10.5" fill="#64748B">Qendra → Airport</text>
+<rect x="236.0" y="236" width="48.0" height="18" rx="4" fill="#6D28D9"/>
+<text x="291.0" y="249" font-size="11" font-weight="700" fill="#0F172A">8.0%</text>
+<rect x="572.0" y="236" width="75.6" height="18" rx="4" fill="#0284C7"/>
+<text x="654.6" y="249" font-size="11" font-weight="700" fill="#0F172A">4.2m</text>
+<text x="890" y="249" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">6</text>
+<rect x="966.0" y="234.0" width="59.9" height="22.0" rx="11.0" fill="#CCFBF1"/><text x="996.0" y="249.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">NOMINAL</text>
+<rect x="44" y="266" width="1032" height="34" rx="6" fill="#F1F5F9"/>
+<text x="54" y="287" font-size="12" font-weight="700" fill="#0B1F4D">Line 3</text>
+<text x="106" y="287" font-size="10.5" fill="#64748B">Mati → Veternik</text>
+<rect x="236.0" y="274" width="252.0" height="18" rx="4" fill="#DC2626"/>
+<text x="495.0" y="287" font-size="11" font-weight="700" fill="#0F172A">42.0%</text>
+<rect x="572.0" y="274" width="190.8" height="18" rx="4" fill="#D97706"/>
+<text x="769.8" y="287" font-size="11" font-weight="700" fill="#0F172A">10.6m</text>
+<text x="890" y="287" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">24</text>
+<rect x="966.0" y="272.0" width="59.9" height="22.0" rx="11.0" fill="#FEF3C7"/><text x="996.0" y="287.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400E">FLAGGED</text>
+<text x="54" y="325" font-size="12" font-weight="700" fill="#0B1F4D">Line 3B</text>
+<text x="106" y="325" font-size="10.5" fill="#64748B">Kodra e Trimave</text>
+<rect x="236.0" y="312" width="75.0" height="18" rx="4" fill="#6D28D9"/>
+<text x="318.0" y="325" font-size="11" font-weight="700" fill="#0F172A">12.5%</text>
+<rect x="572.0" y="312" width="86.4" height="18" rx="4" fill="#0284C7"/>
+<text x="665.4" y="325" font-size="11" font-weight="700" fill="#0F172A">4.8m</text>
+<text x="890" y="325" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">9</text>
+<rect x="966.0" y="310.0" width="59.9" height="22.0" rx="11.0" fill="#CCFBF1"/><text x="996.0" y="325.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">NOMINAL</text>
+<rect x="44" y="342" width="1032" height="34" rx="6" fill="#F1F5F9"/>
+<text x="54" y="363" font-size="12" font-weight="700" fill="#0B1F4D">Line 3C</text>
+<text x="106" y="363" font-size="10.5" fill="#64748B">Bregu → Kalabria</text>
+<rect x="236.0" y="350" width="100.2" height="18" rx="4" fill="#6D28D9"/>
+<text x="343.2" y="363" font-size="11" font-weight="700" fill="#0F172A">16.7%</text>
+<rect x="572.0" y="350" width="111.6" height="18" rx="4" fill="#0284C7"/>
+<text x="690.6" y="363" font-size="11" font-weight="700" fill="#0F172A">6.2m</text>
+<text x="890" y="363" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">18</text>
+<rect x="966.0" y="348.0" width="59.9" height="22.0" rx="11.0" fill="#FEF3C7"/><text x="996.0" y="363.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400E">FLAGGED</text>
+<text x="54" y="401" font-size="12" font-weight="700" fill="#0B1F4D">Line 4</text>
+<text x="106" y="401" font-size="10.5" fill="#64748B">Matiqan / Gërmia</text>
+<rect x="236" y="387" width="570" height="20" rx="5" fill="#FEE2E2" stroke="#DC2626" stroke-width="1"/>
+<text x="521" y="401" text-anchor="middle" font-size="10.5" font-weight="700" fill="#991B1B">INSUFFICIENT EVIDENCE — Stale GPS (100.0h age, 18.0% coverage) — Variance &amp; Delay suppressed</text>
+<text x="890" y="401" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">13</text>
+<rect x="966.0" y="386.0" width="71.3" height="22.0" rx="11.0" fill="#FEE2E2"/><text x="1001.6" y="401.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991B1B">ABSTAINED</text>
+<rect x="44" y="418" width="1032" height="34" rx="6" fill="#F1F5F9"/>
+<text x="54" y="439" font-size="12" font-weight="700" fill="#0B1F4D">Line 7C</text>
+<text x="106" y="439" font-size="10.5" fill="#64748B">Emshir → Qendra</text>
+<rect x="236.0" y="426" width="43.8" height="18" rx="4" fill="#6D28D9"/>
+<text x="286.8" y="439" font-size="11" font-weight="700" fill="#0F172A">7.3%</text>
+<rect x="572.0" y="426" width="64.8" height="18" rx="4" fill="#0284C7"/>
+<text x="643.8" y="439" font-size="11" font-weight="700" fill="#0F172A">3.6m</text>
+<text x="890" y="439" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">7</text>
+<rect x="966.0" y="424.0" width="59.9" height="22.0" rx="11.0" fill="#CCFBF1"/><text x="996.0" y="439.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">NOMINAL</text>
+<text x="32" y="508" font-size="10.5" fill="#64748B">Note: Synthetic Phase 1 fixtures (BUILT_SYNTHETIC); thresholds are placeholder defaults pending Phase 2 Pristina Mobility Dept. calibration.</text>
+
+  <line x1="32" y1="520" x2="1088" y2="520" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="542" font-size="10.5" fill="#64748B">¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</text>
+  <text x="1088" y="542" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Generated directly from projects.pristina.backend.app in-memory evaluation of snapshot 2026-11-w4 (placeholder thresholds).</p></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">05 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="6" data-notes="Explain complementary suppression in 15 seconds: on Line 3 (24 complaints), suppressing only Mati 1 (&lt;5) would let anyone subtract Veternik + Ulpiana from 24 to recover it—so our engine automatically suppresses the second-smallest cell too." aria-label="Slide 6: Identifying Edge-Growth Gaps Without Exposing Citizens">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">SPATIAL EQUITY &amp; PRIVACY · ZERO-BORDER CATCHMENT</div>
+    <h1 class="slide-title">Identifying Edge-Growth Gaps Without Exposing Citizens</h1>
+    <p class="slide-subtitle">Metric walking distances surface underserved neighborhoods while unified k ≥ 5 complementary suppression blocks subtraction attacks</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-label="Pristina¹ Transit — Edge-Growth Walk Catchment &amp; k ≥ 5 Privacy Suppression">
+  <title>Pristina¹ Transit — Edge-Growth Walk Catchment &amp; k ≥ 5 Privacy Suppression</title>
+  <desc>Quantifying underserved growth corridors (Veternik South, Mati 2 East, Kalabria SW) with zero-reidentification reporting</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="540" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Pristina¹ Transit — Edge-Growth Walk Catchment &amp; k ≥ 5 Privacy Suppression</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Quantifying underserved growth corridors (Veternik South, Mati 2 East, Kalabria SW) with zero-reidentification reporting</text>
+  <rect x="838" y="22" width="250" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/>
+  <text x="963.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400E">BUILT_SYNTHETIC · PRIVACY-SAFE</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="620.0" height="388.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="620.0" height="5" rx="3" fill="#D97706"/>
+<text x="52" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Neighborhood Walking Distance to Nearest Stop (m)</text>
+<text x="52" y="145" font-size="11.5" fill="#64748B">Zero-border metric evaluation against 500m placeholder walk catchment threshold</text>
+<line x1="395.0" y1="162" x2="395.0" y2="452" stroke="#DC2626" stroke-width="1.6" stroke-dasharray="5 3"/>
+<text x="400.0" y="466" font-size="10" font-weight="700" fill="#DC2626">500m placeholder threshold</text>
+<text x="52" y="187" font-size="11.5" font-weight="600" fill="#0F172A">Veternik</text>
+<rect x="225.0" y="174" width="332.9" height="20" rx="5" fill="#D97706"/>
+<text x="565.9" y="188" font-size="11" font-weight="700" fill="#0B1F4D">979m</text>
+<text x="52" y="226" font-size="11.5" font-weight="600" fill="#0F172A">Mati 2</text>
+<rect x="225.0" y="213" width="329.9" height="20" rx="5" fill="#D97706"/>
+<text x="562.9" y="227" font-size="11" font-weight="700" fill="#0B1F4D">970m</text>
+<text x="52" y="265" font-size="11.5" font-weight="600" fill="#0F172A">Kalabria</text>
+<rect x="225.0" y="252" width="254.3" height="20" rx="5" fill="#D97706"/>
+<text x="487.3" y="266" font-size="11" font-weight="700" fill="#0B1F4D">748m</text>
+<text x="52" y="304" font-size="11.5" font-weight="600" fill="#0F172A">Arbëria</text>
+<rect x="225.0" y="291" width="18.8" height="20" rx="5" fill="#0D9488"/>
+<text x="251.8" y="305" font-size="11" font-weight="700" fill="#0B1F4D">55m</text>
+<text x="52" y="343" font-size="11.5" font-weight="600" fill="#0F172A">Bregu i Diellit</text>
+<rect x="225.0" y="330" width="18.0" height="20" rx="5" fill="#0D9488"/>
+<text x="251.0" y="344" font-size="11" font-weight="700" fill="#0B1F4D">53m</text>
+<text x="52" y="382" font-size="11.5" font-weight="600" fill="#0F172A">Ulpiana</text>
+<rect x="225.0" y="369" width="12.0" height="20" rx="5" fill="#0D9488"/>
+<text x="242.4" y="383" font-size="11" font-weight="700" fill="#0B1F4D">28m</text>
+<text x="52" y="421" font-size="11.5" font-weight="600" fill="#0F172A">Dardania</text>
+<rect x="225.0" y="408" width="12.0" height="20" rx="5" fill="#0D9488"/>
+<text x="242.4" y="422" font-size="11" font-weight="700" fill="#0B1F4D">28m</text>
+<rect x="672.0" y="96.0" width="416.0" height="388.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="672.0" y="96.0" width="416.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="692" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Unified k ≥ 5 Privacy Suppression</text>
+<text x="692" y="145" font-size="11.5" fill="#64748B">Prevents re-identification via subtraction (Line 3 example)</text>
+<rect x="692" y="164" width="376" height="44" rx="8" fill="#0B1F4D"/>
+<text x="710" y="191" font-size="13" font-weight="700" fill="#FFFFFF">Line 3 Total 30-Day Complaints: 24</text>
+<rect x="692" y="228" width="376" height="44" rx="8" fill="#FEF3C7" stroke="#E2E8F0"/>
+<text x="708" y="248" font-size="12" font-weight="700" fill="#0F172A">Mati 1</text>
+<text x="708" y="264" font-size="10.5" fill="#92400E">Displayed: &lt;5 (suppressed)</text>
+<rect x="692" y="282" width="376" height="44" rx="8" fill="#FEF3C7" stroke="#E2E8F0"/>
+<text x="708" y="302" font-size="12" font-weight="700" fill="#0F172A">Ulpiana / Ulpijana</text>
+<text x="708" y="318" font-size="10.5" fill="#92400E">Displayed: suppressed (complement protection)</text>
+<rect x="692" y="336" width="376" height="44" rx="8" fill="#CCFBF1" stroke="#E2E8F0"/>
+<text x="708" y="356" font-size="12" font-weight="700" fill="#0F172A">Veternik</text>
+<text x="708" y="372" font-size="10.5" fill="#115E59">Displayed: 14</text>
+<text x="692.0" y="408.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#64748B">Why complementary suppression matters: If only 1</text>
+<text x="692.0" y="423.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#64748B">cell is &lt;5, subtracting known neighborhoods from</text>
+<text x="692.0" y="438.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#64748B">total (24) would expose the small count. Suppressing</text>
+<text x="692.0" y="453.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#64748B">the next-smallest cell blocks differencing attacks.</text>
+
+  <line x1="32" y1="500" x2="1088" y2="500" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="522" font-size="10.5" fill="#64748B">¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</text>
+  <text x="1088" y="522" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Zero political boundaries rendered anywhere; k ≥ 5 complementary suppression matches identically across UI, API, and PDF briefs.</p></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">06 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="7" data-notes="Stress that Responsible AI here is architectural: a planner cannot even accidentally emit an operational bus rerouting command from chat, and stale disposition overwrites fail fast with HTTP 409." aria-label="Slide 7: Five Enforced Guardrails — Zero Unchecked AI Directives">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">RESPONSIBLE AI &amp; GOVERNANCE · HARD-CODED IN CODE</div>
+    <h1 class="slide-title">Five Enforced Guardrails — Zero Unchecked AI Directives</h1>
+    <p class="slide-subtitle">Every safety requirement is verified in automated tests and CI checks, not left to prompt-engineering hope</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-label="Pristina¹ Transit — Five-Pillar Responsible AI &amp; Governance Architecture">
+  <title>Pristina¹ Transit — Five-Pillar Responsible AI &amp; Governance Architecture</title>
+  <desc>Enforced in code, API contracts, and CI checks before any transit evidence reaches a planner or committee brief</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="540" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Pristina¹ Transit — Five-Pillar Responsible AI &amp; Governance Architecture</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Enforced in code, API contracts, and CI checks before any transit evidence reaches a planner or committee brief</text>
+  <rect x="920" y="22" width="168" height="28" rx="14" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/>
+  <text x="1004.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#115E59">PROVEN IN CODE &amp; CI</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="108.0" width="200.0" height="312.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="108.0" width="200.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="46.0" y="138.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">1. Dual-Pass</text>
+<text x="46.0" y="155.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">Directive Guard</text>
+<line x1="46" y1="176" x2="218" y2="176" stroke="#E2E8F0"/>
+<text x="46.0" y="200.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">Blocks prescriptive</text>
+<text x="46.0" y="216.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">route/stop orders across</text>
+<text x="46.0" y="233.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">en, sq, and sr before</text>
+<text x="46.0" y="249.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">streaming.</text>
+<rect x="44" y="366" width="176" height="38" rx="8" fill="#F1F5F9"/>
+<text x="52.0" y="383.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#6D28D9">✓ Verified via pytest</text>
+<text x="52.0" y="396.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#6D28D9">+ live chat</text>
+<rect x="246.0" y="108.0" width="200.0" height="312.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="246.0" y="108.0" width="200.0" height="5" rx="3" fill="#DC2626"/>
+<text x="260.0" y="138.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">2. Stale-GPS</text>
+<text x="260.0" y="155.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">Abstention</text>
+<line x1="260" y1="176" x2="432" y2="176" stroke="#E2E8F0"/>
+<text x="260.0" y="200.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">Suppresses headway &amp;</text>
+<text x="260.0" y="216.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">delay KPIs when GPS &gt;72h</text>
+<text x="260.0" y="233.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">old or &lt;50% coverage</text>
+<text x="260.0" y="249.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">(Line 4).</text>
+<rect x="258" y="366" width="176" height="38" rx="8" fill="#F1F5F9"/>
+<text x="266.0" y="383.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#DC2626">✓ Zero hallucinated</text>
+<text x="266.0" y="396.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#DC2626">metrics</text>
+<rect x="460.0" y="108.0" width="200.0" height="312.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="460.0" y="108.0" width="200.0" height="5" rx="3" fill="#D97706"/>
+<text x="474.0" y="138.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">3. Unified k ≥ 5</text>
+<text x="474.0" y="155.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">Suppression</text>
+<line x1="474" y1="176" x2="646" y2="176" stroke="#E2E8F0"/>
+<text x="474.0" y="200.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">Applies primary +</text>
+<text x="474.0" y="216.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">complementary</text>
+<text x="474.0" y="233.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">suppression consistently</text>
+<text x="474.0" y="249.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">across UI, API, and</text>
+<text x="474.0" y="266.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">PDFs.</text>
+<rect x="472" y="366" width="176" height="38" rx="8" fill="#F1F5F9"/>
+<text x="480.0" y="383.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#D97706">✓ Blocks subtraction</text>
+<text x="480.0" y="396.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#D97706">attacks</text>
+<rect x="674.0" y="108.0" width="200.0" height="312.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="674.0" y="108.0" width="200.0" height="5" rx="3" fill="#0284C7"/>
+<text x="688.0" y="138.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">4. Immutable CAS</text>
+<text x="688.0" y="155.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">Revisions</text>
+<line x1="688" y1="176" x2="860" y2="176" stroke="#E2E8F0"/>
+<text x="688.0" y="200.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">Flags store revision_id;</text>
+<text x="688.0" y="216.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">stale planner</text>
+<text x="688.0" y="233.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">dispositions return HTTP</text>
+<text x="688.0" y="249.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">409 Conflict.</text>
+<rect x="686" y="366" width="176" height="38" rx="8" fill="#F1F5F9"/>
+<text x="694.0" y="383.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0284C7">✓ Full Monday</text>
+<text x="694.0" y="396.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0284C7">committee audit</text>
+<rect x="888.0" y="108.0" width="200.0" height="312.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="888.0" y="108.0" width="200.0" height="5" rx="3" fill="#0D9488"/>
+<text x="902.0" y="138.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">5. UNSCR 1244 &amp; Zero</text>
+<text x="902.0" y="155.0" text-anchor="start" font-size="13" font-weight="700" fill="#0B1F4D">Borders</text>
+<line x1="902" y1="176" x2="1074" y2="176" stroke="#E2E8F0"/>
+<text x="902.0" y="200.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">Every doc, UI view, SVG,</text>
+<text x="902.0" y="216.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">and PDF carries UNSCR</text>
+<text x="902.0" y="233.0" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">1244 footnote and zero</text>
+<text x="902.0" y="249.5" text-anchor="start" font-size="11.5" font-weight="400" fill="#334155">political lines.</text>
+<rect x="900" y="366" width="176" height="38" rx="8" fill="#F1F5F9"/>
+<text x="908.0" y="383.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0D9488">✓ Automated CI</text>
+<text x="908.0" y="396.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0D9488">compliance</text>
+<rect x="32.0" y="438.0" width="1056.0" height="50.0" rx="10" fill="#0B1F4D" stroke="#0B1F4D" stroke-width="1.2" filter="url(#cardShadow)"/>
+<text x="560" y="468" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">Human-in-the-Loop Guarantee: Preparatory Evidence Only — Pristina Mobility Department Planners Retain 100% Operational Authority</text>
+
+  <line x1="32" y1="500" x2="1088" y2="500" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="522" font-size="10.5" fill="#64748B">¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</text>
+  <text x="1088" y="522" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Dual-pass directive guard tests pass in English, Albanian, and Serbian; permitting cross-department scope remains OFF by default.</p></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">07 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="8" data-notes="Rehearse this 4-beat cadence cleanly under 3 minutes: 1) Chat + directive guard, 2) Flags + CAS disposition, 3) Interactive zero-border map + PDF download, 4) k&gt;=5 privacy dashboard." aria-label="Slide 8: Live Walkthrough Choreography for Panel Judges">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">LIVE 3-MINUTE DEMO SCRIPT · VERIFIABLE INTERACTIONS</div>
+    <h1 class="slide-title">Live Walkthrough Choreography for Panel Judges</h1>
+    <p class="slide-subtitle">Every click exercises real FastAPI + BFF + Vue 3 endpoints with instant visual and PDF proof</p>
+  </header>
+  <div class="slide-body"><div class="cmd-bar"><code>bun run pristina   # Web UI http://127.0.0.1:5101 (EN default | SQ | SR)</code><span class="cmd-hint">Auto-opens Web UI in English (en) with one-click local language toggle</span></div><div class="beat-grid"><div class="beat-card"><span class="beat-time">0:00 – 0:40</span><h4>1. Guarded Trilingual Evidence Chat</h4><p>Switch EN/SQ/SR pills in header; ask a prescriptive reroute question to show the dual-pass directive guard abstaining, then inspect an English SSOT + original source citation.</p></div><div class="beat-card"><span class="beat-time">0:40 – 1:30</span><h4>2. Deterministic Flags &amp; CAS Audit</h4><p>Open Review Flags: compare Line 3 (42% variance) vs. Line 4 (Stale GPS abstention). Record a Mobility Planner disposition with rationale and show immutable audit history.</p></div><div class="beat-card"><span class="beat-time">1:30 – 2:20</span><h4>3. Zero-Border Corridor Map &amp; PDF</h4><p>Open Route Profiles: drag the catchment slider (500m → 750m) on the dark schematic map to watch Veternik &amp; Mati 2 respond, then export the Monday Committee Packet PDF.</p></div><div class="beat-card"><span class="beat-time">2:20 – 3:00</span><h4>4. k ≥ 5 Privacy Feedback Dashboard</h4><p>Open Resident Feedback: demonstrate unified k ≥ 5 primary + complementary suppression and explicit DPIA warning on synthetic social-media sentiment.</p></div></div></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">08 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="9" data-notes="Connect every target KPI cleanly to Phase 4 measurement while emphasizing that our upstream GENIE.AI language patch scales far beyond a single municipality." aria-label="Slide 9: From Fragmented Spreadsheets to Weekly Evidence Briefs">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">IMPACT POTENTIAL (25%) · MEASURABLE PHASE 4 TARGETS</div>
+    <h1 class="slide-title">From Fragmented Spreadsheets to Weekly Evidence Briefs</h1>
+    <p class="slide-subtitle">Concrete pilot KPIs evaluated with Pristina Mobility Department planners during July–December 2027</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#0d9488"><h3>Target Municipal Pilot Outcomes (PHASE4_PILOT)</h3><ul><li>≥ 60% reduction in planner time spent assembling Monday route-review evidence packets from raw feeds.</li><li>100% traceability of flagged corridors to versioned data snapshots, threshold profiles, and planner dispositions.</li><li>Zero unauthorized route directives and zero k &lt; 5 re-identification disclosures across all committee exports.</li><li>Full trilingual equity: identical analytical depth in Albanian (sq), Serbian (sr Latin+Cyrillic), and English (en).</li></ul></div><div class="info-card" style="--accent:#0284c7"><h3>Replication &amp; Regional Open-Source Multiplier</h3><ul><li>Upstream ITU GENIE.AI language_registry.json patch immediately unlocks Albanian and Serbian for any Western Balkans city.</li><li>Manifest-driven Shared BFF (`city.manifest.json`) lets neighboring municipalities onboard with zero fork divergence.</li><li>Zero proprietary cloud or copyleft lock-in guarantees long-term municipal IT sovereignty after December 2027.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">09 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="10" data-notes="Call out alignment to the organizers&#x27; exact Phase 4 6-month pilot window (July–December 2027) and explicit budget allocation for Solution Transfer to the City." aria-label="Slide 10: Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">DELIVERY PLAN &amp; ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15</div>
+    <h1 class="slide-title">Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover</h1>
+    <p class="slide-subtitle">Phase 2 Sprint (Feb–Mar), Phase 3 Prototype ($10K, Apr–Jul), and 6-Month Phase 4 Pilot &amp; Transfer ($30K, Jul–Dec 2027)</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Pristina¹ Transit Route Planning — Roadmap &amp; Zero-Profit Budget ($40K)">
+  <title>Pristina¹ Transit Route Planning — Roadmap &amp; Zero-Profit Budget ($40K)</title>
+  <desc>Aligned with IEEE HT × UNDP Slide 15 schedule: Phase 3 Apr–Jul 2027 ($10K) &amp; Phase 4 Jul–Dec 2027 ($30K, 6-month pilot)</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="560" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Pristina¹ Transit Route Planning — Roadmap &amp; Zero-Profit Budget ($40K)</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Aligned with IEEE HT × UNDP Slide 15 schedule: Phase 3 Apr–Jul 2027 ($10K) &amp; Phase 4 Jul–Dec 2027 ($30K, 6-month pilot)</text>
+  <rect x="853" y="22" width="235" height="28" rx="14" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1"/>
+  <text x="970.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#5B21B6">PHASE 3–4 PLAN · ZERO-PROFIT</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <text x="32" y="102" font-size="13" font-weight="700" fill="#0B1F4D">OFFICIAL IEEE HT × UNDP CHALLENGE PHASES (SLIDE 15 SCHEDULE)</text>
+<polygon points="32.0,114.0 275.5,114.0 291.5,150.0 275.5,186.0 32.0,186.0" fill="#0B1F4D"/>
+<text x="157.8" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 1 · OPEN CALL</text>
+<text x="157.8" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Proposal &amp; Zindi Gate</text>
+<text x="157.8" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Nov – 13 Dec 2026</text>
+<polygon points="297.5,114.0 541.0,114.0 557.0,150.0 541.0,186.0 297.5,186.0 313.5,150.0" fill="#0284C7"/>
+<text x="430.2" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 2 · SPRINT</text>
+<text x="430.2" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Use Case Exploration</text>
+<text x="430.2" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Feb – Mar 2027</text>
+<polygon points="563.0,114.0 806.5,114.0 822.5,150.0 806.5,186.0 563.0,186.0 579.0,150.0" fill="#6D28D9"/>
+<text x="695.8" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 3 · PROTOTYPE</text>
+<text x="695.8" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Build + Pitch ($10K)</text>
+<text x="695.8" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Apr – Jul 2027</text>
+<polygon points="828.5,114.0 1088.0,114.0 1088.0,186.0 828.5,186.0 844.5,150.0" fill="#A21CAF"/>
+<text x="961.2" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 4 · PILOTING</text>
+<text x="961.2" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">6-Mo Pilot &amp; Transfer ($30K)</text>
+<text x="961.2" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Jul – Dec 2027</text>
+<rect x="32.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="206.0" width="516.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="50" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 3 Prototyping Grant — $10,000 USD</text>
+<text x="50" y="255" font-size="11.5" fill="#64748B">April – July 2027 (4 months) · Zero-profit direct costs</text>
+<rect x="50.0" y="270" width="189.2" height="24" rx="4" fill="#0B1F4D"/>
+<text x="145.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,000</text>
+<rect x="241.2" y="270" width="117.5" height="24" rx="4" fill="#0284C7"/>
+<text x="301.0" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,500</text>
+<rect x="360.7" y="270" width="69.7" height="24" rx="4" fill="#6D28D9"/>
+<text x="396.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$1,500</text>
+<rect x="432.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
+<rect x="480.2" y="270" width="45.8" height="24" rx="4" fill="#D97706"/>
+<rect x="50" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
+<text x="70" y="316" font-size="11.5" fill="#0F172A">Core Engineering &amp; Trilingual NLP</text>
+<text x="528" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,000 (40%)</text>
+<rect x="50" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
+<text x="70" y="343" font-size="11.5" fill="#0F172A">EU/Municipal GPU Prototype Hosting</text>
+<text x="528" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,500 (25%)</text>
+<rect x="50" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
+<text x="70" y="370" font-size="11.5" fill="#0F172A">Field Validation &amp; Trilingual QA</text>
+<text x="528" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,500 (15%)</text>
+<rect x="50" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
+<text x="70" y="397" font-size="11.5" fill="#0F172A">Security / Pen-Test / Accessibility</text>
+<text x="528" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<rect x="50" y="414" width="12" height="12" rx="3" fill="#D97706"/>
+<text x="70" y="424" font-size="11.5" fill="#0F172A">Contingency &amp; Open-Source Packaging</text>
+<text x="528" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<rect x="572.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="572.0" y="206.0" width="516.0" height="5" rx="3" fill="#A21CAF"/>
+<text x="590" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 4 Pilot &amp; Transfer Award — $30,000 USD</text>
+<text x="590" y="255" font-size="11.5" fill="#64748B">July – December 2027 (6 months) · Solution Transfer to City</text>
+<rect x="590.0" y="270" width="151.0" height="24" rx="4" fill="#0B1F4D"/>
+<text x="666.5" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$9,600</text>
+<rect x="743.0" y="270" width="151.0" height="24" rx="4" fill="#0284C7"/>
+<text x="819.4" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$9,600</text>
+<rect x="895.9" y="270" width="74.5" height="24" rx="4" fill="#6D28D9"/>
+<text x="934.2" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,800</text>
+<rect x="972.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
+<rect x="1020.2" y="270" width="45.8" height="24" rx="4" fill="#A21CAF"/>
+<rect x="590" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
+<text x="610" y="316" font-size="11.5" fill="#0F172A">6-Mo Sovereign GPU + Staging ($1,200/mo + HA)</text>
+<text x="1068" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$9,600 (32%)</text>
+<rect x="590" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
+<text x="610" y="343" font-size="11.5" fill="#0F172A">Live Trafiku Urban GTFS/AVL Integration</text>
+<text x="1068" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$9,600 (32%)</text>
+<rect x="590" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
+<text x="610" y="370" font-size="11.5" fill="#0F172A">Planner Training &amp; Committee Workshops</text>
+<text x="1068" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,800 (16%)</text>
+<rect x="590" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
+<text x="610" y="397" font-size="11.5" fill="#0F172A">External Security &amp; Privacy DPIA Audit</text>
+<text x="1068" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,000 (10%)</text>
+<rect x="590" y="414" width="12" height="12" rx="3" fill="#A21CAF"/>
+<text x="610" y="424" font-size="11.5" fill="#0F172A">Handover Runbooks &amp; Solution Transfer</text>
+<text x="1068" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$3,000 (10%)</text>
+<rect x="32.0" y="470.0" width="1056.0" height="40.0" rx="8" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" filter="url(#cardShadow)"/>
+<text x="50" y="494" font-size="11.5" font-weight="700" fill="#115E59">Solution Transfer Guarantee: Apache-2.0 repo, Docker Compose + Keycloak realm, operator runbooks &amp; Mobility Dept. handover by Dec 2027.</text>
+
+  <line x1="32" y1="520" x2="1088" y2="520" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="542" font-size="10.5" fill="#64748B">¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</text>
+  <text x="1088" y="542" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Zero-profit direct cost allocation: $1,200/mo × 6 months sovereign GPU ($7,200) + $2,400 staging/backups = $9,600 Phase 4 hosting.</p></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">10 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="11" data-notes="Remind the team to fill the 2+ member real bios and GitHub/LinkedIn proof inside the IEEE Funding Portal form (worth 20% of total score)." aria-label="Slide 11: Verified Engineering Discipline &amp; Portal-Ready Team Structure">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">TEAM CAPABILITY (20%) &amp; VERIFICATION PROOF</div>
+    <h1 class="slide-title">Verified Engineering Discipline &amp; Portal-Ready Team Structure</h1>
+    <p class="slide-subtitle">Automated verification suite proves code quality, OSI licensing, and standalone repository isolation</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#059669"><h3>Automated Quality &amp; License Gates (PROVEN)</h3><ul><li>All backend &amp; overlay tests passing via pytest + Bun BFF contract tests + oxlint + bun check + Vite production build.</li><li>Automated license notice verification confirms 100% OSI-permissive dependencies (Apache-2.0, MIT, BSD-3-Clause).</li><li>Automated submission audit validates UNSCR 1244 (1999) compliance, zero commercial vendor brands, and zero PII emails.</li><li>Standalone single-city export ships locked uv.lock + bun.lock passing CI frozen installs cleanly.</li></ul></div><div class="info-card" style="--accent:#6d28d9"><h3>Team Roles &amp; Municipal Readiness (Complete in IEEE Portal)</h3><ul><li>[FILL_IN: Lead AI &amp; Systems Architect — GENIE.AI/OPEA, FastAPI, sovereign GPU &amp; Keycloak OIDC delivery]</li><li>[FILL_IN: Geospatial &amp; Civic Data Lead — GTFS/AVL telemetry, QGIS/pyproj, trilingual NLP &amp; DPIA governance]</li><li>[FILL_IN: Optional Local Civic/Transit Advisor — Pristina Mobility Department stakeholder engagement]</li><li>Phase 1 Zindi Technical Assessment gate prepared with &lt;=3.0B compliant reproducible pipeline.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">11 / 12</span>
+  </footer>
+</section>
+<section class="slide slide-dark" data-index="12" data-notes="Close with confidence: invite judges to test any corridor, switch EN/SQ/SR live, and inspect the exported Monday Committee Packet PDF." aria-label="Slide 12: Built for Institutional Ownership — Ready for Phase 2 Sprint">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">SOLUTION TRANSFER COMMITMENT · DECEMBER 2027</div>
+    <h1 class="slide-title">Built for Institutional Ownership — Ready for Phase 2 Sprint</h1>
+    <p class="slide-subtitle">Open-source, trilingual, evidence-only transit intelligence designed to outlive the pilot</p>
+  </header>
+  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#38bdf8"><div class="m-label">Run Live Today</div><div class="m-val">bun run pristina</div><div class="m-sub">Full stack boots locally in seconds with auto-open UI</div></div><div class="metric-card" style="--accent:#34d399"><div class="m-label">License Sovereignty</div><div class="m-val">100% Apache-2.0</div><div class="m-sub">Zero GPL/AGPL/CC-BY-NC &amp; zero commercial API lock-in</div></div><div class="metric-card" style="--accent:#a78bfa"><div class="m-label">Ethical Proof</div><div class="m-val">5 Hard Guardrails</div><div class="m-sub">Directive guard, stale-GPS abstention, k ≥ 5, 409 CAS, UNSCR 1244</div></div><div class="metric-card" style="--accent:#fbbf24"><div class="m-label">Handover Target</div><div class="m-val">31 Dec 2027</div><div class="m-sub">Complete runbooks, Keycloak realm &amp; Mobility Dept. transfer</div></div></div><p class="closing-foot">¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</p></div>
+  <footer class="slide-foot">
+    <span>¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</span>
+    <span class="slide-num">12 / 12</span>
+  </footer>
+</section>
+</main>
+
+<aside class="notes-drawer" id="notesDrawer" aria-live="polite">
+  <strong>Presenter Notes (Press N to hide)</strong>
+  <div id="notesBody"></div>
+</aside>
+
+<div class="overview-modal" id="overviewModal" role="dialog" aria-label="Slide overview">
+  <div style="max-width:1120px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;color:#fff">
+    <strong>Pristina¹ Transit Route Planning AI Assistant — All 12 Slides (Press G or Esc to close)</strong>
+    <button type="button" class="ctrl-btn" id="closeOverview">Close</button>
+  </div>
+  <div class="ov-grid"><button type="button" class="ov-card" data-jump="1"><span class="ov-num">01</span><strong>Pristina¹ Transit Route Planning AI Assistant</strong><span class="ov-kicker">IEEE HUMANITARIAN TECHNOLOGIES × UNDP · GENAI FOR GOOD: CITIES EDITION</span></button><button type="button" class="ov-card" data-jump="2"><span class="ov-num">02</span><strong>Rapid Urban Growth Outpaces Static Transit Review Workflows</strong><span class="ov-kicker">USE CASE ALIGNMENT (20%) · MUNICIPAL NEED &amp; UNDP OBJECTIVES</span></button><button type="button" class="ov-card" data-jump="3"><span class="ov-num">03</span><strong>One-Command Launch, Trilingual UX &amp; Honest Evidence Tagging</strong><span class="ov-kicker">WORKING PROTOTYPE · PROVEN &amp; BUILT_SYNTHETIC</span></button><button type="button" class="ov-card" data-jump="4"><span class="ov-num">04</span><strong>Wire-Compatible GENIE.AI Overlay with Trilingual Patch</strong><span class="ov-kicker">TECHNICAL APPROACH (35%) · SOVEREIGN GENIE.AI + OPEA</span></button><button type="button" class="ov-card" data-jump="5"><span class="ov-num">05</span><strong>Deterministic Flagging Across All 7 Corridors (2026-11-w4)</strong><span class="ov-kicker">LIVE ENGINE EVIDENCE · CORRIDOR DIAGNOSTICS</span></button><button type="button" class="ov-card" data-jump="6"><span class="ov-num">06</span><strong>Identifying Edge-Growth Gaps Without Exposing Citizens</strong><span class="ov-kicker">SPATIAL EQUITY &amp; PRIVACY · ZERO-BORDER CATCHMENT</span></button><button type="button" class="ov-card" data-jump="7"><span class="ov-num">07</span><strong>Five Enforced Guardrails — Zero Unchecked AI Directives</strong><span class="ov-kicker">RESPONSIBLE AI &amp; GOVERNANCE · HARD-CODED IN CODE</span></button><button type="button" class="ov-card" data-jump="8"><span class="ov-num">08</span><strong>Live Walkthrough Choreography for Panel Judges</strong><span class="ov-kicker">LIVE 3-MINUTE DEMO SCRIPT · VERIFIABLE INTERACTIONS</span></button><button type="button" class="ov-card" data-jump="9"><span class="ov-num">09</span><strong>From Fragmented Spreadsheets to Weekly Evidence Briefs</strong><span class="ov-kicker">IMPACT POTENTIAL (25%) · MEASURABLE PHASE 4 TARGETS</span></button><button type="button" class="ov-card" data-jump="10"><span class="ov-num">10</span><strong>Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover</strong><span class="ov-kicker">DELIVERY PLAN &amp; ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15</span></button><button type="button" class="ov-card" data-jump="11"><span class="ov-num">11</span><strong>Verified Engineering Discipline &amp; Portal-Ready Team Structure</strong><span class="ov-kicker">TEAM CAPABILITY (20%) &amp; VERIFICATION PROOF</span></button><button type="button" class="ov-card" data-jump="12"><span class="ov-num">12</span><strong>Built for Institutional Ownership — Ready for Phase 2 Sprint</strong><span class="ov-kicker">SOLUTION TRANSFER COMMITMENT · DECEMBER 2027</span></button></div>
+</div>
+
+<nav class="controls" aria-label="Presentation controls">
+  <button type="button" class="ctrl-btn" id="prevBtn" aria-label="Previous slide">← Prev</button>
+  <span class="ctrl-counter" id="counter">01 / 12</span>
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar" style="width:8.33%"></div></div>
+  <button type="button" class="ctrl-btn" id="nextBtn" aria-label="Next slide">Next →</button>
+  <button type="button" class="ctrl-btn" id="notesBtn" title="Toggle speaker notes (N)">Notes (N)</button>
+  <button type="button" class="ctrl-btn" id="gridBtn" title="Slide grid (G)">Grid (G)</button>
+  <button type="button" class="ctrl-btn" id="printBtn" title="Print / Save 16:9 PDF">Print PDF</button>
+</nav>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  let current = 0;
+  const counter = document.getElementById('counter');
+  const progressBar = document.getElementById('progressBar');
+  const notesDrawer = document.getElementById('notesDrawer');
+  const notesBody = document.getElementById('notesBody');
+  const overview = document.getElementById('overviewModal');
+
+  function show(idx) {
+    current = Math.max(0, Math.min(total - 1, idx));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    counter.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
+    progressBar.style.width = (((current + 1) / total) * 100).toFixed(2) + '%';
+    notesBody.textContent = slides[current].dataset.notes || '';
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', () => show(current - 1));
+  document.getElementById('nextBtn').addEventListener('click', () => show(current + 1));
+  document.getElementById('notesBtn').addEventListener('click', () => notesDrawer.classList.toggle('open'));
+  document.getElementById('gridBtn').addEventListener('click', () => overview.classList.toggle('open'));
+  document.getElementById('closeOverview').addEventListener('click', () => overview.classList.remove('open'));
+  document.getElementById('printBtn').addEventListener('click', () => window.print());
+  document.querySelectorAll('.ov-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      show(Number(btn.dataset.jump) - 1);
+      overview.classList.remove('open');
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(current + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(current - 1); }
+    else if (e.key === 'Home') { show(0); }
+    else if (e.key === 'End') { show(total - 1); }
+    else if (e.key === 'n' || e.key === 'N') { notesDrawer.classList.toggle('open'); }
+    else if (e.key === 'g' || e.key === 'G') { overview.classList.toggle('open'); }
+    else if (e.key === 'Escape') { overview.classList.remove('open'); notesDrawer.classList.remove('open'); }
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>

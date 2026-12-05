@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 610" width="1120" height="610" role="img" aria-label="Pristina¹ Transit AI — Sovereign GENIE.AI + OPEA Architecture">
+  <title>Pristina¹ Transit AI — Sovereign GENIE.AI + OPEA Architecture</title>
+  <desc>Wire-compatible ITU GENIE.AI overlay with trilingual sq/sr/en patch, deterministic rule engine, and zero-border spatial schematic</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <!-- Canvas background -->
+  <rect x="0" y="0" width="1120" height="610" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <!-- Header -->
+  <text x="32" y="42" font-size="21.5" font-weight="700" fill="#0B1F4D">Pristina¹ Transit AI — Sovereign GENIE.AI + OPEA Architecture</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Wire-compatible ITU GENIE.AI overlay with trilingual sq/sr/en patch, deterministic rule engine, and zero-border spatial schematic</text>
+  <rect x="883" y="22" width="205" height="28" rx="14" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/>
+  <text x="985.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#075985">PROVEN + BUILT_SYNTHETIC</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Body -->
+  <rect x="32.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="510.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="50" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">1. Pristina Planner Web UI (Vue 3 · en / sq / sr)</text>
+<text x="50" y="148" font-size="11.5" fill="#334155">• Staff-only Mobility Dept. workspace (English default + sq/sr)</text>
+<text x="50" y="169" font-size="11.5" fill="#334155">• Interactive zero-border transit corridor schematic &amp; catchment slider</text>
+<text x="50" y="190" font-size="11.5" fill="#334155">• Deterministic flag dispositions with revision history &amp; PDF briefs</text>
+<text x="50" y="211" font-size="11.5" fill="#334155">• Source Evidence drawer displaying English SSOT + original sq/sr</text>
+<rect x="578.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="96.0" width="510.0" height="5" rx="3" fill="#0284C7"/>
+<text x="596" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">2. Shared Bun BFF + Keycloak OIDC RBAC</text>
+<text x="596" y="148" font-size="11.5" fill="#334155">• Manifest-driven reverse proxy &amp; SSE chat stream orchestrator</text>
+<text x="596" y="169" font-size="11.5" fill="#334155">• Keycloak RS256 JWKS verification + city_scope=&#x27;pristina&#x27; claim</text>
+<text x="596" y="190" font-size="11.5" fill="#334155">• 2-Role RBAC: mobility_planner (write) vs. mobility_analyst (read-only)</text>
+<text x="596" y="211" font-size="11.5" fill="#334155">• Permitting scope strictly OFF by default (explicit planner opt-in)</text>
+<line x1="544" y1="163" x2="574" y2="163" stroke="#0B1F4D" stroke-width="2.2" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="258.0" width="510.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="50" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3A. GENIE.AI OPEA Overlay (FastAPI)</text>
+<text x="50" y="310" font-size="11.5" fill="#334155">• Patched language_registry.json adding sq + sr (Latin &amp; Cyrillic)</text>
+<text x="50" y="331" font-size="11.5" fill="#334155">• Entity-safe English SSOT glossary protecting corridor &amp; stop names</text>
+<text x="50" y="352" font-size="11.5" fill="#334155">• Dual-pass directive guard blocking route/stop prescriptive advice</text>
+<text x="50" y="373" font-size="11.5" fill="#334155">• Zero-telemetry local SSE streaming &amp; document source lookup</text>
+<rect x="578.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="258.0" width="510.0" height="5" rx="3" fill="#0284C7"/>
+<text x="596" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3B. Deterministic Transit Engine (SQLite CAS)</text>
+<text x="596" y="310" font-size="11.5" fill="#334155">• 6 rule families: variance, peak delay, surge, stale GPS, catchment</text>
+<text x="596" y="331" font-size="11.5" fill="#334155">• Immutable flag revisions + HTTP 409 CAS on stale dispositions</text>
+<text x="596" y="352" font-size="11.5" fill="#334155">• Unified k ≥ 5 primary + complementary suppression on feedback</text>
+<text x="596" y="373" font-size="11.5" fill="#334155">• Trilingual Monday Committee Packet PDF (Apache-2.0 Roboto)</text>
+<line x1="833" y1="230" x2="833" y2="254" stroke="#0284C7" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
+<path d="M 700 230 L 700 244 L 287 244 L 287 254" fill="none" stroke="#0284C7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+<line x1="544" y1="334" x2="574" y2="334" stroke="#0D9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowTeal)"/>
+<rect x="32.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="434.0" width="344.0" height="5" rx="3" fill="#0D9488"/>
+<text x="48.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4A. ArangoDB 3.11.14 (Apache-2.0)</text>
+<text x="48.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Hybrid vector + graph OKF_pristina_v1 pinned</text>
+<text x="48.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">to last Apache-2.0 release</text>
+<rect x="388.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="388.0" y="434.0" width="344.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="404.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4B. Granite / Qwen Open Models</text>
+<text x="404.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Self-hosted vLLM + TEI on municipal/EU GPU;</text>
+<text x="404.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">zero external cloud APIs</text>
+<rect x="744.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="744.0" y="434.0" width="344.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="760.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4C. VictoriaMetrics &amp; Traces</text>
+<text x="760.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Apache-2.0 OTel observability; zero citizen</text>
+<text x="760.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">PII in spans or metrics</text>
+<line x1="287" y1="410" x2="208" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="833" y1="410" x2="910" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="560" y1="410" x2="560" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="530.0" width="158.6" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="111.3" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Zero Political Borders</text>
+<rect x="200.6" y="530.0" width="177.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="289.4" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Dual-Pass Directive Guard</text>
+<rect x="388.1" y="530.0" width="127.1" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="451.7" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">k ≥ 5 Suppression</text>
+<rect x="525.2" y="530.0" width="133.4" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="591.9" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">HTTP 409 CAS Audit</text>
+<rect x="668.6" y="530.0" width="114.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="725.9" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Apache-2.0 Only</text>
+
+  <!-- Footer -->
+  <line x1="32" y1="570" x2="1088" y2="570" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="592" font-size="10.5" fill="#64748B">¹ References to Kosovo shall be understood to be in the context of Security Council resolution 1244 (1999).</text>
+  <text x="1088" y="592" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg>

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-label="Rivne Energy Advisory — SME Outage Resilience &amp; Wartime OPSEC">
+  <title>Rivne Energy Advisory — SME Outage Resilience &amp; Wartime OPSEC</title>
+  <desc>Comparing hybrid solar+LFP, battery buffer, and envelope retrofits under wartime grid safety &amp; privacy constraints</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <!-- Canvas background -->
+  <rect x="0" y="0" width="1120" height="540" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <!-- Header -->
+  <text x="32" y="42" font-size="21.5" font-weight="700" fill="#0B1F4D">Rivne Energy Advisory — SME Outage Resilience &amp; Wartime OPSEC</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Comparing hybrid solar+LFP, battery buffer, and envelope retrofits under wartime grid safety &amp; privacy constraints</text>
+  <rect x="853" y="22" width="235" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/>
+  <text x="970.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400E">BUILT_SYNTHETIC · OPSEC-SAFE</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Body -->
+  <rect x="32.0" y="96.0" width="650.0" height="388.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="650.0" height="5" rx="3" fill="#D97706"/>
+<text x="52" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">SME Bakery Resilience Options (180 m² · 12 kW · 6 h/day Outages)</text>
+<text x="52" y="145" font-size="11.5" fill="#64748B">Baseline diesel generator burn: 5,040 L/yr (14.1 MWh/yr at 2.8 kWh/L) — Low / Mid / High bands</text>
+<rect x="52" y="166" width="610" height="88" rx="10" fill="#F1F5F9" stroke="#E2E8F0"/>
+<text x="68" y="190" font-size="13" font-weight="700" fill="#0B1F4D">Premises Envelope &amp; Low-E Windows (DBN V.2.6-31:2021)</text>
+<text x="68" y="212" font-size="11.5" fill="#334155">CapEx: 0.62M UAH (0.49–0.78M) · Payback: 5.4 yr · CO₂: -2.0 t/yr</text>
+<text x="68" y="236" font-size="11" font-weight="600" fill="#115E59">Thermal envelope cut: 11.3 MWh/yr (no battery backup)</text>
+<rect x="52" y="268" width="610" height="88" rx="10" fill="#F1F5F9" stroke="#E2E8F0"/>
+<text x="68" y="292" font-size="13" font-weight="700" fill="#0B1F4D">Hybrid Solar PV + LFP Backup (15.0 kW / 30.0 kWh) Replacing Diesel</text>
+<text x="68" y="314" font-size="11.5" fill="#334155">CapEx: 0.84M UAH (0.69–1.05M) · Payback: 2.8 yr · CO₂: -10.7 t/yr</text>
+<rect x="68" y="326" width="320" height="14" rx="7" fill="#E2E8F0"/>
+<rect x="68" y="326" width="176.4" height="14" rx="7" fill="#D97706"/>
+<text x="398" y="338" font-size="11" font-weight="700" fill="#92400E">Autonomy: 4.41 h [2.5–7.86 h]</text>
+<rect x="52" y="370" width="610" height="88" rx="10" fill="#F1F5F9" stroke="#E2E8F0"/>
+<text x="68" y="394" font-size="13" font-weight="700" fill="#0B1F4D">LFP Battery-Only Outage Buffer (54.0 kWh Grid-Charged)</text>
+<text x="68" y="416" font-size="11.5" fill="#334155">CapEx: 1.24M UAH (0.97–1.57M) · Payback: not recovered within lifetime · CO₂: -5.8 t/yr</text>
+<rect x="68" y="428" width="320" height="14" rx="7" fill="#E2E8F0"/>
+<rect x="68" y="428" width="218.4" height="14" rx="7" fill="#D97706"/>
+<text x="398" y="440" font-size="11" font-weight="700" fill="#92400E">Autonomy: 5.46 h [4.2–6.95 h]</text>
+<rect x="700.0" y="96.0" width="388.0" height="388.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="700.0" y="96.0" width="388.0" height="5" rx="3" fill="#DC2626"/>
+<text x="720" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Wartime OPSEC &amp; Scope Controls</text>
+<rect x="720" y="152" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="152" width="5" height="66" rx="2" fill="#DC2626"/>
+<text x="736" y="174" font-size="12" font-weight="700" fill="#0B1F4D">Zero Coordinates Stored</text>
+<text x="736.0" y="191.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">Only coarse district labels accepted; street</text>
+<text x="736.0" y="205.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">address strictly optional and never</text>
+<text x="736.0" y="219.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">geocoded.</text>
+<rect x="720" y="230" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="230" width="5" height="66" rx="2" fill="#D97706"/>
+<text x="736" y="252" font-size="12" font-weight="700" fill="#0B1F4D">Municipal ЦТП Out of Scope</text>
+<text x="736.0" y="269.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">Only building-side ІТП controls modeled;</text>
+<text x="736.0" y="283.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">shared central heating nodes never mapped.</text>
+<rect x="720" y="308" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="308" width="5" height="66" rx="2" fill="#6D28D9"/>
+<text x="736" y="330" font-size="12" font-weight="700" fill="#0B1F4D">HTTP 422 Industrial Guard</text>
+<text x="736.0" y="347.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">SME track covers building envelope &amp; outage</text>
+<text x="736.0" y="361.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">backup only; industrial ovens/kilns</text>
+<text x="736.0" y="375.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">rejected.</text>
+<rect x="720" y="386" width="348" height="66" rx="8" fill="#F1F5F9" stroke="#E2E8F0"/>
+<rect x="720" y="386" width="5" height="66" rx="2" fill="#0284C7"/>
+<text x="736" y="408" font-size="12" font-weight="700" fill="#0B1F4D">Ukrainian &amp; English Only</text>
+<text x="736.0" y="425.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">Strict uk/en interface and corpus; zero ru</text>
+<text x="736.0" y="439.0" text-anchor="start" font-size="10.5" font-weight="400" fill="#334155">locale enabled anywhere in manifest or UI.</text>
+
+  <!-- Footer -->
+  <line x1="32" y1="500" x2="1088" y2="500" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="522" font-size="10.5" fill="#64748B">No critical infrastructure coordinates collected · Anonymous capability-token access requires zero account registration</text>
+  <text x="1088" y="522" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg>

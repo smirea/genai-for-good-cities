@@ -1,0 +1,1106 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Skopje Green Infrastructure AI Assistant — Pitch Presentation (12 Slides)</title>
+<style>
+  :root {
+    --hero-from: #063b2c;
+    --hero-to: #0d5c46;
+    --accent: #047857;
+    --bg: #0f172a;
+    --slide-bg: #f8fafc;
+    --surface: #ffffff;
+    --ink: #0f172a;
+    --ink-mid: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --font: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+  .deck-viewport {
+    min-height: 700px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 20px 76px;
+  }
+  .slide {
+    display: none;
+    position: relative;
+    width: min(1200px, calc(100vw - 40px));
+    aspect-ratio: 16 / 9;
+    background: var(--slide-bg);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(2, 6, 23, 0.55);
+    padding: 36px 46px 26px;
+    flex-direction: column;
+    justify-content: space-between;
+    animation: slideIn 0.24s ease both;
+  }
+  .slide.active { display: flex; }
+  .slide-dark {
+    background: linear-gradient(135deg, var(--hero-from) 0%, var(--hero-to) 100%);
+    color: #f8fafc;
+  }
+  .slide-accent {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 6px;
+    background: linear-gradient(90deg, #6d28d9 0%, var(--accent) 55%, #0d9488 100%);
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .slide-head { margin-bottom: 14px; }
+  .slide-kicker {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .slide-dark .slide-kicker { color: #7dd3fc; }
+  .slide-title {
+    margin: 0;
+    font-size: clamp(22px, 2.35vw, 32px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: #0b1f4d;
+  }
+  .slide-dark .slide-title { color: #ffffff; font-size: clamp(26px, 2.8vw, 38px); }
+  .slide-subtitle {
+    margin: 6px 0 0;
+    font-size: clamp(12.5px, 1.18vw, 15.5px);
+    color: var(--muted);
+    max-width: 92ch;
+  }
+  .slide-dark .slide-subtitle { color: #cbd5e1; }
+  .slide-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    min-height: 0;
+  }
+  .slide-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .slide-dark .slide-foot {
+    border-top-color: rgba(255, 255, 255, 0.16);
+    color: #cbd5e1;
+  }
+  .slide-num { font-family: var(--mono); font-weight: 700; flex: 0 0 auto; }
+  .hero-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .h-pill {
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #f8fafc;
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .metric-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 15px 16px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .slide-dark .metric-card {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.16);
+    border-top: 4px solid var(--accent);
+    color: #ffffff;
+  }
+  .m-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .slide-dark .m-label { color: #bae6fd; }
+  .m-val { font-size: 20px; font-weight: 800; margin: 5px 0 4px; color: var(--ink); }
+  .slide-dark .m-val { color: #ffffff; }
+  .m-sub { font-size: 11.8px; line-height: 1.4; color: var(--ink-mid); }
+  .slide-dark .m-sub { color: #e2e8f0; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+  .info-card h3 { margin: 0 0 10px; font-size: 15.5px; font-weight: 800; color: #0b1f4d; }
+  .info-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .info-card li { font-size: 13px; line-height: 1.46; color: var(--ink-mid); }
+  .tag-strip { display: flex; flex-direction: column; gap: 7px; }
+  .tag-box {
+    padding: 8px 13px;
+    border-radius: 9px;
+    font-size: 12.2px;
+    border: 1px solid var(--border);
+  }
+  .t-green { background: #dcfce7; color: #166534; border-color: #86efac; }
+  .t-amber { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  .t-blue { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+  .svg-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .svg-stage svg {
+    width: 100%;
+    height: auto;
+    max-height: 445px;
+    display: block;
+  }
+  .stage-caption {
+    margin: 0;
+    text-align: center;
+    font-size: 11.8px;
+    color: var(--muted);
+  }
+  .cmd-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #0f172a;
+    color: #38bdf8;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .cmd-hint { font-family: var(--font); font-size: 12px; color: #cbd5e1; }
+  .beat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+  .beat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 13px 16px;
+  }
+  .beat-time {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    background: #e0f2fe;
+    color: #075985;
+    border-radius: 999px;
+    padding: 2px 9px;
+    margin-bottom: 5px;
+  }
+  .beat-card h4 { margin: 0 0 4px; font-size: 14px; color: #0b1f4d; }
+  .beat-card p { margin: 0; font-size: 12.2px; line-height: 1.44; color: var(--ink-mid); }
+  .closing-foot { margin: 4px 0 0; font-size: 11.5px; color: #cbd5e1; text-align: center; }
+
+  /* Floating Controls Bar */
+  .controls {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 7px 14px;
+    color: #f8fafc;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(10px);
+    z-index: 40;
+  }
+  .ctrl-btn {
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ctrl-btn:hover { background: rgba(255, 255, 255, 0.18); }
+  .progress-wrap { width: 140px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 0.2s ease; }
+  .ctrl-counter { font-family: var(--mono); font-size: 12px; min-width: 52px; text-align: center; }
+
+  /* Speaker Notes Drawer */
+  .notes-drawer {
+    position: fixed;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(920px, calc(100vw - 32px));
+    background: rgba(15, 23, 42, 0.96);
+    color: #e2e8f0;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 13px;
+    line-height: 1.5;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    display: none;
+    z-index: 45;
+  }
+  .notes-drawer.open { display: block; }
+  .notes-drawer strong { color: #7dd3fc; display: block; margin-bottom: 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* Overview Modal Grid */
+  .overview-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.92);
+    padding: 28px;
+    display: none;
+    overflow-y: auto;
+    z-index: 50;
+  }
+  .overview-modal.open { display: block; }
+  .ov-grid {
+    max-width: 1120px;
+    margin: 16px auto 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .ov-card {
+    text-align: left;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 14px;
+    color: #f8fafc;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ov-card:hover { border-color: #38bdf8; background: #26354d; }
+  .ov-num { font-family: var(--mono); font-size: 11px; color: #38bdf8; font-weight: 700; }
+  .ov-kicker { font-size: 10px; color: #94a3b8; }
+
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    body { background: #ffffff; }
+    .controls, .notes-drawer, .overview-modal { display: none !important; }
+    .deck-viewport { display: block; padding: 0; }
+    .slide {
+      display: flex !important;
+      width: 13.333in;
+      height: 7.5in;
+      border-radius: 0;
+      box-shadow: none;
+      page-break-after: always;
+      break-after: page;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="deck-viewport" id="deck">
+<section class="slide slide-dark active" data-index="1" data-notes="Open with Skopje&#x27;s sharpest differentiator: this is a strictly internal staff-only workspace that eliminates permit-to-cadastre lag AND structurally prevents paper-tree greenwashing." aria-label="Slide 1: Skopje Green Infrastructure AI Assistant">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">IEEE HUMANITARIAN TECHNOLOGIES × UNDP · GENAI FOR GOOD: CITIES EDITION</div>
+    <h1 class="slide-title">Skopje Green Infrastructure AI Assistant</h1>
+    <p class="slide-subtitle">Internal Staff-Only Green Cadastre, Permit Extraction &amp; Anti-Greenwashing Workspace for PE Parks and Greenery / City of Skopje</p>
+  </header>
+  <div class="slide-body"><div class="hero-pills"><span class="h-pill">SDG 11.7 · Urban Green Spaces</span><span class="h-pill">SDG 15 · Urban Forestry & Cooling</span><span class="h-pill">Trilingual: en · mk · sq</span><span class="h-pill">Staff-Only v1 · 100% Apache-2.0</span></div><div class="metric-grid"><div class="metric-card" style="--accent:#34d399"><div class="m-label">Anti-Greenwashing</div><div class="m-val">Split Registers</div><div class="m-sub">Promised plantings NEVER inflate Official Cadastre counts</div></div><div class="metric-card" style="--accent:#38bdf8"><div class="m-label">Privacy &amp; RBAC</div><div class="m-val">Fail-Closed PII</div><div class="m-sub">Investor names &amp; EMBG scrubbed before storage; 3-role RBAC</div></div><div class="metric-card" style="--accent:#fbbf24"><div class="m-label">Metric GIS</div><div class="m-val">EPSG:32634</div><div class="m-sub">Exact polygon-edge spatial lookup + 3 QGIS GeoJSON layers</div></div><div class="metric-card" style="--accent:#a78bfa"><div class="m-label">Phase 3–4 Funding</div><div class="m-val">Up to $40,000</div><div class="m-sub">Zero-profit budget through Dec 2027 Solution Transfer</div></div></div></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">01 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="2" data-notes="Highlight why Skopje&#x27;s anti-greenwashing architecture stands out: felled trees decrement the Official Cadastre immediately on approval, while promised replacements stay quarantined until field inspection." aria-label="Slide 2: Closing the Permit-to-Cadastre Gap Without Paper-Tree Inflation">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">USE CASE ALIGNMENT (20%) · MUNICIPAL NEED &amp; UNDP OBJECTIVES</div>
+    <h1 class="slide-title">Closing the Permit-to-Cadastre Gap Without Paper-Tree Inflation</h1>
+    <p class="slide-subtitle">Connecting UNDP Strategic Objectives (Healthy Planet, Effective Governance) to PE Parks &amp; Greenery and City of Skopje GIS workflows</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#059669"><h3>Current Municipal Friction (Phase 1 Ground Truth)</h3><ul><li>Felling permits arrive in Macedonian &amp; Albanian PDFs or CAD files with ambiguous parcel numbers (e.g., KP 1234/1 exists in both Karpoš 1 and Centar 1) and investor PII/EMBG.</li><li>Counting promised compensatory plantings as active canopy masks real urban tree loss—especially in heat-stressed Čair (+4.2°C, 11.6% canopy) and Centar (+3.9°C, 14.2%).</li><li>Upstream ITU GENIE.AI (41 languages) omits both Macedonian (mk) and Albanian (sq).</li><li>GIS staff need metric EPSG:32634 polygon-edge queries and clean QGIS GeoJSON exports—never raw LLM guesses.</li></ul></div><div class="info-card" style="--accent:#0d9488"><h3>UNDP Framework &amp; SDG Alignment (Official Slide 7)</h3><ul><li>SDG 11.7 &amp; 13.1 (Urban Cooling &amp; Green Equity): ranks 10 Skopje municipalities by UHI delta, canopy deficit, and overdue obligations.</li><li>SDG 15 &amp; 16.6 (Transparent Environmental Governance): mandatory human approval gate + immutable versioned audit ledger.</li><li>Strict v1 Boundary: internal municipal staff portal only (`staff_only`, `public_portal=false`)—protects citizen privacy and permit review integrity.</li><li>Open-Source Interoperability: rejects proprietary .DWG cleanly (HTTP 422), parses ASCII .DXF experimentally, exports RFC 7946 GeoJSON.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">02 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="3" data-notes="Stress that our OKF chat layer enforces `review_status_approved` at the BFF and OPEA layers—no draft permit or unredacted investor name can ever enter chat." aria-label="Slide 3: One-Command Launch, 3-Role RBAC &amp; Approved-Only GENIE.AI Chat">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">WORKING PROTOTYPE · PROVEN &amp; BUILT_SYNTHETIC</div>
+    <h1 class="slide-title">One-Command Launch, 3-Role RBAC &amp; Approved-Only GENIE.AI Chat</h1>
+    <p class="slide-subtitle">Every safety gate—fail-closed PII, 403/409/422 approval guards, transactional outbox—is proven in running code</p>
+  </header>
+  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#059669"><div class="m-label">One-Command Boot</div><div class="m-val">bun run skopje</div><div class="m-sub">Boots OPEA :8103 + BFF :3103 + Vue 3 UI :5103 (auto-opens)</div></div><div class="metric-card" style="--accent:#0284c7"><div class="m-label">Default + Local UI</div><div class="m-val">EN | MK | SQ</div><div class="m-sub">Opens in English (en); one-click Macedonian &amp; Albanian switch</div></div><div class="metric-card" style="--accent:#d97706"><div class="m-label">Zero Unreviewed Chat</div><div class="m-val">review_status_approved</div><div class="m-sub">OKF_skopje_v1 strictly blocks unapproved permits &amp; PII</div></div><div class="metric-card" style="--accent:#6d28d9"><div class="m-label">Automated Proof</div><div class="m-val">13 Pytest + 3 BFF</div><div class="m-sub">Zero lint errors, standalone export verified, Apache-2.0 clean</div></div></div><div class="tag-strip"><span class="tag-box t-green"><strong>PROVEN:</strong> Fail-closed PII, (КО, КП) disambiguation, 403/409/422 gates, split registers, EPSG:32634, QGIS exports</span><span class="tag-box t-amber"><strong>BUILT_SYNTHETIC:</strong> 10-municipality UHI/biotope & permit fixtures pending Phase 2 City of Skopje GIS layers</span><span class="tag-box t-blue"><strong>PHASE4_PILOT:</strong> Live PE Parks & City GIS deployment with field verification KPIs</span></div></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">03 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="4" data-notes="Walk through the 3 Keycloak roles (cadastre_reviewer, cadastre_approver, gis_planner) and the transactional outbox that keeps chat strictly synced to approved records." aria-label="Slide 4: Wire-Compatible GENIE.AI Overlay with mk/sq Patch &amp; Transactional Outbox">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">TECHNICAL APPROACH (35%) · SOVEREIGN GENIE.AI + OPEA</div>
+    <h1 class="slide-title">Wire-Compatible GENIE.AI Overlay with mk/sq Patch &amp; Transactional Outbox</h1>
+    <p class="slide-subtitle">Strictly internal staff portal uniting approved-only RAG chat, permit review queues, and metric GIS</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 610" width="1120" height="610" role="img" aria-label="Skopje Green Infrastructure AI — Sovereign GENIE.AI + OPEA Architecture">
+  <title>Skopje Green Infrastructure AI — Sovereign GENIE.AI + OPEA Architecture</title>
+  <desc>Internal staff-only PE Parks &amp; Greenery workspace with fail-closed PII redaction, human approval gates, and EPSG:32634 GIS</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="610" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Skopje Green Infrastructure AI — Sovereign GENIE.AI + OPEA Architecture</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Internal staff-only PE Parks &amp; Greenery workspace with fail-closed PII redaction, human approval gates, and EPSG:32634 GIS</text>
+  <rect x="898" y="22" width="190" height="28" rx="14" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/>
+  <text x="993.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#075985">STAFF-ONLY V1 · PROVEN</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="510.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="50" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">1. Internal Staff Portal (Vue 3 · en / mk / sq)</text>
+<text x="50" y="148" font-size="11.5" fill="#334155">• Strict staff-only access (public_portal=false in city.manifest.json)</text>
+<text x="50" y="169" font-size="11.5" fill="#334155">• Permit extraction &amp; side-by-side Cadastre vs. Obligations diff review</text>
+<text x="50" y="190" font-size="11.5" fill="#334155">• Interactive EPSG:32634 spatial radius lookup + 3 QGIS GeoJSON exports</text>
+<text x="50" y="211" font-size="11.5" fill="#334155">• 10-municipality UHI vs. canopy priority dashboard &amp; audit log drawer</text>
+<rect x="578.0" y="96.0" width="510.0" height="134.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="96.0" width="510.0" height="5" rx="3" fill="#0284C7"/>
+<text x="596" y="124" font-size="13.5" font-weight="700" fill="#0B1F4D">2. Shared Bun BFF + Keycloak 3-Role RBAC</text>
+<text x="596" y="148" font-size="11.5" fill="#334155">• Keycloak RS256 JWKS + city_scope=&#x27;skopje&#x27; claim enforcement</text>
+<text x="596" y="169" font-size="11.5" fill="#334155">• cadastre_reviewer (extract/edit/reject) vs. cadastre_approver (commit)</text>
+<text x="596" y="190" font-size="11.5" fill="#334155">• gis_planner (read-only approved chat, spatial, GeoJSON, analytics)</text>
+<text x="596" y="211" font-size="11.5" fill="#334155">• OKF chat locked to review_status_approved labels (zero unreviewed leaks)</text>
+<line x1="544" y1="163" x2="574" y2="163" stroke="#0B1F4D" stroke-width="2.2" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="258.0" width="510.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="50" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3A. GENIE.AI OPEA Overlay (FastAPI)</text>
+<text x="50" y="310" font-size="11.5" fill="#334155">• Patched language_registry.json adding Macedonian (mk) + Albanian (sq)</text>
+<text x="50" y="331" font-size="11.5" fill="#334155">• Transactional outbox syncing ONLY approved records into OKF_skopje_v1</text>
+<text x="50" y="352" font-size="11.5" fill="#334155">• Fail-closed investor PII redaction BEFORE persistence or chat indexing</text>
+<text x="50" y="373" font-size="11.5" fill="#334155">• Entity-safe English SSOT glossary for botanical &amp; cadastral terms</text>
+<rect x="578.0" y="258.0" width="510.0" height="152.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="578.0" y="258.0" width="510.0" height="5" rx="3" fill="#059669"/>
+<text x="596" y="286" font-size="13.5" font-weight="700" fill="#0B1F4D">3B. Cadastre &amp; Anti-Greenwashing Engine</text>
+<text x="596" y="310" font-size="11.5" fill="#334155">• (КО, КП) parcel ambiguity detection + HTTP 403/409/422 approval gates</text>
+<text x="596" y="331" font-size="11.5" fill="#334155">• Separate Obligations Register (counted_in_official_cadastre = false)</text>
+<text x="596" y="352" font-size="11.5" fill="#334155">• EPSG:6316 → EPSG:32634 polygon-edge spatial &amp; circumference→DBH</text>
+<text x="596" y="373" font-size="11.5" fill="#334155">• Experimental DXF parser + strict HTTP 422 rejection of proprietary DWG</text>
+<line x1="833" y1="230" x2="833" y2="254" stroke="#0284C7" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
+<path d="M 700 230 L 700 244 L 287 244 L 287 254" fill="none" stroke="#0284C7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+<line x1="544" y1="334" x2="574" y2="334" stroke="#0D9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowTeal)"/>
+<rect x="32.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="434.0" width="344.0" height="5" rx="3" fill="#059669"/>
+<text x="48.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4A. ArangoDB 3.11.14 (Apache-2.0)</text>
+<text x="48.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">OKF_skopje_v1 hybrid store strictly gated to</text>
+<text x="48.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">review_status_approved</text>
+<rect x="388.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="388.0" y="434.0" width="344.0" height="5" rx="3" fill="#0D9488"/>
+<text x="404.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4B. Granite / Qwen + PyProj</text>
+<text x="404.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Self-hosted vLLM + TEI + deterministic</text>
+<text x="404.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">pyproj metric geometry</text>
+<rect x="744.0" y="434.0" width="344.0" height="80.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="744.0" y="434.0" width="344.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="760.0" y="463" font-size="12.5" font-weight="700" fill="#0B1F4D">4C. Immutable Audit Ledger</text>
+<text x="760.0" y="483.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">Every extraction, edit, approval, rejection</text>
+<text x="760.0" y="498.0" text-anchor="start" font-size="11" font-weight="400" fill="#64748B">&amp; verification versioned</text>
+<line x1="287" y1="410" x2="208" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="833" y1="410" x2="910" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<line x1="560" y1="410" x2="560" y2="430" stroke="#0B1F4D" stroke-width="1.8" marker-end="url(#arrowNavy)"/>
+<rect x="32.0" y="530.0" width="101.9" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="82.9" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Staff-Only v1</text>
+<rect x="143.9" y="530.0" width="177.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="232.6" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Fail-Closed PII Redaction</text>
+<rect x="331.4" y="530.0" width="164.9" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="413.8" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Anti-Greenwashing Split</text>
+<rect x="506.3" y="530.0" width="152.3" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="582.4" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">EPSG:32634 Metric GIS</text>
+<rect x="668.6" y="530.0" width="114.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="725.8" y="546.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">Apache-2.0 Only</text>
+
+  <line x1="32" y1="570" x2="1088" y2="570" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="592" font-size="10.5" fill="#64748B">PE Parks and Greenery / City of Skopje · Strictly internal staff portal in v1 (no public app)</text>
+  <text x="1088" y="592" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Transactional outbox guarantees SQLite Cadastre commits stay synchronized with OKF_skopje_v1 chat indexing with retry reconciliation.</p></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">04 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="5" data-notes="Walk the split commit arrow: this single diagram answers every governance question a municipal environmental judge will ask." aria-label="Slide 5: Structurally Impossible to Inflate Canopy with Unplanted Promises">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">RESPONSIBLE AI &amp; GOVERNANCE · ANTI-GREENWASHING STATE MACHINE</div>
+    <h1 class="slide-title">Structurally Impossible to Inflate Canopy with Unplanted Promises</h1>
+    <p class="slide-subtitle">Fail-closed PII redaction before storage, mandatory human approval gates, and physically separated Obligations Register</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Skopje Green Infrastructure — Anti-Greenwashing &amp; Human Approval Workflow">
+  <title>Skopje Green Infrastructure — Anti-Greenwashing &amp; Human Approval Workflow</title>
+  <desc>Fail-closed PII redaction, mandatory approver review, and strict separation of promised vs. physically verified trees</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="560" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Skopje Green Infrastructure — Anti-Greenwashing &amp; Human Approval Workflow</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Fail-closed PII redaction, mandatory approver review, and strict separation of promised vs. physically verified trees</text>
+  <rect x="898" y="22" width="190" height="28" rx="14" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/>
+  <text x="993.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#115E59">PROVEN IN CODE &amp; TESTS</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="100.0" width="328.0" height="146.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="100.0" width="328.0" height="5" rx="3" fill="#0B1F4D"/>
+<text x="48" y="130" font-size="13.5" font-weight="700" fill="#0B1F4D">1. Permit / DXF Intake</text>
+<text x="48.0" y="154.0" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">mk / sq / en PDF, text, or experimental</text>
+<text x="48.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">DXF (DWG → HTTP 422)</text>
+<rect x="46" y="196" width="300" height="36" rx="7" fill="#F1F5F9"/>
+<text x="54.0" y="212.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0B1F4D">Fail-closed investor PII &amp; EMBG scrubbed</text>
+<text x="54.0" y="225.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0B1F4D">BEFORE SQLite save</text>
+<line x1="362" y1="173" x2="392" y2="173" stroke="#0B1F4D" stroke-width="2.4" marker-end="url(#arrowNavy)"/>
+<rect x="396.0" y="100.0" width="328.0" height="146.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="396.0" y="100.0" width="328.0" height="5" rx="3" fill="#0284C7"/>
+<text x="412" y="130" font-size="13.5" font-weight="700" fill="#0B1F4D">2. Parcel Match &amp; Flags</text>
+<text x="412.0" y="154.0" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">Checks (КО, КП) ambiguity, OCR &lt;0.75, &amp;</text>
+<text x="412.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">permit deduplication</text>
+<rect x="410" y="196" width="300" height="36" rx="7" fill="#F1F5F9"/>
+<text x="418.0" y="212.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0284C7">Official Green Cadastre stays</text>
+<text x="418.0" y="225.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#0284C7">byte-identical (vN unchanged)</text>
+<line x1="726" y1="173" x2="756" y2="173" stroke="#0B1F4D" stroke-width="2.4" marker-end="url(#arrowNavy)"/>
+<rect x="760.0" y="100.0" width="328.0" height="146.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="760.0" y="100.0" width="328.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="776" y="130" font-size="13.5" font-weight="700" fill="#0B1F4D">3. 3-Role Approval Gate</text>
+<text x="776.0" y="154.0" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">Only cadastre_approver commits (403</text>
+<text x="776.0" y="169.5" text-anchor="start" font-size="11.2" font-weight="400" fill="#334155">others, 409 stale, 422 flags)</text>
+<rect x="774" y="196" width="300" height="36" rx="7" fill="#F1F5F9"/>
+<text x="782.0" y="212.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#6D28D9">Mandatory human edit/verify of</text>
+<text x="782.0" y="225.0" text-anchor="start" font-size="10.2" font-weight="700" fill="#6D28D9">ambiguity, OCR, &amp; PII flags</text>
+<path d="M 924 246 L 924 274 L 290 274 L 290 296" fill="none" stroke="#059669" stroke-width="2.4" marker-end="url(#arrowTeal)"/>
+<path d="M 924 246 L 924 274 L 828 274 L 828 296" fill="none" stroke="#D97706" stroke-width="2.4" marker-end="url(#arrowRed)"/>
+<rect x="464" y="261" width="192" height="24" rx="12" fill="#0B1F4D"/>
+<text x="560" y="277" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">ANTI-GREENWASHING SPLIT</text>
+<rect x="32.0" y="300.0" width="512.0" height="186.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="300.0" width="512.0" height="5" rx="3" fill="#059669"/>
+<text x="52" y="330" font-size="14.5" font-weight="700" fill="#115E59">A. Official Green Cadastre (vN → vN+1)</text>
+<text x="52" y="356" font-size="11.5" fill="#334155">✓ Records verified physical tree removals immediately upon approval</text>
+<text x="52" y="380" font-size="11.5" fill="#334155">✓ NEVER adds planned compensatory plantings before field verification</text>
+<text x="52" y="404" font-size="11.5" fill="#334155">✓ Transactional outbox indexes approved record into OKF_skopje_v1</text>
+<text x="52" y="428" font-size="11.5" fill="#334155">✓ Exported as Layer 1 RFC 7946 GeoJSON for City of Skopje QGIS</text>
+<rect x="52.0" y="448.0" width="240.5" height="24.0" rx="12.0" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/><text x="172.2" y="464.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#115E59">counted_in_official_cadastre = true</text>
+<rect x="576.0" y="300.0" width="512.0" height="186.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="576.0" y="300.0" width="512.0" height="5" rx="3" fill="#D97706"/>
+<text x="596" y="330" font-size="14.5" font-weight="700" fill="#92400E">B. Separate Obligations Register (Excluded)</text>
+<text x="596" y="356" font-size="11.5" fill="#334155">! Lifecycle: planned → executed → verified (auto-flags past-due overdue)</text>
+<text x="596" y="380" font-size="11.5" fill="#334155">! Tracks partial fulfillment (e.g., 3 of 6 verified → 3 remain overdue)</text>
+<text x="596" y="404" font-size="11.5" fill="#334155">! Promotes new trees into Official Cadastre ONLY after field inspection</text>
+<text x="596" y="428" font-size="11.5" fill="#334155">! Exported as separate Layer 2 Obligations GeoJSON for compliance audit</text>
+<rect x="596.0" y="448.0" width="353.9" height="24.0" rx="12.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/><text x="773.0" y="464.3" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400E">counted_in_official_cadastre = false (until verified)</text>
+
+  <line x1="32" y1="520" x2="1088" y2="520" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="542" font-size="10.5" fill="#64748B">Zero paper-tree inflation: promised replacements never enter Official Green Cadastre counts until field-verified</text>
+  <text x="1088" y="542" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Partial verification supported: verifying 3 of 6 required trees adds 3 to Official Cadastre while keeping 3 flagged as overdue.</p></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">05 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="6" data-notes="Point out the stark equity gradient: Čair has +4.2°C heat island and just 11.6% canopy plus 8 overdue replacement trees, vs. Saraj at +1.6°C and 36.4% canopy." aria-label="Slide 6: Targeting Planting Where Heat Stress &amp; Canopy Deficit Converge">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">LIVE ENGINE EVIDENCE · 10-MUNICIPALITY CUMULATIVE IMPACT</div>
+    <h1 class="slide-title">Targeting Planting Where Heat Stress &amp; Canopy Deficit Converge</h1>
+    <p class="slide-subtitle">Čair (+4.2°C, 11.6% canopy, 8 overdue) and Centar (+3.9°C, 14.2%, 5 overdue) rank top priority across all 10 municipalities</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 580" width="1120" height="580" role="img" aria-label="Skopje Green Infrastructure — 10-Municipality Heat Island &amp; Canopy Priority">
+  <title>Skopje Green Infrastructure — 10-Municipality Heat Island &amp; Canopy Priority</title>
+  <desc>Combining urban heat island delta, biotope canopy deficit, and overdue replacement obligations to guide planting</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="580" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Skopje Green Infrastructure — 10-Municipality Heat Island &amp; Canopy Priority</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Combining urban heat island delta, biotope canopy deficit, and overdue replacement obligations to guide planting</text>
+  <rect x="846" y="22" width="242" height="28" rx="14" fill="#FEE2E2" stroke="#DC2626" stroke-width="1"/>
+  <text x="967.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991B1B">BUILT_SYNTHETIC · LIVE ENGINE</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="1056.0" height="418.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="1056.0" height="5" rx="3" fill="#DC2626"/>
+<text x="52" y="125" font-size="14.5" font-weight="700" fill="#0B1F4D">10-Municipality Urban Heat Island (+°C), Biotope Canopy (%) &amp; Greening Priority</text>
+<text x="52" y="144" font-size="11.5" fill="#64748B">Live cumulative-impact analytics ranking priority planting zones across all 10 Skopje municipalities (synthetic baseline pending Phase 2 GIS)</text>
+<text x="52" y="172" font-size="10.5" font-weight="700" fill="#64748B">MUNICIPALITY (MK / SQ)</text>
+<text x="292" y="172" font-size="10.5" font-weight="700" fill="#DC2626">UHI DELTA (+°C)</text>
+<text x="562" y="172" font-size="10.5" font-weight="700" fill="#059669">BIOTOPE CANOPY (%)</text>
+<text x="844" y="172" font-size="10.5" font-weight="700" fill="#92400E">OVERDUE</text>
+<text x="954" y="172" font-size="10.5" font-weight="700" fill="#0B1F4D">PRIORITY TIER</text>
+<rect x="44" y="182" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="200" font-size="11.2" font-weight="700" fill="#0F172A">Чаир / Çair</text>
+<rect x="292" y="188" width="193.2" height="16" rx="4" fill="#DC2626"/>
+<text x="491.2" y="200" font-size="10.8" font-weight="700" fill="#991B1B">+4.2°C</text>
+<rect x="562" y="188" width="60.3" height="16" rx="4" fill="#059669"/>
+<text x="628.3" y="200" font-size="10.8" font-weight="700" fill="#115E59">11.6%</text>
+<text x="870" y="200" text-anchor="middle" font-size="11" font-weight="700" fill="#DC2626">8</text>
+<rect x="936.0" y="185.0" width="109.2" height="21.0" rx="10.5" fill="#FEE2E2"/><text x="990.6" y="199.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991B1B">CRITICAL (140.4)</text>
+<text x="52" y="232" font-size="11.2" font-weight="700" fill="#0F172A">Центар / Qendër</text>
+<rect x="292" y="220" width="179.4" height="16" rx="4" fill="#DC2626"/>
+<text x="477.4" y="232" font-size="10.8" font-weight="700" fill="#991B1B">+3.9°C</text>
+<rect x="562" y="220" width="73.8" height="16" rx="4" fill="#059669"/>
+<text x="641.8" y="232" font-size="10.8" font-weight="700" fill="#115E59">14.2%</text>
+<text x="870" y="232" text-anchor="middle" font-size="11" font-weight="700" fill="#DC2626">5</text>
+<rect x="936.0" y="217.0" width="109.2" height="21.0" rx="10.5" fill="#FEE2E2"/><text x="990.6" y="231.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991B1B">CRITICAL (113.3)</text>
+<rect x="44" y="246" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="264" font-size="11.2" font-weight="700" fill="#0F172A">Аеродром / Aerodrom</text>
+<rect x="292" y="252" width="165.6" height="16" rx="4" fill="#DC2626"/>
+<text x="463.6" y="264" font-size="10.8" font-weight="700" fill="#991B1B">+3.6°C</text>
+<rect x="562" y="252" width="85.8" height="16" rx="4" fill="#059669"/>
+<text x="653.8" y="264" font-size="10.8" font-weight="700" fill="#115E59">16.5%</text>
+<text x="870" y="264" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="249.0" width="109.2" height="21.0" rx="10.5" fill="#FEE2E2"/><text x="990.6" y="263.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991B1B">CRITICAL (102.6)</text>
+<text x="52" y="296" font-size="11.2" font-weight="700" fill="#0F172A">Шуто Оризари / Shuto Orizarë</text>
+<rect x="292" y="284" width="156.4" height="16" rx="4" fill="#DC2626"/>
+<text x="454.4" y="296" font-size="10.8" font-weight="700" fill="#991B1B">+3.4°C</text>
+<rect x="562" y="284" width="71.8" height="16" rx="4" fill="#059669"/>
+<text x="639.8" y="296" font-size="10.8" font-weight="700" fill="#115E59">13.8%</text>
+<text x="870" y="296" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="281.0" width="80.7" height="21.0" rx="10.5" fill="#FEF3C7"/><text x="976.4" y="295.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400E">HIGH (83.9)</text>
+<rect x="44" y="310" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="328" font-size="11.2" font-weight="700" fill="#0F172A">Кисела Вода / Kisella Vodë</text>
+<rect x="292" y="316" width="147.2" height="16" rx="4" fill="#DC2626"/>
+<text x="445.2" y="328" font-size="10.8" font-weight="700" fill="#991B1B">+3.2°C</text>
+<rect x="562" y="316" width="95.7" height="16" rx="4" fill="#059669"/>
+<text x="663.7" y="328" font-size="10.8" font-weight="700" fill="#115E59">18.4%</text>
+<text x="870" y="328" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="313.0" width="80.7" height="21.0" rx="10.5" fill="#FEF3C7"/><text x="976.4" y="327.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400E">HIGH (73.0)</text>
+<text x="52" y="360" font-size="11.2" font-weight="700" fill="#0F172A">Карпош / Karposh</text>
+<rect x="292" y="348" width="142.6" height="16" rx="4" fill="#DC2626"/>
+<text x="440.6" y="360" font-size="10.8" font-weight="700" fill="#991B1B">+3.1°C</text>
+<rect x="562" y="348" width="113.4" height="16" rx="4" fill="#059669"/>
+<text x="681.4" y="360" font-size="10.8" font-weight="700" fill="#115E59">21.8%</text>
+<text x="870" y="360" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="345.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="359.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (65.7)</text>
+<rect x="44" y="374" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="392" font-size="11.2" font-weight="700" fill="#0F172A">Гази Баба / Gazi Babë</text>
+<rect x="292" y="380" width="133.4" height="16" rx="4" fill="#DC2626"/>
+<text x="431.4" y="392" font-size="10.8" font-weight="700" fill="#991B1B">+2.9°C</text>
+<rect x="562" y="380" width="127.4" height="16" rx="4" fill="#059669"/>
+<text x="695.4" y="392" font-size="10.8" font-weight="700" fill="#115E59">24.5%</text>
+<text x="870" y="392" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="377.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="391.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (57.8)</text>
+<text x="52" y="424" font-size="11.2" font-weight="700" fill="#0F172A">Бутел / Butel</text>
+<rect x="292" y="412" width="119.6" height="16" rx="4" fill="#DC2626"/>
+<text x="417.6" y="424" font-size="10.8" font-weight="700" fill="#991B1B">+2.6°C</text>
+<rect x="562" y="412" width="119.1" height="16" rx="4" fill="#059669"/>
+<text x="687.1" y="424" font-size="10.8" font-weight="700" fill="#115E59">22.9%</text>
+<text x="870" y="424" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="409.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="423.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (55.0)</text>
+<rect x="44" y="438" width="1032" height="28" rx="5" fill="#F1F5F9"/>
+<text x="52" y="456" font-size="11.2" font-weight="700" fill="#0F172A">Ѓорче Петров / Gjorçe Petrov</text>
+<rect x="292" y="444" width="110.4" height="16" rx="4" fill="#DC2626"/>
+<text x="408.4" y="456" font-size="10.8" font-weight="700" fill="#991B1B">+2.4°C</text>
+<rect x="562" y="444" width="140.9" height="16" rx="4" fill="#059669"/>
+<text x="708.9" y="456" font-size="10.8" font-weight="700" fill="#115E59">27.1%</text>
+<text x="870" y="456" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="441.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="455.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (44.6)</text>
+<text x="52" y="488" font-size="11.2" font-weight="700" fill="#0F172A">Сарај / Saraj</text>
+<rect x="292" y="476" width="73.6" height="16" rx="4" fill="#DC2626"/>
+<text x="371.6" y="488" font-size="10.8" font-weight="700" fill="#991B1B">+1.6°C</text>
+<rect x="562" y="476" width="189.3" height="16" rx="4" fill="#059669"/>
+<text x="757.3" y="488" font-size="10.8" font-weight="700" fill="#115E59">36.4%</text>
+<text x="870" y="488" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">0</text>
+<rect x="936.0" y="473.0" width="103.5" height="21.0" rx="10.5" fill="#CCFBF1"/><text x="987.8" y="487.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115E59">MODERATE (28.8)</text>
+
+  <line x1="32" y1="540" x2="1088" y2="540" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="562" font-size="10.5" fill="#64748B">Synthetic baseline fixtures pending Phase 2 City of Skopje Biotope Map &amp; UHI layers · Exportable as QGIS GeoJSON</text>
+  <text x="1088" y="562" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Live computed output from /api/domain/skopje/analytics/cumulative-impact (exportable directly to QGIS as Layer 3 GeoJSON).</p></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">06 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="7" data-notes="Highlight real domain craftsmanship: circumference vs. DBH confusion and missing EPSG:6316 definitions are classic municipal forestry bugs—both are caught deterministically." aria-label="Slide 7: Exact Metric Projection (EPSG:32634), Dendrometry &amp; Open CAD Hygiene">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">GEOSPATIAL &amp; BOTANICAL PRECISION · DETERMINISTIC ENGINE</div>
+    <h1 class="slide-title">Exact Metric Projection (EPSG:32634), Dendrometry &amp; Open CAD Hygiene</h1>
+    <p class="slide-subtitle">Zero coordinate guesswork, canonical binomial taxonomy across mk/sq/en, and clean 3-layer QGIS GeoJSON export</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-label="Skopje Green Infrastructure — Spatial CRS, Dendrometry &amp; CAD Guardrails">
+  <title>Skopje Green Infrastructure — Spatial CRS, Dendrometry &amp; CAD Guardrails</title>
+  <desc>Exact metric polygon-edge geometry, canonical taxonomy across mk/sq/en, and open-format GIS interoperability</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="540" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Skopje Green Infrastructure — Spatial CRS, Dendrometry &amp; CAD Guardrails</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Exact metric polygon-edge geometry, canonical taxonomy across mk/sq/en, and open-format GIS interoperability</text>
+  <rect x="890" y="22" width="198" height="28" rx="14" fill="#CCFBF1" stroke="#0D9488" stroke-width="1"/>
+  <text x="989.0" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#115E59">PROVEN · PYPROJ + EZDXF</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <rect x="32.0" y="96.0" width="1056.0" height="168.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="96.0" width="1056.0" height="5" rx="3" fill="#0D9488"/>
+<text x="52" y="126" font-size="14.5" font-weight="700" fill="#0B1F4D">Deterministic Geodesic Pipeline (pyproj — Zero Uncalibrated Coordinate Assumptions)</text>
+<rect x="54" y="146" width="300" height="96" rx="10" fill="#F1F5F9" stroke="#0B1F4D" stroke-width="1.6"/>
+<text x="70" y="172" font-size="14" font-weight="700" fill="#0B1F4D" class="mono">EPSG:6316</text>
+<text x="70" y="194" font-size="12" font-weight="700" fill="#0B1F4D">Macedonian State Grid</text>
+<text x="70" y="216" font-size="11" fill="#64748B">Legacy cadastral &amp; DXF inputs</text>
+<line x1="358" y1="194" x2="404" y2="194" stroke="#0D9488" stroke-width="2.4" marker-end="url(#arrowTeal)"/>
+<rect x="410" y="146" width="300" height="96" rx="10" fill="#F1F5F9" stroke="#0D9488" stroke-width="1.6"/>
+<text x="426" y="172" font-size="14" font-weight="700" fill="#0D9488" class="mono">EPSG:32634</text>
+<text x="426" y="194" font-size="12" font-weight="700" fill="#0B1F4D">UTM Zone 34N (Metric)</text>
+<text x="426" y="216" font-size="11" fill="#64748B">Exact polygon-edge /spatial/near</text>
+<line x1="714" y1="194" x2="760" y2="194" stroke="#0D9488" stroke-width="2.4" marker-end="url(#arrowTeal)"/>
+<rect x="766" y="146" width="300" height="96" rx="10" fill="#F1F5F9" stroke="#059669" stroke-width="1.6"/>
+<text x="782" y="172" font-size="14" font-weight="700" fill="#059669" class="mono">EPSG:4326</text>
+<text x="782" y="194" font-size="12" font-weight="700" fill="#0B1F4D">RFC 7946 GeoJSON</text>
+<text x="782" y="216" font-size="11" fill="#64748B">3 separate QGIS export layers</text>
+<rect x="32.0" y="286.0" width="514.0" height="198.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="286.0" width="514.0" height="5" rx="3" fill="#059669"/>
+<text x="52" y="316" font-size="14" font-weight="700" fill="#0B1F4D">Trilingual Botanical &amp; DBH Normalization</text>
+<text x="52" y="344" font-size="11.5" fill="#0F172A">липа (mk) / bli (sq)</text>
+<text x="252" y="344" font-size="11.5" font-weight="700" fill="#115E59">→ Tilia spp.</text>
+<text x="524" y="344" text-anchor="end" font-size="10.2" fill="#64748B">Canonical genus</text>
+<text x="52" y="376" font-size="11.5" fill="#0F172A">јавор (mk) / panjë (sq)</text>
+<text x="252" y="376" font-size="11.5" font-weight="700" fill="#115E59">→ Acer spp.</text>
+<text x="524" y="376" text-anchor="end" font-size="10.2" fill="#64748B">Canonical genus</text>
+<text x="52" y="408" font-size="11.5" fill="#0F172A">чинар (mk) / rrapi (sq)</text>
+<text x="252" y="408" font-size="11.5" font-weight="700" fill="#115E59">→ Platanus orientalis</text>
+<text x="524" y="408" text-anchor="end" font-size="10.2" fill="#64748B">Canonical species</text>
+<text x="52" y="440" font-size="11.5" fill="#0F172A">Circumference 94.25 cm</text>
+<text x="252" y="440" font-size="11.5" font-weight="700" fill="#115E59">→ DBH 30.0 cm (÷ π)</text>
+<text x="524" y="440" text-anchor="end" font-size="10.2" fill="#64748B">Deterministic formula</text>
+<rect x="574.0" y="286.0" width="514.0" height="198.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="574.0" y="286.0" width="514.0" height="5" rx="3" fill="#0284C7"/>
+<text x="594" y="316" font-size="14" font-weight="700" fill="#0B1F4D">CAD Guardrails &amp; 3-Layer QGIS Export</text>
+<text x="594" y="352" font-size="11.5" font-weight="600" fill="#0F172A">Proprietary .DWG Upload</text>
+<rect x="812.0" y="336.0" width="122.0" height="22.0" rx="11.0" fill="#FEE2E2"/><text x="873.0" y="351.0" text-anchor="middle" font-size="10" font-weight="700" fill="#991B1B">HTTP 422 Rejected</text>
+<text x="594" y="386" font-size="11.5" font-weight="600" fill="#0F172A">Open ASCII .DXF Upload</text>
+<rect x="812.0" y="370.0" width="158.0" height="22.0" rx="11.0" fill="#FEF3C7"/><text x="891.0" y="385.0" text-anchor="middle" font-size="10" font-weight="700" fill="#92400E">Experimental + CRS Flag</text>
+<text x="594" y="420" font-size="11.5" font-weight="600" fill="#0F172A">Layer 1: Official Cadastre</text>
+<rect x="812.0" y="404.0" width="164.0" height="22.0" rx="11.0" fill="#CCFBF1"/><text x="894.0" y="419.0" text-anchor="middle" font-size="10" font-weight="700" fill="#115E59">/cadastre/export.geojson</text>
+<text x="594" y="454" font-size="11.5" font-weight="600" fill="#0F172A">Layer 2 &amp; 3: Obligations + UHI</text>
+<rect x="812.0" y="438.0" width="218.0" height="22.0" rx="11.0" fill="#E0F2FE"/><text x="921.0" y="453.0" text-anchor="middle" font-size="10" font-weight="700" fill="#075985">/obligations &amp; /priority-greening</text>
+
+  <line x1="32" y1="500" x2="1088" y2="500" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="522" font-size="10.5" fill="#64748B">100% OSI-permissive geospatial stack (pyproj MIT, ezdxf MIT) · Ready for City of Skopje QGIS workflows</text>
+  <text x="1088" y="522" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Circumference-to-DBH (÷ π) prevents 3.14× trunk-diameter errors; proprietary .DWG rejected with HTTP 422 instructing open .DXF/GeoJSON.</p></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">07 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="8" data-notes="This 3-minute script showcases all 4 winning engineering pillars live—no mocked screenshots, real SQLite CAS commits, real GeoJSON downloads." aria-label="Slide 8: Live Walkthrough Choreography for Panel Judges">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">LIVE 3-MINUTE DEMO SCRIPT · VERIFIABLE INTERACTIONS</div>
+    <h1 class="slide-title">Live Walkthrough Choreography for Panel Judges</h1>
+    <p class="slide-subtitle">Demonstrating fail-closed PII redaction, parcel ambiguity resolution, split-register anti-greenwashing, and QGIS spatial queries</p>
+  </header>
+  <div class="slide-body"><div class="cmd-bar"><code>bun run skopje   # Web UI http://127.0.0.1:5103 (EN default | MK | SQ)</code><span class="cmd-hint">Auto-opens Web UI in English (en) with one-click local language toggle</span></div><div class="beat-grid"><div class="beat-card"><span class="beat-time">0:00 – 0:45</span><h4>1. Fail-Closed PII &amp; Ambiguity Gate</h4><p>Load the Ambiguous Macedonian sample (KP 1234/1 + EMBG): show investor name &amp; EMBG redacted immediately, parcel ambiguity flagged, and approval blocked with HTTP 422.</p></div><div class="beat-card"><span class="beat-time">0:45 – 1:35</span><h4>2. Human Edit → Split Anti-Greenwashing Commit</h4><p>Pick candidate parcel КО Карпош 1, save edit, then click Approve as Approver: Official Cadastre bumps v1 → v2 while 6 planned trees stay excluded in the Obligations Register.</p></div><div class="beat-card"><span class="beat-time">1:35 – 2:20</span><h4>3. Spatial Map, Approved Chat &amp; QGIS Export</h4><p>Open Spatial &amp; Chat tab: click Karpoš 1 on the dark-pine EPSG:32634 map, click Ask GENIE About Site, and download RFC 7946 GeoJSON layers directly.</p></div><div class="beat-card"><span class="beat-time">2:20 – 3:00</span><h4>4. Partial Verification &amp; 10-Municipality UHI</h4><p>Open Obligations &amp; Heat Island tabs: verify overdue counts across all 10 municipalities (Čair +4.2°C top priority) and toggle EN / MK / SQ cleanly.</p></div></div></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">08 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="9" data-notes="Connect every operational KPI directly to what PE Parks &amp; Greenery and City GIS planners care about on Monday morning." aria-label="Slide 9: Accelerating Cadastre Updates While Enforcing Replacement Accountability">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">IMPACT POTENTIAL (25%) · MEASURABLE PHASE 4 TARGETS</div>
+    <h1 class="slide-title">Accelerating Cadastre Updates While Enforcing Replacement Accountability</h1>
+    <p class="slide-subtitle">Concrete pilot KPIs evaluated with PE Parks and Greenery and City of Skopje GIS staff in Jul–Dec 2027</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#059669"><h3>Target Municipal Pilot Outcomes (PHASE4_PILOT)</h3><ul><li>≥ 70% reduction in manual permit-to-cadastre transcription time while keeping 100% human approver sign-off.</li><li>100% visibility of overdue and partially fulfilled replacement planting obligations across all 10 Skopje municipalities.</li><li>Zero investor PII / EMBG leaks into storage or chat, and zero unverified paper trees in Official Green Cadastre counts.</li><li>Seamless QGIS adoption via 3 standardized RFC 7946 GeoJSON layers (Official Cadastre, Obligations, Priority Greening).</li></ul></div><div class="info-card" style="--accent:#0d9488"><h3>Regional Open-Source Urban Forestry Multiplier</h3><ul><li>Upstream GENIE.AI Macedonian (mk) + Albanian (sq) patch immediately unlocks bilingual municipal AI across North Macedonia and the region.</li><li>EPSG:6316 / EPSG:32634 pipeline and split-register anti-greenwashing pattern apply directly to any European municipal tree cadastre.</li><li>Zero proprietary GIS or cloud lock-in guarantees long-term public ownership by PE Parks and City of Skopje.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">09 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="10" data-notes="Call out the 6-month Phase 4 pilot window (July–December 2027) and full QGIS + Keycloak handover budget." aria-label="Slide 10: Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">DELIVERY PLAN &amp; ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15</div>
+    <h1 class="slide-title">Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover</h1>
+    <p class="slide-subtitle">Phase 2 Sprint (Feb–Mar), Phase 3 Prototype ($10K, Apr–Jul), and 6-Month Phase 4 Pilot &amp; Transfer ($30K, Jul–Dec 2027)</p>
+  </header>
+  <div class="slide-body"><div class="svg-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Skopje Green Infrastructure AI — Roadmap &amp; Zero-Profit Budget ($40K)">
+  <title>Skopje Green Infrastructure AI — Roadmap &amp; Zero-Profit Budget ($40K)</title>
+  <desc>Aligned with IEEE HT × UNDP Slide 15 schedule: Phase 3 Apr–Jul 2027 ($10K) &amp; Phase 4 Jul–Dec 2027 ($30K, 6-month pilot)</desc>
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="navyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#15326E"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0B1F4D"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    
+  </defs>
+  <style>
+    text { font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="1120" height="560" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="6" rx="3" fill="url(#accentBar)"/>
+
+  <text x="32" y="42" font-size="19.5" font-weight="700" fill="#0B1F4D">Skopje Green Infrastructure AI — Roadmap &amp; Zero-Profit Budget ($40K)</text>
+  <text x="32" y="64" font-size="13" fill="#64748B">Aligned with IEEE HT × UNDP Slide 15 schedule: Phase 3 Apr–Jul 2027 ($10K) &amp; Phase 4 Jul–Dec 2027 ($30K, 6-month pilot)</text>
+  <rect x="853" y="22" width="235" height="28" rx="14" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1"/>
+  <text x="970.5" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#5B21B6">PHASE 3–4 PLAN · ZERO-PROFIT</text>
+  <line x1="32" y1="78" x2="1088" y2="78" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <text x="32" y="102" font-size="13" font-weight="700" fill="#0B1F4D">OFFICIAL IEEE HT × UNDP CHALLENGE PHASES (SLIDE 15 SCHEDULE)</text>
+<polygon points="32.0,114.0 275.5,114.0 291.5,150.0 275.5,186.0 32.0,186.0" fill="#0B1F4D"/>
+<text x="157.8" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 1 · OPEN CALL</text>
+<text x="157.8" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Proposal &amp; Zindi Gate</text>
+<text x="157.8" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Nov – 13 Dec 2026</text>
+<polygon points="297.5,114.0 541.0,114.0 557.0,150.0 541.0,186.0 297.5,186.0 313.5,150.0" fill="#0284C7"/>
+<text x="430.2" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 2 · SPRINT</text>
+<text x="430.2" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Use Case Exploration</text>
+<text x="430.2" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Feb – Mar 2027</text>
+<polygon points="563.0,114.0 806.5,114.0 822.5,150.0 806.5,186.0 563.0,186.0 579.0,150.0" fill="#6D28D9"/>
+<text x="695.8" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 3 · PROTOTYPE</text>
+<text x="695.8" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Build + Pitch ($10K)</text>
+<text x="695.8" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Apr – Jul 2027</text>
+<polygon points="828.5,114.0 1088.0,114.0 1088.0,186.0 828.5,186.0 844.5,150.0" fill="#A21CAF"/>
+<text x="961.2" y="134.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#E0F2FE">PHASE 4 · PILOTING</text>
+<text x="961.2" y="153.0" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">6-Mo Pilot &amp; Transfer ($30K)</text>
+<text x="961.2" y="170.0" text-anchor="middle" font-size="11" fill="#F1F5F9">Jul – Dec 2027</text>
+<rect x="32.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="32.0" y="206.0" width="516.0" height="5" rx="3" fill="#6D28D9"/>
+<text x="50" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 3 Prototyping Grant — $10,000 USD</text>
+<text x="50" y="255" font-size="11.5" fill="#64748B">April – July 2027 (4 months) · Zero-profit direct costs</text>
+<rect x="50.0" y="270" width="189.2" height="24" rx="4" fill="#0B1F4D"/>
+<text x="145.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,000</text>
+<rect x="241.2" y="270" width="117.5" height="24" rx="4" fill="#0284C7"/>
+<text x="301.0" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$2,500</text>
+<rect x="360.7" y="270" width="69.7" height="24" rx="4" fill="#6D28D9"/>
+<text x="396.6" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$1,500</text>
+<rect x="432.4" y="270" width="45.8" height="24" rx="4" fill="#0D9488"/>
+<rect x="480.2" y="270" width="45.8" height="24" rx="4" fill="#D97706"/>
+<rect x="50" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
+<text x="70" y="316" font-size="11.5" fill="#0F172A">Core Engineering &amp; GIS/DXF Calibration</text>
+<text x="528" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,000 (40%)</text>
+<rect x="50" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
+<text x="70" y="343" font-size="11.5" fill="#0F172A">Municipal/EU GPU Prototype Hosting</text>
+<text x="528" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,500 (25%)</text>
+<rect x="50" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
+<text x="70" y="370" font-size="11.5" fill="#0F172A">mk/sq Botanist &amp; Reviewer QA</text>
+<text x="528" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,500 (15%)</text>
+<rect x="50" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
+<text x="70" y="397" font-size="11.5" fill="#0F172A">PII Redaction &amp; RBAC Security Audit</text>
+<text x="528" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<rect x="50" y="414" width="12" height="12" rx="3" fill="#D97706"/>
+<text x="70" y="424" font-size="11.5" fill="#0F172A">Contingency &amp; Open-Source Packaging</text>
+<text x="528" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$1,000 (10%)</text>
+<rect x="572.0" y="206.0" width="516.0" height="250.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#cardShadow)"/>
+<rect x="572.0" y="206.0" width="516.0" height="5" rx="3" fill="#A21CAF"/>
+<text x="590" y="236" font-size="15" font-weight="700" fill="#0B1F4D">Phase 4 Pilot &amp; Transfer Award — $30,000 USD</text>
+<text x="590" y="255" font-size="11.5" fill="#64748B">July – December 2027 (6 months) · Solution Transfer to City</text>
+<rect x="590.0" y="270" width="179.6" height="24" rx="4" fill="#0B1F4D"/>
+<text x="680.8" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$11,400</text>
+<rect x="771.6" y="270" width="138.2" height="24" rx="4" fill="#0284C7"/>
+<text x="841.7" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$8,800</text>
+<rect x="911.9" y="270" width="68.1" height="24" rx="4" fill="#6D28D9"/>
+<text x="946.9" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">$4,400</text>
+<rect x="982.0" y="270" width="42.6" height="24" rx="4" fill="#0D9488"/>
+<rect x="1026.6" y="270" width="39.4" height="24" rx="4" fill="#A21CAF"/>
+<rect x="590" y="306" width="12" height="12" rx="3" fill="#0B1F4D"/>
+<text x="610" y="316" font-size="11.5" fill="#0F172A">6-Mo Sovereign GPU + GIS Mirror ($1,400/mo+HA)</text>
+<text x="1068" y="316" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$11,400 (38%)</text>
+<rect x="590" y="333" width="12" height="12" rx="3" fill="#0284C7"/>
+<text x="610" y="343" font-size="11.5" fill="#0F172A">Live Cadastre &amp; QGIS Pipeline Integration</text>
+<text x="1068" y="343" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$8,800 (29%)</text>
+<rect x="590" y="360" width="12" height="12" rx="3" fill="#6D28D9"/>
+<text x="610" y="370" font-size="11.5" fill="#0F172A">PE Parks &amp; GIS Staff Training Clinics</text>
+<text x="1068" y="370" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$4,400 (15%)</text>
+<rect x="590" y="387" width="12" height="12" rx="3" fill="#0D9488"/>
+<text x="610" y="397" font-size="11.5" fill="#0F172A">External Data Protection &amp; Security Audit</text>
+<text x="1068" y="397" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,800 (9%)</text>
+<rect x="590" y="414" width="12" height="12" rx="3" fill="#A21CAF"/>
+<text x="610" y="424" font-size="11.5" fill="#0F172A">Handover Runbooks &amp; Solution Transfer</text>
+<text x="1068" y="424" text-anchor="end" font-size="11.5" font-weight="700" fill="#0B1F4D">$2,600 (9%)</text>
+<rect x="32.0" y="470.0" width="1056.0" height="40.0" rx="8" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" filter="url(#cardShadow)"/>
+<text x="50" y="494" font-size="11.5" font-weight="700" fill="#115E59">Solution Transfer Guarantee: Full Apache-2.0 stack, QGIS GeoJSON connector, Keycloak realm, and PE Parks handover by Dec 2027.</text>
+
+  <line x1="32" y1="520" x2="1088" y2="520" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="542" font-size="10.5" fill="#64748B">PE Parks and Greenery / City of Skopje · Strictly internal staff portal in v1 · Apache-2.0</text>
+  <text x="1088" y="542" text-anchor="end" font-size="10.5" font-weight="600" fill="#334155">Apache-2.0 · GENIE.AI + OPEA</text>
+</svg></div><p class="stage-caption">Zero-profit direct cost allocation: $1,400/mo × 6 months sovereign GPU ($8,400) + $3,000 failover/GIS mirror = $11,400 Phase 4 hosting.</p></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">10 / 12</span>
+  </footer>
+</section>
+<section class="slide" data-index="11" data-notes="Remind the team to fill the 2+ member real bios inside the IEEE Funding Portal form (worth 20% of total score)." aria-label="Slide 11: Verified Engineering Discipline &amp; Portal-Ready Team Structure">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">TEAM CAPABILITY (20%) &amp; VERIFICATION PROOF</div>
+    <h1 class="slide-title">Verified Engineering Discipline &amp; Portal-Ready Team Structure</h1>
+    <p class="slide-subtitle">Automated verification suite proves fail-closed PII, RBAC gates, anti-greenwashing math, and standalone isolation</p>
+  </header>
+  <div class="slide-body"><div class="two-col"><div class="info-card" style="--accent:#047857"><h3>Automated Quality &amp; License Gates (PROVEN)</h3><ul><li>13 Skopje pytest tests + 11 overlay tests + Bun BFF contract tests + oxlint + bun check + Vite build all green.</li><li>Automated submission audit enforces staff_only v1, review_status_approved chat label, zero commercial vendors, zero PII.</li><li>Automated license notice verification proves 100% OSI-permissive dependencies (Apache-2.0, MIT, BSD-3-Clause).</li><li>Standalone single-city export ships locked uv.lock + bun.lock passing CI frozen installs cleanly.</li></ul></div><div class="info-card" style="--accent:#0284c7"><h3>Team Roles &amp; Municipal Readiness (Complete in IEEE Portal)</h3><ul><li>[FILL_IN: Lead AI &amp; Systems Architect — GENIE.AI/OPEA, FastAPI, sovereign GPU &amp; Keycloak 3-role RBAC]</li><li>[FILL_IN: Geospatial &amp; Urban Forestry Data Lead — pyproj/QGIS, DXF/GeoJSON pipelines &amp; mk/sq QA]</li><li>[FILL_IN: Optional Local Forestry/GIS Advisor — PE Parks &amp; Greenery / City of Skopje liaison]</li><li>Phase 1 Zindi Technical Assessment gate prepared with &lt;=3.0B compliant reproducible pipeline.</li></ul></div></div></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">11 / 12</span>
+  </footer>
+</section>
+<section class="slide slide-dark" data-index="12" data-notes="Close strong: invite judges to test the ambiguous permit extraction, watch the split commit into Obligations vs. Official Cadastre, and download the live QGIS GeoJSON layers." aria-label="Slide 12: Honest Canopy Accounting, Sovereign GIS — Ready for Phase 2 Sprint">
+  <div class="slide-accent"></div>
+  <header class="slide-head">
+    <div class="slide-kicker">SOLUTION TRANSFER COMMITMENT · DECEMBER 2027</div>
+    <h1 class="slide-title">Honest Canopy Accounting, Sovereign GIS — Ready for Phase 2 Sprint</h1>
+    <p class="slide-subtitle">Built for PE Parks and Greenery and City of Skopje staff ownership from day one</p>
+  </header>
+  <div class="slide-body"><div class="metric-grid"><div class="metric-card" style="--accent:#34d399"><div class="m-label">Run Live Today</div><div class="m-val">bun run skopje</div><div class="m-sub">Full stack boots locally in seconds with auto-open UI</div></div><div class="metric-card" style="--accent:#38bdf8"><div class="m-label">Zero Greenwashing</div><div class="m-val">Split Registers</div><div class="m-sub">Promised trees stay excluded until field-verified</div></div><div class="metric-card" style="--accent:#fbbf24"><div class="m-label">Privacy &amp; Access</div><div class="m-val">Staff-Only v1</div><div class="m-sub">Fail-closed PII redaction + 3-role Keycloak RBAC</div></div><div class="metric-card" style="--accent:#a78bfa"><div class="m-label">Handover Target</div><div class="m-val">31 Dec 2027</div><div class="m-sub">Complete Apache-2.0 stack, QGIS connector &amp; staff handover</div></div></div></div>
+  <footer class="slide-foot">
+    <span>PE Parks and Greenery / City of Skopje · Internal municipal staff portal only in v1 (no public app) · Apache-2.0</span>
+    <span class="slide-num">12 / 12</span>
+  </footer>
+</section>
+</main>
+
+<aside class="notes-drawer" id="notesDrawer" aria-live="polite">
+  <strong>Presenter Notes (Press N to hide)</strong>
+  <div id="notesBody"></div>
+</aside>
+
+<div class="overview-modal" id="overviewModal" role="dialog" aria-label="Slide overview">
+  <div style="max-width:1120px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;color:#fff">
+    <strong>Skopje Green Infrastructure AI Assistant — All 12 Slides (Press G or Esc to close)</strong>
+    <button type="button" class="ctrl-btn" id="closeOverview">Close</button>
+  </div>
+  <div class="ov-grid"><button type="button" class="ov-card" data-jump="1"><span class="ov-num">01</span><strong>Skopje Green Infrastructure AI Assistant</strong><span class="ov-kicker">IEEE HUMANITARIAN TECHNOLOGIES × UNDP · GENAI FOR GOOD: CITIES EDITION</span></button><button type="button" class="ov-card" data-jump="2"><span class="ov-num">02</span><strong>Closing the Permit-to-Cadastre Gap Without Paper-Tree Inflation</strong><span class="ov-kicker">USE CASE ALIGNMENT (20%) · MUNICIPAL NEED &amp; UNDP OBJECTIVES</span></button><button type="button" class="ov-card" data-jump="3"><span class="ov-num">03</span><strong>One-Command Launch, 3-Role RBAC &amp; Approved-Only GENIE.AI Chat</strong><span class="ov-kicker">WORKING PROTOTYPE · PROVEN &amp; BUILT_SYNTHETIC</span></button><button type="button" class="ov-card" data-jump="4"><span class="ov-num">04</span><strong>Wire-Compatible GENIE.AI Overlay with mk/sq Patch &amp; Transactional Outbox</strong><span class="ov-kicker">TECHNICAL APPROACH (35%) · SOVEREIGN GENIE.AI + OPEA</span></button><button type="button" class="ov-card" data-jump="5"><span class="ov-num">05</span><strong>Structurally Impossible to Inflate Canopy with Unplanted Promises</strong><span class="ov-kicker">RESPONSIBLE AI &amp; GOVERNANCE · ANTI-GREENWASHING STATE MACHINE</span></button><button type="button" class="ov-card" data-jump="6"><span class="ov-num">06</span><strong>Targeting Planting Where Heat Stress &amp; Canopy Deficit Converge</strong><span class="ov-kicker">LIVE ENGINE EVIDENCE · 10-MUNICIPALITY CUMULATIVE IMPACT</span></button><button type="button" class="ov-card" data-jump="7"><span class="ov-num">07</span><strong>Exact Metric Projection (EPSG:32634), Dendrometry &amp; Open CAD Hygiene</strong><span class="ov-kicker">GEOSPATIAL &amp; BOTANICAL PRECISION · DETERMINISTIC ENGINE</span></button><button type="button" class="ov-card" data-jump="8"><span class="ov-num">08</span><strong>Live Walkthrough Choreography for Panel Judges</strong><span class="ov-kicker">LIVE 3-MINUTE DEMO SCRIPT · VERIFIABLE INTERACTIONS</span></button><button type="button" class="ov-card" data-jump="9"><span class="ov-num">09</span><strong>Accelerating Cadastre Updates While Enforcing Replacement Accountability</strong><span class="ov-kicker">IMPACT POTENTIAL (25%) · MEASURABLE PHASE 4 TARGETS</span></button><button type="button" class="ov-card" data-jump="10"><span class="ov-num">10</span><strong>Aligned to IEEE HT × UNDP Phases Through Dec 2027 Handover</strong><span class="ov-kicker">DELIVERY PLAN &amp; ZERO-PROFIT BUDGET · OFFICIAL SLIDE 15</span></button><button type="button" class="ov-card" data-jump="11"><span class="ov-num">11</span><strong>Verified Engineering Discipline &amp; Portal-Ready Team Structure</strong><span class="ov-kicker">TEAM CAPABILITY (20%) &amp; VERIFICATION PROOF</span></button><button type="button" class="ov-card" data-jump="12"><span class="ov-num">12</span><strong>Honest Canopy Accounting, Sovereign GIS — Ready for Phase 2 Sprint</strong><span class="ov-kicker">SOLUTION TRANSFER COMMITMENT · DECEMBER 2027</span></button></div>
+</div>
+
+<nav class="controls" aria-label="Presentation controls">
+  <button type="button" class="ctrl-btn" id="prevBtn" aria-label="Previous slide">← Prev</button>
+  <span class="ctrl-counter" id="counter">01 / 12</span>
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar" style="width:8.33%"></div></div>
+  <button type="button" class="ctrl-btn" id="nextBtn" aria-label="Next slide">Next →</button>
+  <button type="button" class="ctrl-btn" id="notesBtn" title="Toggle speaker notes (N)">Notes (N)</button>
+  <button type="button" class="ctrl-btn" id="gridBtn" title="Slide grid (G)">Grid (G)</button>
+  <button type="button" class="ctrl-btn" id="printBtn" title="Print / Save 16:9 PDF">Print PDF</button>
+</nav>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  let current = 0;
+  const counter = document.getElementById('counter');
+  const progressBar = document.getElementById('progressBar');
+  const notesDrawer = document.getElementById('notesDrawer');
+  const notesBody = document.getElementById('notesBody');
+  const overview = document.getElementById('overviewModal');
+
+  function show(idx) {
+    current = Math.max(0, Math.min(total - 1, idx));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    counter.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
+    progressBar.style.width = (((current + 1) / total) * 100).toFixed(2) + '%';
+    notesBody.textContent = slides[current].dataset.notes || '';
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', () => show(current - 1));
+  document.getElementById('nextBtn').addEventListener('click', () => show(current + 1));
+  document.getElementById('notesBtn').addEventListener('click', () => notesDrawer.classList.toggle('open'));
+  document.getElementById('gridBtn').addEventListener('click', () => overview.classList.toggle('open'));
+  document.getElementById('closeOverview').addEventListener('click', () => overview.classList.remove('open'));
+  document.getElementById('printBtn').addEventListener('click', () => window.print());
+  document.querySelectorAll('.ov-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      show(Number(btn.dataset.jump) - 1);
+      overview.classList.remove('open');
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(current + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(current - 1); }
+    else if (e.key === 'Home') { show(0); }
+    else if (e.key === 'End') { show(total - 1); }
+    else if (e.key === 'n' || e.key === 'N') { notesDrawer.classList.toggle('open'); }
+    else if (e.key === 'g' || e.key === 'G') { overview.classList.toggle('open'); }
+    else if (e.key === 'Escape') { overview.classList.remove('open'); notesDrawer.classList.remove('open'); }
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>
