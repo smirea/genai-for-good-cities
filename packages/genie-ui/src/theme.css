@@ -780,6 +780,12 @@ kbd,
   color: var(--g-ink-3);
 }
 
+.g-sheet-sub > .g-icon:first-child {
+  display: inline-block;
+  margin-right: 2px;
+  vertical-align: -1px;
+}
+
 .g-sheet-body {
   padding: 16px 18px;
 }
